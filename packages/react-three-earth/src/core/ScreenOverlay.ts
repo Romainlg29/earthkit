@@ -3,7 +3,8 @@ import { MathUtils, Raycaster, Vector3, type Camera, type Intersection } from 't
 
 import { holdContainerPosition, releaseContainerPosition } from './containerPosition.js'
 import type { Earth } from './Earth.js'
-import { headingAndPitch, isOccludedByEllipsoid, type LocalFrame, type ScreenPosition } from './projection.js'
+import { isOccludedByEllipsoid } from './horizon.js'
+import { headingAndPitch, type LocalFrame, type ScreenPosition } from './projection.js'
 
 /**
  * Whether an anchored element shows. `'visible'`; `'occluded'` behind terrain (drawn at `occludedOpacity`); `'hidden'`
@@ -98,6 +99,7 @@ export class ScreenOverlay {
   protected terrainWasLoading = false
   protected lastTerrainTileCount = -1
   protected lastTerrainExaggeration = 1
+  protected lastTilesetsVersion = 0
   protected followUpTimer: ReturnType<typeof setTimeout> | null = null
 
   /** The overlay of an earth, created on first use. */
@@ -207,8 +209,9 @@ export class ScreenOverlay {
   protected updateSceneVersion(): void {
     const changed = this.rememberCameraMatrix()
     const tilesChanged = this.rememberTerrainTiles()
+    const tilesetsChanged = this.rememberTilesets()
 
-    if (changed || tilesChanged || this.earth.view.transitioning) this.frame.sceneVersion++
+    if (changed || tilesChanged || tilesetsChanged || this.earth.view.transitioning) this.frame.sceneVersion++
   }
 
   /**
@@ -225,6 +228,16 @@ export class ScreenOverlay {
 
       this.lastCameraMatrix[index] = elements[index]!
     }
+
+    return changed
+  }
+
+  /** @hot */
+  protected rememberTilesets(): boolean {
+    const version = this.earth.tilesets?.groundVersion ?? 0
+    const changed = version !== this.lastTilesetsVersion
+
+    this.lastTilesetsVersion = version
 
     return changed
   }
@@ -348,15 +361,17 @@ const toPoint = new Vector3()
 
 /**
  * True when loaded terrain lies between the camera and a scene point, more than `toleranceMeters` before it
- * (the point's own ground must not hide it). Only on the globe at rest: on the flat map the tiles are moved
- * on the GPU, so their meshes do not match what is drawn.
+ * (the point's own ground must not hide it), or a tileset that counts as ground does. The terrain only on the globe at
+ * rest: on the flat map its tiles are moved on the GPU, so their meshes do not match what is drawn.
  *
  * @internal
  */
 export const isBehindTerrain = (frame: ScreenOverlayFrame, point: Vector3, toleranceMeters: number): boolean => {
-  const terrain = frame.earth.terrain
+  const { terrain, tilesets, view } = frame.earth
+  const hasTilesets = tilesets !== undefined && tilesets.size > 0
 
-  if (terrain === null || frame.earth.view.morph !== 0) return false
+  // A tileset's tiles are drawn on the flat map where rays meet them.
+  if ((terrain === null || view.morph !== 0) && (!hasTilesets || view.transitioning)) return false
 
   toPoint.subVectors(point, frame.cameraPosition)
   const distance = toPoint.length()
@@ -366,6 +381,10 @@ export const isBehindTerrain = (frame: ScreenOverlayFrame, point: Vector3, toler
   raycaster.ray.set(frame.cameraPosition, toPoint.divideScalar(distance))
   raycaster.near = 0
   raycaster.far = distance - toleranceMeters
+  if (hasTilesets && tilesets.raycastGround(raycaster) !== null) return true
+
+  if (terrain === null || view.morph !== 0) return false
+
   hits.length = 0
   raycaster.intersectObject(terrain.object, true, hits)
   const hidden = hits.length > 0

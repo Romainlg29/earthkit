@@ -1,5 +1,73 @@
 # @earthkit/clouds
 
+## 0.1.0-beta.6
+
+### Patch Changes
+
+- Thin clouds and cloud edges near the camera no longer show fine parallel lines a few pixels apart, clearest at a low exposure, nor do rain shafts along their lower edges. Each pixel's steps now start at a random share of a step instead of a regular pattern's. ([#452](https://github.com/Romainlg29/earthkit/pull/452))
+
+## 0.1.0-beta.5
+
+### Patch Changes
+
+- From inside a volumetric cloud in thick haze, such as the `storm` weather's, a faint line no longer shows along the horizon: the cloud's light above and below it was taken at different heights. ([#451](https://github.com/Romainlg29/earthkit/pull/451))
+- Rain and storm skies change much less when `quality: 'auto'` gives up the volume on a slow computer: clouds that do not show are now as dark as their own thickness makes them, and hide the brighter deck above them. Climbing through one of two stacked cloud layers no longer changes the haze and the sky in a single frame at its top. New on `AtmosphereContext`: `undrawnDeckBrightness`, which `@earthkit/clouds` sets. ([#449](https://github.com/Romainlg29/earthkit/pull/449))
+
+## 0.1.0-beta.4
+
+### Minor Changes
+
+- `clouds.createTransmittanceAlongRay(camera)` tells an effect's shader how much of its light the clouds in front of it let through, so that glows, vapor and particles drawn after the clouds fade inside them. ([#446](https://github.com/Romainlg29/earthkit/pull/446))
+
+### Patch Changes
+
+- With `quality: 'auto'`, the volumetric clouds no longer vanish for a few seconds on desktops that draw them at 25 frames per second or more: only slower ones still try a round without them. ([#443](https://github.com/Romainlg29/earthkit/pull/443))
+- The clouds no longer show a faint grid of dots and hatching up close: the frames blended together now sample the cloud at evenly spread depths. ([#439](https://github.com/Romainlg29/earthkit/pull/439))
+- Turning the camera no longer leaves pale dots of cloud on an object in front of the clouds, near its edges. ([#448](https://github.com/Romainlg29/earthkit/pull/448))
+- Inside a cloud or its mist, thin straight lines and a band no longer show along the horizon. ([#445](https://github.com/Romainlg29/earthkit/pull/445))
+- Clouds keep their edges while the camera flies: from among or inside them, far edges no longer turn to steps until it stands still. ([#444](https://github.com/Romainlg29/earthkit/pull/444))
+- Cumulus are no longer dark when the camera is inside one, as in the `storm` and `fair` weather: the light that diffuses through them now shows around the camera. From more than a few hundred metres away they look the same. ([#442](https://github.com/Romainlg29/earthkit/pull/442))
+- See-through objects on `TRANSLUCENT_LAYER` no longer vanish against clouds: `@earthkit/clouds` draws its clouds behind them or over them by their distance. Within a layer's heights, an object fades into its clouds over about 300 m. `getTranslucentOnScreen` (`@earthkit/globe/nodes`) gives a render pass of your own what that layer drew at the pixel. ([#441](https://github.com/Romainlg29/earthkit/pull/441))
+
+## 0.1.0-beta.3
+
+### Patch Changes
+
+- The inside of a cloud deck (`stratus` and `stratocumulus`: the rain, snow and overcast presets) is no longer black: light now diffuses down through it, so it reads as an even pale grey, and its base is lighter from below. Clouds behind an object, an aircraft or a ridge, now reach its silhouette: the stepped sky-blue outline around it is gone, for the rain shafts too. ([#437](https://github.com/Romainlg29/earthkit/pull/437))
+
+## 0.1.0-beta.2
+
+No changes: released with the other `@earthkit` packages.
+
+## 0.1.0-beta.1
+
+### Minor Changes
+
+- `Clouds` draws rain shafts: with `showerVisibilityMeters` finite, grey rain or snow hangs from the thickest cells to the ground, streaked and lit by what the cloud above lets through, seen from below the layer. `cloudSettingsForWeather` sets it on the low layer from the weather's precipitation. ([#406](https://github.com/Romainlg29/earthkit/pull/406))
+- Clouds up close have torn, wispy edges and relief on their undersides at the `'ultra'` quality. A sea under cumulus now
+  mirrors the separate clouds and the sky between them, instead of one closed grey deck. `AtmosphereContext.getSkyRadiance`
+  takes a fourth argument, `layersDrawn`: 1 when your material draws the sky layers over its result, so their gaps stay clear. ([#413](https://github.com/Romainlg29/earthkit/pull/413))
+- Volumetric clouds stay on more screens: with `quality: 'auto'`, slow frames first lower the resolution they are drawn at, in the steps of `CLOUD_ULTRA_RESOLUTION_SCALES`, before giving the volume up for `'high'` (past `CLOUD_GIVE_UP_FRAME_SECONDS`). When lower ones shorten nothing (a display capped at 30 frames per second), they go back to the first. `clouds.resolutionScale` reads the one in use. ([#422](https://github.com/Romainlg29/earthkit/pull/422))
+- Clouds have a volume at every quality. `'high'` drew domes and `'low'` (phones) a flat sheet; both now draw the same 3D clouds as `'ultra'` near the camera, in fewer steps and fewer pixels, and the camera flies through them. `'auto'` lowers phones too (`CLOUD_LOW_RESOLUTION_SCALES`), and when frames stay slow drops the volume and keeps the quality: `clouds.inspect().volume` reads `'off'`, where `clouds.quality` used to become `'high'`. `highestQuality` caps what `'auto'` picks, for a second layer. A quality named by the app never drops its volume: use `'auto'` on phones, or `thicknessMeters` under 100 for the flat sheet `'low'` drew. Every quality generates the 3D noise in the worker, for the first layer that has a volume. Clouds level with the camera no longer show fur or comb lines along their edges, at any quality. ([#433](https://github.com/Romainlg29/earthkit/pull/433))
+
+### Patch Changes
+
+- At the `'ultra'` quality, heaped clouds' surfaces show finer cauliflower billows, cumulus rise from their cores as towers with rounded heads, and stratocumulus stay broad with flat tops. ([#401](https://github.com/Romainlg29/earthkit/pull/401))
+- The camera no longer stutters as it climbs or descends between stacked cloud layers: their order follows it by a uniform instead of building the passes again. Cirrus is drawn as fibres of falling ice with real thickness, which the camera can fly through, instead of thin lines on a flat sheet. ([#430](https://github.com/Romainlg29/earthkit/pull/430))
+- The sky between drawn clouds stays clear instead of turning the overcast's grey. New `atmosphere.drawnCloudShare` (0 to 1, default 0): how much of the clouds `sunOcclusion` describes is drawn over the sky; the background turns grey for the rest only. `@earthkit/clouds` sets it while installed, so the sky still turns grey where its clouds are fading out near the camera or still compiling. The skylight on the ground and the haze follow `sunOcclusion` as before. ([#408](https://github.com/Romainlg29/earthkit/pull/408))
+- Volumetric cumulus have nearly flat bases and lumpier heads: their billows are half as large and carve deeper towards the top over smoother undersides, fading with distance so they never shimmer, and the clouds read less as round cotton balls. ([#407](https://github.com/Romainlg29/earthkit/pull/407))
+- The volumetric clouds are as dense as real cumulus: grey-blue bases and shaded flanks under white sunlit tops, instead of a flat, pale grey. ([#404](https://github.com/Romainlg29/earthkit/pull/404))
+- The far cloud layer (past the volume at `'ultra'`, and everywhere at `'high'`) draws its clouds as domes that rise from their edges, and lights each top it finds through the layer's thickness on its own slope. At a low sun the lumps' flanks turned from it shade, where before every top was lit as flat. Each such top reads the clouds' noise twice more, from above. ([#399](https://github.com/Romainlg29/earthkit/pull/399))
+- From orbit, clouds are no longer cut away in blocks, mostly towards the limb: part of the layer counted as behind the ground, whose depth is read up to a pixel beside the ray. Some of these holes changed from frame to frame. ([#422](https://github.com/Romainlg29/earthkit/pull/422))
+- At the `'ultra'` quality, heaped clouds near the camera are single clouds with clear sky between them, of many sizes, each with its own rounded, uneven base, instead of a continuous layer with a flat underside. A cumulus field's core now covers about 60 % of the sky with volumetric clouds. Each step through a heaped cloud, and each step of its light towards the sun, reads the shape noise twice more. ([#400](https://github.com/Romainlg29/earthkit/pull/400))
+- Ultra clouds cost less GPU time for the same look: the march reads the noise that places the clouds sparsely along each ray and mixes between, and the billows' texture only inside a cloud. ([#419](https://github.com/Romainlg29/earthkit/pull/419))
+- `cloudType: 'varied'` (the default) leans towards heaped clouds: most regions form cumulus or stratocumulus, and flat stratus decks are the rarest, where before a third of the globe was a featureless sheet. ([#398](https://github.com/Romainlg29/earthkit/pull/398))
+- No more sharp curved lines in volumetric clouds seen from above: about 12 km away, where the clouds turned brighter (the light march took fewer steps past it), and near the end of the volume's range, where thick clouds stopped at once instead of fading into the far layer. ([#422](https://github.com/Romainlg29/earthkit/pull/422))
+- The volumetric clouds shade themselves more: the light march towards the sun takes six steps that each grow 1.9 times longer and reach 2.5 km (before: five steps over 1.2 km). The phase function gains a narrow forward lobe for the silver lining (lightweightvk_ai's three lobes). The light scattered deep into a cloud fades faster, and less skylight reaches the bases and the inside, so cumulus heads keep dark creases and bases at the `'ultra'` quality. ([#397](https://github.com/Romainlg29/earthkit/pull/397))
+- The package includes its `CHANGELOG.md`. ([#428](https://github.com/Romainlg29/earthkit/pull/428))
+- The atmosphere's sun shadow map and sky layer map are drawn only when what they hold changed, instead of every frame: `SunShadowDefinition` and `SkyLayerDefinition` take a `revision` (a number that changes when the shadow or the layer would look different; without it, every frame as before). Clouds give theirs: with a 10 m/s wind both maps are drawn about 5 times a second instead of 60. ([#409](https://github.com/Romainlg29/earthkit/pull/409))
+- Full-screen passes (FXAA, clouds, `Bloom`, `LensDroplets`) no longer allocate, clear and store a depth buffer nothing reads. ([#409](https://github.com/Romainlg29/earthkit/pull/409))
+
 ## 0.1.0-beta.0
 
 ### Minor Changes

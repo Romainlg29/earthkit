@@ -110,6 +110,10 @@ export function FlatBuildings({ url }: { url: string }) {
 }
 ```
 
+### Lit windows at night
+
+`<MapStyleSource windowLights>` lights the windows as the sun sets: see `cities-at-night`.
+
 ### How buildings meet the terrain
 
 Building tiles come from the camera, as labels facing the viewer do: deeper near the camera, past the source's
@@ -139,19 +143,23 @@ they finish, so `earth.inspect().idle` means the buildings stand on the terrain 
 ### HIGH: Expecting buildings far from the camera
 
 Like MapLibre, buildings exist only in tiles at or above the layer's `minzoom`: tiles towards the horizon are
-shallower, so far buildings are left out on a pitched view. Lower the layer's `minzoom` to keep them, at a cost
-in triangles.
+shallower, so far buildings are left out on a pitched view. Lower the layer's `minzoom` to 13 to keep a skyline
+standing a few kilometres out. OpenMapTiles data (OpenFreeMap, MapTiler) merges each block into one shape without a
+height at zoom 13, so buildings drawn there are read from the source's zoom 14 tiles, and those under about 2 CSS
+pixels tall keep only their roof. At zoom 12 and below a layer gets what the tiles hold.
 
 ### MEDIUM: Clicking a building's roof
 
 Feature queries hit `fill-extrusion` layers by their footprint on the ground, not by the 3D shape: on a pitched
-view a click on a tall roof lands behind the building. Query at its foot, or use `extrusions="draped"` where
+view a click on a tall roof lands behind the building. They read the tiles
+the standing buildings are drawn from, so ids and `setFeatureState` match the building on screen. Query at its foot, or use `extrusions="draped"` where
 clicks must match what is drawn.
 
 ### MEDIUM: Expecting the style's `light`
 
 The style root `light` is not read: on the globe the scene's lights (the atmosphere's sun, or yours) light the
 buildings, so at night they are dark like the ground; on the flat map MapLibre's default light shades them.
+`<AtmosphereObjectShadows />` inside `<Atmosphere>` makes them cast shadows (`atmosphere-and-sun` skill).
 
 ### MEDIUM: Unsupported properties
 

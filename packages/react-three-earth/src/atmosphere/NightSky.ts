@@ -24,6 +24,7 @@ import {
   uniform,
   vec2,
   vec3,
+  vec4,
 } from 'three/tsl'
 import type { Node, UniformNode } from 'three/webgpu'
 
@@ -357,28 +358,42 @@ export class NightSky {
    */
   getMoonRadiance(ray: MoonRay): { radiance: Node<'vec3'>; coverage: Node<'float'> } {
     const { cameraPositionKilometers, worldDirection, sunDirection, sunIrradiance, pixelAngleRadians } = ray
-    const toMoon = this.moonPosition.sub(cameraPositionKilometers).toConst()
-    const distance = toMoon.length().toConst()
-    const moonDirection = toMoon.div(distance).toConst()
-    const angularRadius = asin(float(MOON_RADIUS_KILOMETERS).div(distance)).toConst()
-    // Angle from the disk's centre, from the cross product's length (precise at the tiny angles involved).
-    const offAxis = worldDirection.cross(moonDirection).length().toConst()
-    const along = worldDirection.dot(moonDirection).toConst()
-    const angle = atan(offAxis, along)
-    const coverage = float(1)
-      .sub(smoothstep(angularRadius.sub(pixelAngleRadians.mul(0.5)), angularRadius.add(pixelAngleRadians.mul(0.5)), angle))
-      .toConst()
-    // Where the ray meets the Moon's sphere, in units of its radius: the surface normal there, lit by the sun.
-    const sine = clamp(offAxis.div(max(float(MOON_RADIUS_KILOMETERS).div(distance), 1e-9)), 0, 1)
-    const towardsCamera = moonDirection.negate()
-    const sideways = worldDirection.sub(moonDirection.mul(along)).toConst()
-    const sidewaysUnit = sideways.div(max(sideways.length(), 1e-12))
-    const normal = towardsCamera.mul(sqrt(float(1).sub(sine.mul(sine)))).add(sidewaysUnit.mul(sine))
-    const incidence = max(normal.dot(sunDirection), 0)
-    const emergence = max(normal.dot(towardsCamera), 1e-3)
-    const reflectance = incidence.div(incidence.add(emergence)).mul(MOON_LOMMEL_SEELIGER_ALBEDO)
+    const seen = Fn(() => {
+      const moon = vec4(0).toVar()
+      const toMoon = this.moonPosition.sub(cameraPositionKilometers).toConst()
+      const distance = toMoon.length().toConst()
+      const moonDirection = toMoon.div(distance).toConst()
+      const angularRadiusSine = float(MOON_RADIUS_KILOMETERS).div(distance).toConst()
+      // Angle from the disk's centre, from the cross product's length (precise at the tiny angles involved).
+      const offAxis = worldDirection.cross(moonDirection).length().toConst()
+      const along = worldDirection.dot(moonDirection).toConst()
 
-    return { radiance: sunIrradiance.mul(reflectance.mul(coverage)), coverage }
+      // The disk covers a few pixels of the sky: the rest skips its shading.
+      If(along.greaterThan(0).and(offAxis.lessThan(angularRadiusSine.add(pixelAngleRadians))), () => {
+        const angularRadius = asin(angularRadiusSine).toConst()
+        const halfPixel = pixelAngleRadians.mul(0.5).toConst()
+        const coverage = float(1).sub(smoothstep(angularRadius.sub(halfPixel), angularRadius.add(halfPixel), atan(offAxis, along)))
+        // Where the ray meets the Moon's sphere, in units of its radius: the surface normal there, lit by the sun.
+        const sine = clamp(offAxis.div(max(angularRadiusSine, 1e-9)), 0, 1).toConst()
+        const towardsCamera = moonDirection.negate()
+        const sideways = worldDirection.sub(moonDirection.mul(along)).toConst()
+        const sidewaysUnit = sideways.div(max(sideways.length(), 1e-12))
+        const normal = towardsCamera
+          .mul(sqrt(float(1).sub(sine.mul(sine))))
+          .add(sidewaysUnit.mul(sine))
+          .toConst()
+        const incidence = max(normal.dot(sunDirection), 0).toConst()
+        const emergence = max(normal.dot(towardsCamera), 1e-3)
+        const reflectance = incidence.div(incidence.add(emergence)).mul(MOON_LOMMEL_SEELIGER_ALBEDO)
+
+        moon.assign(vec4(sunIrradiance.mul(reflectance), 1).mul(coverage))
+      })
+
+      return moon
+    })() as unknown as Node<'vec4'>
+    const moon = seen.toConst()
+
+    return { radiance: moon.rgb, coverage: moon.a }
   }
 
   /**
@@ -423,8 +438,12 @@ export class NightSky {
     return Fn(() => {
       const radiance = vec3(0).toVar()
 
-      If(this.airglowIntensity.greaterThan(0), () => {
-        const along = position.dot(direction).toConst()
+      const along = position.dot(direction).toConst()
+      // Darkness at the ray's lowest point (the camera, for rays climbing away from it): none by day, which skips the rest.
+      const lowest = position.add(direction.mul(max(along.negate(), 0))).normalize()
+      const darkness = smoothstep(0, -AIRGLOW_FULL_DARKNESS_SUN_ELEVATION_SINE, lowest.dot(sunDirection).negate()).toConst()
+
+      If(this.airglowIntensity.greaterThan(0).and(darkness.greaterThan(0)), () => {
         const squaredRadius = position.dot(position).toConst()
         // Distance along the ray, from the camera, to where it leaves (`exit`) or enters (`entry`) a sphere; the ray's
         // closest approach to the centre decides whether it meets it at all.
@@ -457,9 +476,6 @@ export class NightSky {
         )
         const fromAbove = transmittance.mul(10 ** (0.4 * AIRGLOW_EXTINCTION_MAGNITUDES_PER_AIR_MASS))
         const extinction = select(squaredRadius.lessThan(((inner + outer) / 2) ** 2), fromBelow, fromAbove)
-        // Darkness at the ray's lowest point (the camera, for rays climbing away from it).
-        const lowest = position.add(direction.mul(max(along.negate(), 0))).normalize()
-        const darkness = smoothstep(0, -AIRGLOW_FULL_DARKNESS_SUN_ELEVATION_SINE, lowest.dot(sunDirection).negate())
         const sunLuminance = sunIrradiance.dot(vec3(0.2126, 0.7152, 0.0722))
 
         radiance.assign(

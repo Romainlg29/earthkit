@@ -285,6 +285,8 @@ export interface TileScatter {
   readonly terrainMesh: Mesh
   /** The geometry it was placed on: a surface mesh given another is placed again. */
   readonly geometry: BufferGeometry
+  /** The version of the ground's positions it was placed on: terrain edits move them in place. */
+  readonly groundVersion: number
   readonly region: readonly number[]
   /** A surface's mesh rather than a terrain tile: no exaggeration, the highest of overlapping triangles. */
   readonly surface: boolean

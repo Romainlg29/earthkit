@@ -4,7 +4,7 @@ description: >
   Use when an earthkit globe needs clouds or weather in the sky: a cloud layer over the whole globe with no data,
   partly cloudy to overcast (coverage), cloud height and thickness, clouds drifting with the wind, clouds lit by the
   atmosphere's sun at sunset and hazed with distance, seen from orbit, from a plane above them or from the ground
-  under them, flying through volumetric clouds (quality 'ultra'), the same clouds every load (seed), clouds on phones
+  under them, flying through volumetric clouds, the same clouds every load (seed), clouds on phones
   (quality), real cloud cover from a satellite image,
   a weather map or raster tiles (CloudCoverageSource, CloudCoverageMap), cloud shadows on the ground, the sea and
   buildings (CloudShadows).
@@ -21,11 +21,18 @@ sources:
   - 'Romainlg29/earthkit:packages/clouds/src/cloudShading.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudVolumeShape.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudLighting.ts'
+  - 'Romainlg29/earthkit:packages/clouds/src/cloudReflectionCover.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudVolumeLighting.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudViewNodes.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudMarchTypes.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudMarch.ts'
+  - 'Romainlg29/earthkit:packages/clouds/src/cloudNoiseAlongRay.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudPass.ts'
+  - 'Romainlg29/earthkit:packages/clouds/src/cloudPassTypes.ts'
+  - 'Romainlg29/earthkit:packages/clouds/src/cloudDistances.ts'
+  - 'Romainlg29/earthkit:packages/clouds/src/cloudTransmittance.ts'
+  - 'Romainlg29/earthkit:packages/clouds/src/cloudLayerStack.ts'
+  - 'Romainlg29/earthkit:packages/clouds/src/cirrus.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudNodes.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/shell.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/noise.ts'
@@ -114,8 +121,7 @@ export function Weather() {
 - `altitudeMeters`: the layer's height, 100 to 20 000. Default 3000. Low cumulus sit at 1000 to 2000, high cloud at
   6000 and more.
 - `thicknessMeters`: how far the densest clouds rise above the base, 0 to 10 000. Default 1500. 0 draws a flat sheet.
-  Not at the `'low'` quality, which draws a sheet at mid-height. At `'ultra'`, at least 100 m makes the clouds near
-  the camera volumetric.
+  At least 100 m makes the clouds near the camera volumetric.
 - `densityScale`: the clouds' optical thickness. Under 1 thinner, paler clouds that let the ground through; over 1
   opaque clouds with grey bases. Default 1.
 - `windMetersPerSecond`: carries the clouds eastward (negative westward) and slowly reshapes them. Default 0. Non-zero
@@ -130,14 +136,20 @@ export function Weather() {
 - `cloudType`: `'varied'` (default: regions about half `weatherSizeMeters` across each form one kind, blending
   into one another; mostly heaped clouds, flat stratus decks the rarest), or one of `CLOUD_TYPES`: `'stratus'` (a flat, smooth sheet a fifth of `thicknessMeters` thick),
   `'stratocumulus'` (lumpy sheets about two fifths of it) or `'cumulus'` (heaped clouds up to the full thickness). It
-  shapes the clouds seen at a slant and the volume at `'ultra'`; the coverage, shadows and the `'low'` sheet are the
+  shapes the clouds seen at a slant and the volume; the coverage and the shadows are the
   same for every type. For a low grey overcast, `cloudType: 'stratus'` with a high `coverage`. `'cirrus'` is the
-  odd one: thin ice streaks drawn out east to west, a flat sheet with a small share of the others' optical depth
-  (`CIRRUS_OPTICAL_DEPTH_SHARE`, so the sun shows through and the overcast stays light), never volumetric. Use it for
-  a second, high layer (`altitudeMeters` 8000 to 12 000, `thicknessMeters={0}`); `'varied'` never forms it.
+  odd one: fine ice fibres drawn out along the wind and hooked where they fall, with a small share of the others' optical
+  depth (`CIRRUS_OPTICAL_DEPTH_SHARE`, so the sun shows through and the overcast stays light). It is drawn through its thickness (at least 800 m, whatever `thicknessMeters`), so a camera flies up through it, and near the horizon its fibres run together into soft patches.
+  `quality="high"` draws the same as `'ultra'`. Use it for a
+  second, high layer (`altitudeMeters` 8000 to 12 000, `thicknessMeters={0}`); `'varied'` never forms it.
+- `showerVisibilityMeters`: rain or snow falling from the thickest cells, as grey shafts from the base to the ground,
+  seen from below the layer: how far one sees through it under the cores, metres (1000 to 5000 moderate rain, a few
+  hundred heavy snow). Default `Infinity`, none. Weak showers evaporate on the way down. The first finite value builds
+  the shafts into the pass (one rebuild); after that they come and go by a uniform. `@earthkit/weather` sets it from its
+  precipitation on the low layer.
 - `shadows`: whether the clouds shade the ground from the sun (see below). Default true on the plugin; in React it is the `<CloudShadows />` child, off without it.
 
-Changing the settings updates uniforms only. Outside React: `clouds.setSettings({ ...clouds.settings, coverage: 0.8 })`;
+Changing the settings compiles nothing again (but for the first rain shafts, and the first time `shadows` is turned on). Outside React: `clouds.setSettings({ ...clouds.settings, coverage: 0.8 })`;
 `setSettings` replaces all settings, so spread the current ones. Out-of-range values throw an error stating the fix and
 change nothing. `clouds.state` has the resolved settings, and `earth.inspect().plugins.clouds` the same plus the quality.
 
@@ -208,27 +220,59 @@ export function Shadows() {
 The clouds also register a sky layer (`context.registerSkyLayer`), so materials that reflect the sky can show them:
 `earth.skyLayers.radiance({ positionKilometers, direction })` gives the clouds along a ray as a vec4 node (their light
 premultiplied by their coverage, and the share of the sky behind them they let through), or null without clouds, to
-compose as `sky * a + rgb`. The earth draws it each frame into the atmosphere's sky layer map (every direction, from
+compose as `sky * a + rgb`. The earth draws it into the atmosphere's sky layer map (every direction, from
 the ground under the camera), which the atmosphere's light reads for every glossy material it lights (roughness under
 0.6: `@earthkit/water`'s sea), so the clouds mirror in the sea with no code, and installing them recompiles no material.
-That map costs 256 × 256 cloud lookups each frame while the clouds are installed; a reflection reads them where its ray
+That map costs 256 × 256 cloud lookups when it is drawn, a few times a second as the wind moves the clouds; a reflection reads them where its ray
 meets the layer's height, so the clouds mirror where they stand. `clouds.reflectionRadiance(inputs)` is the same lookup. It is the flat layer's shading at
-one point (a few noise reads, cheap per pixel) with the drawn clouds' coverage, wind and light, hazed by the air between
-the point and the clouds. Call it from a material drawn with the scene's camera. Rays into the ground see none.
+one point, with the drawn clouds' coverage, wind and light, hazed by the air between the point and the clouds; near
+the camera eight steps through the layer leave the gaps between the volume's clouds clear (dozens of noise and texture reads: read the earth's map rather than calling it
+per pixel). Call it from a material drawn with the scene's camera. Rays into the ground see none.
 
 The shadow costs one texture read per lit pixel, plus the map's pass each frame (1024 × 512 cloud lookups). Turning
 `<CloudShadows />` mounted and unmounted again (`shadows` on the plugin) is a uniform: it compiles nothing (clouds installed with it off register their shadow when it is first turned on). Without an atmosphere there are no shadows (nothing is sunlit).
 `<AtmosphereLightShafts />` inside `<Atmosphere>` lets the shadows fall on the haze too: shafts of light between the clouds at sunset, dimmer
 haze under an overcast, for twelve more shadow map reads per pixel (see the globe's `atmosphere-and-sun` skill).
 
-### A grey sky under an overcast
+### Effects inside the clouds
 
-While installed, the clouds set the atmosphere's `sunOcclusion` from their cover over the camera (the coverage map's
-there once loaded, else `coverage`, less what thin clouds let through: `cloudSunOcclusion`) and `overcastTopMeters` to
-their top. Under them the sky, the haze and the skylight on the ground turn an overcast's flat grey; above their top
-the sky is clear; from space it fades out. Uninstalling puts both back as they were. Do not set them yourself while
-the clouds are installed: they are set again every frame. To set them yourself (or from `@earthkit/weather`), pass
-`overcast={false}`, which puts back the values from before.
+Opaque objects fade into the clouds by their depth, and see-through ones on `TRANSLUCENT_LAYER` are drawn behind or in front of
+them, fading over about 300 m. An effect that must fade within metres inside a cloud (a jet's vapor, a nozzle's glow) is drawn after the
+clouds, in a render pass of the app's own (stage `radiance`, `order` over the clouds' -100), and multiplies its light by what they let through. Added to the
+scene without depth instead, it is covered by the clouds behind it:
+
+```ts
+import { Clouds } from '@earthkit/clouds'
+import type { Camera } from 'three'
+import { color, positionView } from 'three/tsl'
+import { AdditiveBlending, MeshBasicNodeMaterial } from 'three/webgpu'
+
+declare const clouds: Clouds
+declare const camera: Camera
+
+const through = clouds.createTransmittanceAlongRay(camera)
+const glow = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: AdditiveBlending })
+
+glow.colorNode = color(0xff8040).mul(through(positionView.length()))
+```
+
+Multiply colour and opacity for premultiplied light. Each call reads the clouds 6 times: call it once per pixel, not at every step of a
+march. The ray is the rendered pixel's, so per vertex pass its direction too:
+`varying(through(positionView.length(), positionWorld.sub(cameraPosition).normalize()))`. The 6 reads suit an effect within a few hundred
+metres; farther, raise `{ steps }` so that the distance over `steps` stays under the size of a cloud. It is 1 where the clouds draw
+without their volume. With two layers, multiply both.
+
+### Overcast light under the clouds
+
+While installed, the clouds set three values of the atmosphere every frame: `sunOcclusion` from their cover over the
+camera (the coverage map's there once loaded, else `coverage`, less what thin clouds let through: `cloudSunOcclusion`),
+`overcastTopMeters` to their top, and `drawnCloudShare` to how much of them shows. Under them the haze and the skylight
+on the ground turn an overcast's flat grey, while the sky stays clear in the gaps between the clouds, but for that haze near the horizon; where they do not
+show (still compiling, or a flat sheet faded out within about a kilometre of it) the sky turns grey
+instead, as dark as their thickness makes them (`atmosphere.context.undrawnDeckBrightness`), and an upper layer drawn behind them darkens with it. Above their top the sky is clear; from space it all fades out. Uninstalling puts the values back. Do not set
+them yourself while the clouds are installed. To set them yourself (or from `@earthkit/weather`), pass
+`overcast={false}`, which puts back the values from before; set `atmosphere.drawnCloudShare = 1` too, or the sky between
+the clouds turns grey.
 
 ### Two layers, stacked
 
@@ -248,61 +292,72 @@ export function TwoDecks() {
 }
 ```
 
-The layers sort themselves each frame by distance from the camera's height, so the one nearer the camera is drawn
-over the other: from the ground the low layer hides the high one, from a plane between them each is seen on its own
-side, from space the high one covers the low one. The draw order changes only when the camera crosses a layer's middle
-(the render pipeline is rebuilt then, once). They share the overcast: the atmosphere's `sunOcclusion` is the light both
-let through (`1 - (1 - a) * (1 - b)`), `overcastTopMeters` the higher top, and the last layer uninstalled puts back the
+The layers sort themselves each frame by their bases: the lower one is drawn over the higher one until the camera is
+above the higher one's base, then under it. From the ground the low layer hides the high one, from a plane between them each is seen on its own
+side, from space the high one covers the low one. The order is a uniform, so crossing a layer rebuilds nothing. They share the overcast: the atmosphere's `sunOcclusion` is the light both
+let through (`1 - (1 - a) * (1 - b)`; between the two only the upper one's, the lower one's fading out over the last 500 m under its top), `overcastTopMeters` the higher top, and the last layer uninstalled puts back the
 values from before. Sea reflections show the lowest layer in front.
 
-For fair weather with high cirrus, add `<Clouds name="cirrus" cloudType="cirrus" coverage={0.6} altitudeMeters={9000}
-thicknessMeters={0} />` over a cumulus layer; give it its own `seed` and a stronger `windMetersPerSecond` (jet-stream
+For fair weather with high cirrus, add `<Clouds name="cirrus" cloudType="cirrus" highestQuality="high" coverage={0.4}
+altitudeMeters={9000} thicknessMeters={0} />` over a cumulus layer; give it its own `seed` and a stronger `windMetersPerSecond` (jet-stream
 winds) so it drifts apart from the clouds below.
 
 ### Quality on phones, and volumetric clouds
 
-`quality` is read once: `'high'` (more octaves of noise, clouds down to about 600 m, up to 12 steps through the
-thickness at a slant), `'low'` (fewer octaves, clouds down to about 2.5 km, a sheet) or `'auto'` (default): low on a
-touch screen, ultra otherwise (below). See `CLOUD_QUALITY_LEVELS`. Octaves
-finer than a few pixels are skipped either way, so the layer costs least from far away.
+`quality` is read once: `'ultra'`, `'high'`, `'low'` or `'auto'` (default): low on a touch screen, ultra otherwise. Every
+one draws volumetric clouds near the camera; they differ in steps, noise octaves and pixels (`CLOUD_QUALITY_LEVELS`):
 
-At `'high'` and `'ultra'` the clouds are drawn at half the screen's width and height (a quarter of the pixels, its
-`resolutionScale`) and rebuilt at full resolution from the frames before: each frame offsets the rays and the steps a
-little, and each pixel blends in what it showed the frame before, moved with the camera. While the view or the settings
-change (or tiles load in front of them), the earth draws about 32 more frames for the clouds to settle, then stops. A fast turn can leave a soft edge on
-a cloud for a few frames; `'low'` draws every pixel every frame. At these two the clouds' shader (the largest of the frame)
-compiles in the background (`compileInBackground`): the map keeps moving and the clouds appear once it is ready, a few
-seconds on a first load (longer on WebGL 2), instead of freezing the page.
+| Quality | Steps through the volume | Share of the screen's width and height | Smallest clouds |
+| --- | --- | --- | --- |
+| `'ultra'` | 96 | 1/2 | about 600 m |
+| `'high'` | 64 | 1/3 | about 600 m |
+| `'low'` | 40 | 1/3 | about 2.5 km |
 
-`'ultra'` is what `'auto'` picks on desktops: within `CLOUD_VOLUME_RANGE_METERS`
-(50 km) of the camera the clouds are a 3D volume: the layer's clouds set how much of the sky 3D noise covers and how
+Within `CLOUD_VOLUME_RANGE_METERS` (50 km) of the camera the layer's clouds set how much of the sky 3D noise covers and how
 high it rises, so heaped clouds stand apart as single clouds of many sizes (a cumulus field's core covers about 60 % of the
 sky), each with its own rounded, uneven base and cauliflower billows: cumulus rise as towers with rounded heads,
-stratocumulus stay broad with flat tops, and their edges erode into wisps,
-lit by the sun, the Moon, the sky and the ground below with light scattered many times (bright sunlit tops, shaded
-creases, grey bases, a silver lining against the sun). Once the noise is ready, the camera can fly into them: they no longer fade near the layer. Farther
-away they cross-fade into the layer drawn as at `'high'`. The 3D noise is generated in a worker when the plugin installs
-(under a second; the earth counts as loading meanwhile, and the clouds draw as at `'high'`). The worker starts with
-`new Worker(new URL(…, import.meta.url))`, which Vite, webpack 5 and Rollup follow; otherwise pass `createNoiseWorker`
-(a factory for your bundler's worker), or `createNoiseWorker: null` to generate it on the main thread, a row at a time.
-If the worker fails to load, the clouds warn and fall back to the main thread. It costs
-several times `'high'` wherever clouds are near the camera. So with `'auto'`, the clouds measure the first
-`CLOUD_FRAME_SAMPLES` (90) frames drawn once compiled, with the volume within reach, and if their median is slower than
-`CLOUD_SLOWEST_FRAME_SECONDS` (50 frames per second) they drop to `'high'` for good, logging why (`clouds.quality` then
-reads `'high'`). Pass `'ultra'` to keep the volume regardless, or `'high'` to skip it and the measuring.
+stratocumulus stay broad with flat tops, and their edges erode into wisps, lit by the sun, the Moon, the sky and the ground
+below with light scattered many times. The camera can fly into them. Farther away they cross-fade into a height field, seen
+at a slant in up to 12 steps. Octaves finer than a few pixels are skipped, so the layer costs least from far away.
+
+The clouds are drawn at `resolutionScale` (cirrus at a third at most) and rebuilt at full resolution from the frames before:
+each frame offsets the rays and the steps a little, and each pixel blends in what it showed the frame before, moved with the
+camera. While the view or the settings change (or tiles load in front of them), the earth draws about 32 more frames for the
+clouds to settle, then stops. A fast turn can leave a soft edge on a cloud for a few frames. The clouds' shader (the largest
+of the frame) compiles in the background (`compileInBackground`): the map keeps moving and the clouds appear once it is
+ready, a few seconds on a first load (longer on WebGL 2), instead of freezing the page.
+
+The 3D noise is generated in a worker when the plugin installs (under a second; the earth counts as loading meanwhile, and
+the clouds draw as they do far away). The worker starts with `new Worker(new URL(…, import.meta.url))`, which Vite, webpack
+5 and Rollup follow; otherwise pass `createNoiseWorker` (a factory for your bundler's worker), or `createNoiseWorker: null`
+to generate it on the main thread, a row at a time. If the worker fails to load, the clouds warn and fall back to the main thread.
+
+With `'auto'`, the clouds measure the first `CLOUD_FRAME_SAMPLES` (90) frames drawn once compiled, with the volume within
+reach. While their median is slower than `CLOUD_SLOWEST_FRAME_SECONDS` (50 frames per second) they step down through
+`CLOUD_ULTRA_RESOLUTION_SCALES` (`CLOUD_LOW_RESOLUTION_SCALES` at `'high'` and on phones). Still slow at the lowest one, but
+at 25 per second or more (`CLOUD_GIVE_UP_FRAME_SECONDS`), they keep the finest resolution that was as fast. Under 25, or under 50 on
+phones, they draw 90 frames without the volume to compare: it is off the screen for those few seconds. No shorter (a display capped
+low, a busy main thread): it comes back. Shorter: it stays off for good, and `clouds.inspect().volume` reads `'off'`. No step compiles anything.
+Each is logged with the frame time behind it;
+nothing more is logged when the volume stays off.
+
+Naming a quality skips the measuring and keeps its volume however slow, so leave `'auto'` on phones. `highestQuality="high"` caps
+what `'auto'` picks, for a second layer. Layers on `'auto'` measure the same frames and step down together, so a slow device may
+drop several volumes where one would do. A flat sheet (`thicknessMeters` under 100) costs least. Each layer keeps the frames
+it is rebuilt from: two half-float pictures of the screen's size (about 47 MB on a 1170 × 2532 phone), and two more for rain shafts.
 
 ```ts
 import { Clouds } from '@earthkit/clouds'
 
 const clouds = new Clouds({ quality: 'low' })
-const volumetric = new Clouds({ quality: 'ultra' })
+const finest = new Clouds({ quality: 'ultra' })
 ```
 
 ### Close to the layer and the flat map
 
-A flat layer reads as a sheet up close, so the clouds fade out as the camera comes within about a kilometre of
-the layer (`CLOUD_FADE_END_METERS` to `CLOUD_FADE_START_METERS`), above or below it, and are hidden inside it (not at
-`'ultra'`, whose clouds are volumes to fly through). They also fade out on the way to the flat map (`earth.setView('2d')`).
+A flat layer (`thicknessMeters` under 100, or no volume left, above) reads as a sheet up close, so it fades out as the camera comes within about a kilometre of
+the layer (`CLOUD_FADE_END_METERS` to `CLOUD_FADE_START_METERS`), above or below it, and is hidden inside it. Volumes
+and cirrus stay, to fly through. All fade out on the way to the flat map (`earth.setView('2d')`).
 
 ## Common Mistakes
 
@@ -342,8 +397,8 @@ over the other, not mixed in one volume.
 - Under `<Atmosphere>`, cloud tops are white by day and red at sunset, bases grey from below, far clouds hazed.
 - On the flat map, no clouds.
 - From a plane looking at the horizon, clouds stand up from the layer with greyer flanks; with `thicknessMeters={0}`
-  they lie flat.
+  they lie flat (cirrus keeps 800 m).
 - Under `<Atmosphere>` and partly cloudy skies, the ground shows darker patches near the clouds, offset away from the
   sun; without `<CloudShadows />` it does not.
 - With a `<CloudCoverageSource>`, `clouds.inspect().coverageMap` is `'loaded'` and the clouds follow the map.
-- At `quality: 'ultra'`, clouds near the camera are lumpy volumes, and the camera inside the layer sees them around it.
+- Clouds near the camera are lumpy volumes, and the camera inside the layer sees them around it.

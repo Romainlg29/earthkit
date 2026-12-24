@@ -6,12 +6,11 @@ import { AerialPerspectiveNode } from '../atmosphere/AerialPerspectiveNode.js'
 import {
   AtmosphereContext,
   correctPositionForEllipsoid,
-  getOvercastSkyIlluminance,
   type AtmosphereCameraNodes,
   type SunAndSkyIlluminanceNodes,
   type SunAndSkyIlluminanceOptions,
 } from '../atmosphere/AtmosphereContext.js'
-import { AtmosphereIlluminance, type SunAndSkyIlluminance } from '../atmosphere/AtmosphereIlluminance.js'
+import { AtmosphereIlluminance, dimSkyUnderOvercast, type SunAndSkyIlluminance } from '../atmosphere/AtmosphereIlluminance.js'
 import { HAZE_PARAMETERS, LENGTH_UNIT_METERS } from '../atmosphere/AtmosphereModel.js'
 import { AtmosphereLight } from '../atmosphere/AtmosphereLight.js'
 import { AtmosphereParameters } from '../atmosphere/AtmosphereParameters.js'
@@ -21,6 +20,7 @@ import { isPlausible, type AtmosphereTextures } from '../atmosphere/AtmosphereTe
 import { getSunDirectionECEF } from '../atmosphere/ephemeris.js'
 import { HeightFog } from '../atmosphere/HeightFog.js'
 import { NightSky } from '../atmosphere/NightSky.js'
+import type { ObjectShadowMap } from '../atmosphere/ObjectShadowMap.js'
 import { StandInSky } from '../atmosphere/StandInSky.js'
 import { createScreenCameraNodes, screenViewDirection, viewToWorldDirection } from './screenNodes.js'
 import { createStore, type Store } from './store.js'
@@ -49,7 +49,6 @@ export type {
 let warnedAboutStandInSky = false
 
 const cameraPositionScratch = /*#__PURE__*/ new Vector3()
-const upScratch = /*#__PURE__*/ new Vector3()
 const modelPositionScratch = /*#__PURE__*/ new Vector3()
 
 /**
@@ -141,6 +140,7 @@ export class Atmosphere {
       ready: this.context.texturesReady.value === 1,
       stars: this.starIntensity > 0,
       heightFog: this.context.heightFog.enabled,
+      objectShadows: this.context.objectShadows.enabled,
       lightShafts: this._lightShafts,
       lightShaftsReady: drawn === null || drawn.lightShafts === this._lightShafts,
       aerialPerspectiveVolume: this._aerialPerspectiveVolume,
@@ -165,6 +165,7 @@ export class Atmosphere {
     moonlightIntensity,
     aerialPerspectiveVolume = false,
     heightFog,
+    objectShadows = { enabled: false },
     lightShafts = false,
     standInSky = true,
   }: AtmosphereOptions = {}) {
@@ -187,6 +188,8 @@ export class Atmosphere {
     this.precomputed = new PrecomputedTextures(precomputedTextures ?? null, parameters)
     this.hazeStaging = new HazeStaging(this.context)
     this.context.heightFog.onChange = () => this.syncStore()
+    this.objectShadows.set(objectShadows)
+    this.objectShadows.onChange = () => this.syncStore()
     this.store = createStore(this.computeFeatures())
   }
 
@@ -207,8 +210,7 @@ export class Atmosphere {
    * link.click()
    */
   async exportTextures(): Promise<ArrayBuffer> {
-    const renderer = this.renderer
-    const ready = this.ready
+    const { renderer, ready } = this
 
     if (ready === null || renderer === null) {
       throw new Error('Atmosphere: exportTextures needs the atmosphere installed on a renderer (inside <Atmosphere>, or after install).')
@@ -310,9 +312,9 @@ export class Atmosphere {
   /**
    * How much of the sky clouds cover over the scene, 0 (clear, the default) to 1 (an unbroken overcast): the covered
    * share of the sky's light, the haze's and the skylight on surfaces becomes a deck's diffuse light
-   * (`OVERCAST_DIFFUSE_TRANSMITTANCE` of the light above it), and the sun's disc, the Moon, the stars and the moonlight
-   * fade. The sun's direct light on surfaces is left to the sun shadows. Set by whatever draws the clouds
-   * (`@earthkit/clouds` while installed); a uniform, so change it at any time.
+   * (`OVERCAST_DIFFUSE_TRANSMITTANCE` of the light above it), and the sun's disc, the Moon and the moonlight fade; so do the
+   * sky behind and the stars, where nothing draws the clouds (`drawnCloudShare`). The sun's direct light on surfaces is
+   * left to the sun shadows. `@earthkit/clouds` sets it while installed; a uniform, so change it at any time.
    */
   get sunOcclusion(): number {
     return this.context.sunOcclusion.value
@@ -320,6 +322,19 @@ export class Atmosphere {
 
   set sunOcclusion(value: number) {
     this.context.sunOcclusion.value = Number.isFinite(value) ? Math.min(Math.max(value, 0), 1) : 0
+  }
+
+  /**
+   * How much of the clouds `sunOcclusion` describes is drawn over the sky, 0 (none, the default) to 1 (all of it). The
+   * background shows a deck's flat grey for the rest only, so the sky a sea mirrors stays clear between drawn clouds, as do the stars and
+   * the sky but for the haze near the horizon; the haze and the light on surfaces take the whole overcast either way. `@earthkit/clouds` sets it while installed.
+   */
+  get drawnCloudShare(): number {
+    return this.context.drawnCloudShare.value
+  }
+
+  set drawnCloudShare(value: number) {
+    this.context.drawnCloudShare.value = Number.isFinite(value) ? Math.min(Math.max(value, 0), 1) : 0
   }
 
   /**
@@ -339,6 +354,14 @@ export class Atmosphere {
   /** The height fog: its settings change at any time (`atmosphere.heightFog.set({ visibilityMeters: 500 })`). */
   get heightFog(): HeightFog {
     return this.context.heightFog
+  }
+
+  /**
+   * The shadows that meshes with `castShadow` and the map style's 3D buildings cast from the sun, off by default:
+   * `atmosphere.objectShadows.set({ distanceMeters: 1000 })` turns them on, and their settings change at any time.
+   */
+  get objectShadows(): ObjectShadowMap {
+    return this.context.objectShadows
   }
 
   /** Unit vector towards the sun in ECEF, as of the last `update`. Read-only. */
@@ -653,23 +676,10 @@ export class Atmosphere {
    * @param positionMeters ECEF position.
    */
   getSunAndSkyIlluminance(positionMeters: Vector3, target?: SunAndSkyIlluminance): SunAndSkyIlluminance {
-    const sunDirection = this.context.sunDirection.value
-    const result = this.illuminance.getSunAndSkyIlluminance(positionMeters, sunDirection, target)
-    const sunOcclusion = this.sunOcclusion
+    const result = this.illuminance.getSunAndSkyIlluminance(positionMeters, this.context.sunDirection.value, target)
 
-    if (sunOcclusion > 0 && result.skyAvailable) {
-      // As the shaders do: the covered share of the sky gives the deck's diffuse light.
-      const radii = this.context.parameters.ellipsoidRadiiMeters
-      const up = upScratch.set(positionMeters.x / radii.x ** 2, positionMeters.y / radii.y ** 2, positionMeters.z / radii.z ** 2).normalize()
-      const sunCosine = Math.max(up.dot(sunDirection), 0)
-      const { sun, sky } = result
-
-      sky.set(
-        getOvercastSkyIlluminance(sky.x, sun.x * sunCosine, 1, sunOcclusion),
-        getOvercastSkyIlluminance(sky.y, sun.y * sunCosine, 1, sunOcclusion),
-        getOvercastSkyIlluminance(sky.z, sun.z * sunCosine, 1, sunOcclusion),
-      )
-    }
+    // As the shaders do: the covered share of the sky gives the deck's diffuse light.
+    dimSkyUnderOvercast(result, positionMeters, this.context)
 
     return result
   }

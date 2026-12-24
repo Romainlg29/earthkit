@@ -2,6 +2,7 @@ import { useThree } from '@react-three/fiber/extension'
 import { useLayoutEffect } from 'react'
 
 import type { HeightFogOptions } from '../atmosphere/HeightFog.js'
+import type { ObjectShadowOptions } from '../atmosphere/ObjectShadowMap.js'
 import { useAtmospherePart } from './atmosphereContext.js'
 
 /** What `<AtmosphereHeightFog>` uses for a visibility it is not given: a dense fog. */
@@ -83,6 +84,42 @@ export const AtmosphereHeightFog = ({ visibilityMeters = DEFAULT_FOG_VISIBILITY_
   return null
 }
 
+/** The settings of `<AtmosphereObjectShadows>`: how far the shadows reach, and how fine they are. */
+export type AtmosphereObjectShadowsProps = Omit<ObjectShadowOptions, 'enabled'>
+
+/**
+ * Makes models and buildings cast shadows from the sun while mounted: every mesh with `castShadow` and the map style's 3D
+ * buildings, onto the terrain, the sea and each other. Mounting it or changing its props recompiles nothing. Read its state
+ * with `useAtmosphere(state => state.objectShadows)`.
+ * @example
+ * ```tsx
+ * import { Atmosphere, AtmosphereObjectShadows } from '@earthkit/globe/react'
+ *
+ * export const Example = () => (
+ *   <Atmosphere>
+ *     <AtmosphereObjectShadows distanceMeters={1000} mapSize={2048} />
+ *   </Atmosphere>
+ * )
+ * ```
+ */
+export const AtmosphereObjectShadows = ({ distanceMeters, mapSize, cascades }: AtmosphereObjectShadowsProps) => {
+  const atmosphere = useAtmospherePart('AtmosphereObjectShadows')
+  const invalidate = useThree(state => state.invalidate)
+
+  useLayoutEffect(() => {
+    atmosphere.objectShadows.set({ distanceMeters, mapSize, cascades })
+    invalidate()
+  }, [atmosphere, distanceMeters, mapSize, cascades, invalidate])
+  useLayoutEffect(() => {
+    return () => {
+      atmosphere.objectShadows.enabled = false
+      invalidate()
+    }
+  }, [atmosphere, invalidate])
+
+  return null
+}
+
 /**
  * Lets the sun shadows (the clouds of `@earthkit/clouds`) shade the haze while mounted: shafts of light converging on the sun
  * under broken clouds, darker haze under an overcast. Twelve shadow reads per pixel, for desktop GPUs. Mounting or unmounting
@@ -117,7 +154,7 @@ export const AtmosphereLightShafts = () => {
 
 /**
  * Reads the haze within 256 km from a small precomputed volume instead of evaluating the atmosphere per pixel while mounted:
- * the same result within about 1/255, for a fraction of the cost. Mounting or unmounting it recompiles the render pipeline's
+ * the same result within a few 1/255, for a fraction of the cost. Mounting or unmounting it recompiles the render pipeline's
  * shader in the background: the screen keeps the old one until the new one is ready, which
  * `useAtmosphere(state => state.aerialPerspectiveVolumeReady)` reports.
  * @example

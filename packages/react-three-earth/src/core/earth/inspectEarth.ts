@@ -3,7 +3,8 @@ import type { WebGPURenderer } from 'three/webgpu'
 import { backgroundCompilationsPending, retainedPipelineCount } from '../backgroundCompilation.js'
 import type { Earth } from '../Earth.js'
 import type { Terrain } from '../Terrain.js'
-import type { EarthInspection } from './earthState.js'
+import type { Tileset } from '../Tileset.js'
+import type { EarthInspection, TilesetInspection } from './earthState.js'
 
 /** What `inspectEarth` reads that the earth keeps to itself. */
 export interface EarthInspectionInternals {
@@ -32,6 +33,7 @@ export const inspectEarth = (earth: Earth, { terrainFromStyle, imageryLayers, co
     updateMilliseconds: earth.lastUpdateMilliseconds,
     terrain: inspectTerrain(earth.terrain, terrainFromStyle),
     imageryLayers,
+    tilesets: Array.from(earth.tilesets, inspectTileset),
     camera: earth.camera.ready ? earth.camera.getView() : null,
     loaded: earth.loaded,
     idle: earth.idle,
@@ -59,10 +61,28 @@ const inspectTerrain = (terrain: Terrain | null, fromStyle: boolean): EarthInspe
     tilesLoaded: tiles.stats.loaded,
     tilesVisible: tiles.visibleTiles.size,
     tilesDownloading: tiles.stats.downloading,
-    tilesParsing: tiles.stats.parsing,
+    // A tile that waits to be split is still to show its detail, as one being parsed is.
+    tilesParsing: tiles.stats.parsing + terrain.overlays.splitsPending,
     memoryUsedBytes: tiles.lruCache.cachedBytes,
     memoryBudgetBytes: tiles.lruCache.maxBytesSize,
     ...inspectImagery(terrain),
+  }
+}
+
+const inspectTileset = (tileset: Tileset): TilesetInspection => {
+  const tiles = tileset.tiles as unknown as InspectedTiles & { stats: { failed: number } }
+
+  return {
+    url: (tiles.rootURL ?? '').split('?')[0]!,
+    visible: tileset.visible,
+    ready: tileset.ready,
+    tilesLoaded: tiles.stats.loaded,
+    tilesVisible: tiles.visibleTiles.size,
+    tilesDownloading: tiles.stats.downloading,
+    tilesParsing: tiles.stats.parsing,
+    tilesFailed: tiles.stats.failed,
+    memoryUsedBytes: tiles.lruCache.cachedBytes,
+    memoryBudgetBytes: tiles.lruCache.maxBytesSize,
   }
 }
 

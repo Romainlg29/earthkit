@@ -1,5 +1,5 @@
 import type { Node } from 'three/webgpu'
-import { addListener, notifyListeners } from './listeners.js'
+import { DrawnDefinitionRegistry } from './DefinitionRegistry.js'
 
 /**
  * Where a sun shadow is read: per fragment of every material the atmosphere's sunlight shades, and, with the atmosphere's
@@ -21,8 +21,8 @@ export interface SunShadowInputs {
  * Something of a plugin's that stands between the sun and the ground: a cloud layer, smoke, an eclipse. The atmosphere's
  * light (`AtmosphereLight`) dims its direct sunlight by it on every material it shades, and the light shafts in the air;
  * the sky's diffuse light stays. Several shadows multiply. `transmittance` is drawn into the sun shadow map
- * (`SunShadowMap`) once per texel every frame, never per pixel; registering or removing a shadow rebuilds only that map's
- * pass, in the background. Animate through your own `uniform`, updated in `context.onUpdate`.
+ * (`SunShadowMap`) once per texel, never per pixel; registering or removing a shadow rebuilds only that map's pass, in
+ * the background. Animate through your own `uniform`, updated in `context.onUpdate`, and count its changes in `revision`.
  */
 export interface SunShadowDefinition {
   /** Unique on an earth, npm-style: `'@earthkit/clouds'`. */
@@ -37,6 +37,12 @@ export interface SunShadowDefinition {
    * sun shines. A function is read every frame. Default: no limit.
    */
   topAltitudeMeters?: number | (() => number)
+  /**
+   * A number that changes whenever `transmittance` would give another shadow (a counter you raise when a uniform moves; 0
+   * for one that never changes): the map then rests while it, the sun and the camera's surroundings stay. A function is
+   * read every frame. Default: none, and the map is drawn every frame.
+   */
+  revision?: number | (() => number)
 }
 
 /** Checks a definition, throwing an error that states the fix. */
@@ -57,12 +63,6 @@ const validateSunShadow = (definition: SunShadowDefinition): void => {
 }
 
 /**
- * Listener of a registry: called after a shadow was registered or removed.
- * @internal
- */
-export type SunShadowListener = () => void
-
-/**
  * The sun shadows installed on one `Earth` (`earth.sunShadows`). Plugins register through `context.registerSunShadow`;
  * the earth's atmosphere light applies them.
  *
@@ -81,45 +81,9 @@ export type SunShadowListener = () => void
  * remove()
  * ```
  */
-export class SunShadowRegistry {
-  protected readonly definitions = new Map<string, SunShadowDefinition>()
-  protected readonly listeners = new Set<SunShadowListener>()
-  protected versionValue = 0
-
-  /** Counts the changes: a shadow registered or removed. */
-  get version(): number {
-    return this.versionValue
-  }
-
-  /** Adds a shadow. Returns a function that removes it. Throws when the name is taken, stating the fix. */
-  register(definition: SunShadowDefinition): () => void {
-    validateSunShadow(definition)
-    if (this.definitions.has(definition.name)) {
-      throw new Error(`registerSunShadow: the sun shadow "${definition.name}" is already registered by another plugin; remove that plugin first.`)
-    }
-
-    this.definitions.set(definition.name, definition)
-    this.notify()
-
-    return () => {
-      if (this.definitions.get(definition.name) !== definition) return
-
-      this.definitions.delete(definition.name)
-      this.notify()
-    }
-  }
-
-  has(name: string): boolean {
-    return this.definitions.has(name)
-  }
-
-  get size(): number {
-    return this.definitions.size
-  }
-
-  /** The shadows in the order they were registered. */
-  ordered(): SunShadowDefinition[] {
-    return [...this.definitions.values()]
+export class SunShadowRegistry extends DrawnDefinitionRegistry<SunShadowDefinition> {
+  constructor() {
+    super({ registry: 'SunShadowRegistry', method: 'registerSunShadow', definition: 'sun shadow' }, validateSunShadow)
   }
 
   /** The product of every shadow's transmittance at `inputs`, or null when none is registered (the light skips it). */
@@ -158,15 +122,5 @@ export class SunShadowRegistry {
     }
 
     return highest === -Infinity ? null : highest / 1000
-  }
-
-  /** Calls `listener` after each change. Returns a function that removes it. */
-  subscribe(listener: SunShadowListener): () => void {
-    return addListener(this.listeners, listener)
-  }
-
-  protected notify(): void {
-    this.versionValue++
-    notifyListeners(this.listeners, 'SunShadowRegistry')
   }
 }

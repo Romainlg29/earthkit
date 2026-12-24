@@ -4,7 +4,7 @@ description: >
   Use when adding or tuning the sky, sunlight, haze, time of day or exposure of an earthkit globe:
   the Atmosphere component or class, the date that drives the sun, brightness and tone mapping, hazier or
   clearer air, another planet's atmosphere, combining the atmosphere with your own post-processing,
-  shading the sunlight from a plugin (registerSunShadow: clouds, smoke), or waiting for the atmosphere to be ready.
+  shadows cast by models and buildings, shading the sunlight from a plugin (registerSunShadow: clouds, smoke), or waiting for the atmosphere to be ready.
 metadata:
   purpose: 'Explains the physically based atmosphere (Bruneton 2017 precomputed scattering), its lifecycle, the sun ephemeris, exposure, parameters, render-pipeline ownership and the screen helpers for render passes (createScreenCameraNodes, screenViewDirection, viewToWorldDirection, viewZFromDepth, interleavedGradientNoise, henyeyGreenstein, getHeightAboveEllipsoidMeters, getEastNorthUpAxes).'
   type: core
@@ -32,7 +32,7 @@ sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/atmosphere/AtmosphereLight.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/plugins/sunShadows.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/atmosphere/refraction.ts'
-  - 'Romainlg29/earthkit:packages/react-three-earth/src/atmosphere/AtmosphereLight.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/atmosphere/ObjectShadowMap.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/TranslucentPass.ts'
   - 'Romainlg29/earthkit:docs/spike/SPIKE.md'
 requires:
@@ -56,7 +56,8 @@ atmospheric scattering (2017). It provides three things:
 - a post-processing node that draws the sky and sun and hazes distant geometry (aerial perspective). With
   `<AtmosphereAerialPerspectiveVolume />` (a child of `<Atmosphere>`; off by default), geometry within
   256 km reads its haze from a 32 × 32 × 32 volume refilled once per frame (Hillaire 2020) instead of the full model per
-  pixel, within about 1/255 of the exact result: try it where the atmosphere pass is the bottleneck,
+  pixel, within a few 1/255 of the exact result: add it to any map seen from near the ground (0.5 ms less of a 5 ms
+  frame on an M4 at 2880×1800),
 - a solar ephemeris: the sun's direction is computed from `<EarthProvider date>`. The disk is drawn with limb darkening (darker
   and redder towards its edge), and the sun, the Moon and the stars are lifted by refraction near the horizon (about half
   a degree there, flattening the setting sun): they show slightly before they rise and after they set by the ephemeris.
@@ -73,7 +74,7 @@ draws an approximate sky (without it: neutral sunlight and no sky). No network r
 
 `<Atmosphere>` takes only values (`exposure`, `moonlightIntensity`, `sunOcclusion`) and the `initial…` inputs the textures are made from.
 Every optional feature is a child that is on while it is mounted, and off again when it unmounts: `<AtmosphereStars>`,
-`<AtmosphereHeightFog>`, `<AtmosphereLightShafts>`, `<AtmosphereAerialPerspectiveVolume>` and `<AtmosphereStandInSky>`.
+`<AtmosphereHeightFog>`, `<AtmosphereObjectShadows>`, `<AtmosphereLightShafts>`, `<AtmosphereAerialPerspectiveVolume>` and `<AtmosphereStandInSky>`.
 `useAtmosphere(selector)` reads their state (and `instance`, `setHaze`) from any component under `<EarthProvider>`, so a panel outside the canvas
 flips app state that mounts the part, and shows what is really on. The flags are read-only.
 
@@ -270,8 +271,8 @@ sun, Moon and sky light above it), and the sun's disc, the Moon, the stars and t
 light on surfaces is left to the sun shadows, which know where the clouds are. A camera above the deck's top
 (`atmosphere.overcastTopMeters`, default 8000) sees the sky clear again, while the ground under it stays overcast.
 
-`@earthkit/clouds` sets both from its cover while installed: leave the prop unset then. Without it, set it yourself (a
-uniform, so any time), and give the ground a sun shadow too or it stays sunlit:
+`@earthkit/clouds` sets both, and `atmosphere.drawnCloudShare` (0 to 1: how much of its clouds shows, so the sky stays
+clear in the gaps, but for the deck-lit haze near the horizon, and in mirrors): leave the prop unset then. Without it, set it yourself (a uniform), with a sun shadow for the ground:
 
 ```tsx
 import { Atmosphere } from '@earthkit/globe/react'
@@ -411,20 +412,22 @@ To compose the atmosphere into a pipeline of your own (for example @aeronautic/c
 `createBackdropNode`; `new EarthRenderPipeline(earth, { atmosphere }).buildOutput({ color, depth, camera, scene })`
 gives the staged output with plugin passes included.
 
+### Shadows from models and buildings
+
+`<AtmosphereObjectShadows />` inside `<Atmosphere>` (`atmosphere.objectShadows.set()` in vanilla): the map style's 3D buildings and every mesh with
+`castShadow` shade the ground, the sea and each other. Reach, sharpness, cost, what casts: [object-shadows](references/object-shadows.md).
+
 ### Shade the sunlight from a plugin
 
-The atmosphere lights the terrain, the sea and lit models with its own light (`atmosphere.light`): the sun through the
-air, plus the sky's diffuse light. A plugin dims the sun's direct part with `context.registerSunShadow`: the earth draws
-every registered shadow's `transmittance` into the atmosphere's sun shadow map each frame (two cascades around the camera,
-`atmosphere.context.sunShadowMap`), and the light multiplies the sun by the map on every material it shades. `@earthkit/clouds`
-casts its cloud shadows this way (its `clouds` skill).
+A plugin dims the sun's direct part of `atmosphere.light` with `context.registerSunShadow`: the earth draws every registered shadow's
+`transmittance` into the atmosphere's sun shadow map (two cascades around the camera, `atmosphere.context.sunShadowMap`), and the light
+multiplies the sun by the map on every material it shades. `@earthkit/clouds` casts its cloud shadows this way (its `clouds` skill).
 
 With `<AtmosphereLightShafts />` inside `<Atmosphere>` (`atmosphere.lightShafts = true` in vanilla) the map also shades the haze: twelve
-jittered points along each pixel's ray, within 40 km, so broken clouds at a low sun draw shafts converging on the sun and
-an overcast darkens the haze. Only the sun's single scattering is shaded, air beyond 40 km counts as sunlit (the shafts
-fade out over about 20 km up), and edges against the sky and the fog are not shaded. Off by default: for desktop GPUs.
+jittered points along each pixel's ray, within 40 km, so broken clouds at a low sun draw shafts and an overcast darkens the haze.
+Air farther away counts as sunlit, the shafts fade out over about 20 km up, and the fog is not shaded. Off by default: for desktop GPUs.
 
-A plugin's `transmittance` gets a point's ECEF position in kilometres and animates through uniforms; a worked smoke-plume plugin, the map's texel size and
+A plugin's `transmittance` gets a point's ECEF position in kilometres and animates through uniforms (count their changes in `revision`); a worked smoke-plume plugin, the map's texel size and
 `topAltitudeMeters`: [sun-shadow-plugin](references/sun-shadow-plugin.md).
 
 ## Common Mistakes
@@ -438,13 +441,11 @@ one pipeline yourself. Without `<RenderPipeline>` R3F renders the scene directly
 
 ### HIGH: Passing the post-processing camera to `createAerialPerspective`
 
-Pass the scene camera. Inside a post-processing pass the renderer's camera is the full-screen quad's, so
-every sky ray points the wrong way and the sky shows the ground colour.
+Pass the scene camera. Inside a post-processing pass the renderer's camera is the full-screen quad's: every sky ray points the wrong way.
 
 ### HIGH: Removing the lights' replacement
 
-With `<Atmosphere>` removed, nothing lights the terrain and it renders black. Add `<ambientLight>` and
-`<directionalLight>` in that case.
+With `<Atmosphere>` removed, nothing lights the terrain and it renders black. Add `<ambientLight>` and `<directionalLight>` then.
 
 ### MEDIUM: `scene.environment` set under `<Atmosphere>`
 
@@ -454,8 +455,7 @@ should reflect only the sky.
 
 ### MEDIUM: No `reversedDepthBuffer`
 
-Haze bands on distant terrain seen from orbit, and a one-time warning. Create the renderer with
-`reversedDepthBuffer: true` (or a logarithmic depth buffer).
+Haze bands on distant terrain seen from orbit, and a one-time warning. Create the renderer with `reversedDepthBuffer: true` (or a logarithmic depth buffer).
 
 ### MEDIUM: Screenshots taken before `ready`
 
@@ -467,7 +467,7 @@ tests pass `generationBudgetMillisecondsPerFrame={Infinity}`; on a real GPU it i
 The aerial perspective hazes a pixel by its depth. Transparent meshes and screen labels write none: over the ground
 they take the ground's haze, and against the sky they are drawn over it, unhazed but for their edges, so a
 see-through face crossing the horizon changes shade along it. Put see-through solids on `TRANSLUCENT_LAYER` instead:
-they are drawn after the atmosphere, hazed at their own distance and hidden behind nearer ground.
+they are drawn after the atmosphere, hazed at their own distance and hidden behind nearer ground. `@earthkit/clouds` draws its clouds behind or over them by distance (within a layer's heights, the object fades into its clouds over about 300 m); any other object that writes no depth vanishes against the clouds behind it (or set `depthWrite: true` on nearly opaque glass). A render pass of your own finds them with `getTranslucentOnScreen(depth)` (`@earthkit/globe/nodes`).
 
 ```ts
 import { TRANSLUCENT_LAYER, TRANSLUCENT_RENDER_PASS_NAME } from '@earthkit/globe/rendering'
@@ -490,10 +490,10 @@ function addGlassBox(earth: Earth, geometry: BufferGeometry): { update(): void; 
 }
 ```
 
-The pass runs in an `EarthRenderPipeline` attached with the scene pass (`<RenderPipeline>` hosts one; vanilla apps call `attach(renderPipeline, scenePass, camera)`, or give `buildOutput` the `scene`). Lights the camera sees light the layer; faces behind faces still blend. Other effects can haze themselves with `createAerialPerspectiveAlongRay`. A `scene.background` colour covers the sky: leave it unset with an atmosphere.
+The pass runs in an `EarthRenderPipeline` attached with the scene pass (`<RenderPipeline>` hosts one; vanilla apps call `attach(renderPipeline, scenePass, camera)`, or give `buildOutput` the `scene`). Lights the camera sees light the layer; faces behind faces still blend; materials that read the picture behind them (`transmission`, `viewportTexture`) see only the layer's own objects there. Other effects can haze themselves with `createAerialPerspectiveAlongRay`. A `scene.background` colour covers the sky: leave it unset with an atmosphere.
 
 ## Completion
 
 - Sky pixels are blue in daylight, terrain far away is hazed, and the console has no warnings.
 - `earth.inspect().atmosphere.ready` is true.
-- Not available yet: stars, moon, shadow length. Clouds come from `@earthkit/clouds` (its `clouds` skill).
+- Clouds come from `@earthkit/clouds` (its `clouds` skill).

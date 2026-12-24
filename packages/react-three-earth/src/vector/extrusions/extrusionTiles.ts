@@ -1,9 +1,11 @@
 import { WGS84_ELLIPSOID } from '3d-tiles-renderer'
-import { Group, Matrix4, Vector3, type Mesh } from 'three'
+import { Box3, Group, Matrix4, Vector3, type Mesh } from 'three'
 
+import { setShadowCasterBounds, type ShadowCasterBounds } from '../../atmosphere/shadowCasters.js'
 import { enableFlatMorph, type FlatMorphHost } from '../../tiles/FlatMapPlugin.js'
 
 import { tileRowToLatitude, type PyramidTile } from '../CameraTilePyramid.js'
+import { createLeasedTile, type LeasedTile } from '../leasedTiles.js'
 import type { Lease } from '../RefCountedCache.js'
 import { TILE_EXTENT, type ExtrusionMesh, type MapStyleSourceSummary, type MapStyleSummary, type TileBucket, type TileRequest } from '../worker/types.js'
 import {
@@ -21,20 +23,29 @@ const up = new Vector3()
 const origin = new Vector3()
 const frameMatrix = new Matrix4()
 
+/** What `Extrusions.inspect` tells. */
+export interface ExtrusionsInspection {
+  /** Building tiles the camera asks for, and those drawn (ready ones, plus older ones standing in for tiles still loading). */
+  tilesRequested: number
+  tilesDrawn: number
+  /** Buildings in drawn tiles. */
+  buildings: number
+  /** Terrain height reads still to do: for buildings not yet shown, and for buildings re-reading the ground since the terrain changed (finer tiles, exaggeration). */
+  elevationsPending: number
+  /** Main-thread time of the last frame's update (choosing tiles, reading terrain, heights), in milliseconds. */
+  updateMilliseconds: number
+}
+
 /** One building tile: its meshes and the terrain under it. */
-export interface ExtrusionTile {
-  key: string
-  request: TileRequest
-  /** Normalised Web Mercator range of the data tile, for overlap tests. */
-  left: number
-  top: number
-  right: number
-  bottom: number
-  lease: Lease<{ bucket: TileBucket }>
-  /** A fresher copy being processed after a style, data or feature-state change; replaces this one when it arrives. */
-  refresh: Lease<{ bucket: TileBucket }> | null
+export interface ExtrusionTile extends LeasedTile {
   loaded: boolean
   extrusions: ExtrusionMesh | null
+  /** Where its buildings stand, for their shadows and to draw only the tiles in view (`updateShadowBounds`). */
+  shadowBounds: ShadowCasterBounds
+  /** Its buildings before the terrain lifts them, as low and as high as they reach between zooms. */
+  footprint: Box3
+  /** How far its buildings have grown towards the next zoom (`extrusionZoomFactor`) in their shadows; null when none grow. */
+  shadowZoomFactor: number | null
   /** Holds the layers' meshes, placed in the tile centre's east-north-up frame. */
   group: Group | null
   attributes: ExtrusionAttributes | null
@@ -60,16 +71,19 @@ export interface ExtrusionTile {
   drawn: boolean
 }
 
+/** How far up leans from the tile centre's at a building tile's edge at most, radians (a zoom 12 tile is 10 km wide). */
+const MAXIMUM_TILE_LEAN = 2e-3
+
 /** Between two choices of tiles while the camera moves. */
 export const PYRAMID_INTERVAL_MILLISECONDS = 100
 /** The terrain under buildings is read again at most this often, once its drawn tiles have changed (finer terrain). */
 export const ELEVATION_REFRESH_MILLISECONDS = 1000
-/** A grid with points where no terrain was loaded is read again this soon. */
+/** Points where no terrain was loaded are read again this soon, once the drawn tiles have changed. */
 export const ELEVATION_RETRY_MILLISECONDS = 500
 /** As labels: coarse terrain tiles sag below the ellipsoid between their vertices. */
 export const MINIMUM_ELEVATION_METERS = -500
 /** An elevation change smaller than this is not uploaded again. */
-export const ELEVATION_TOLERANCE_METERS = 0.05
+const ELEVATION_TOLERANCE_METERS = 0.05
 /** Grid spacing on the ground the terrain under buildings is read at, and the limits on the cells per side. */
 const GRID_SPACING_METERS = 40
 const MINIMUM_GRID_CELLS = 4
@@ -78,10 +92,6 @@ const EARTH_CIRCUMFERENCE_METERS = 2 * Math.PI * 6_378_137
 
 export const isReady = (tile: ExtrusionTile): boolean => {
   return tile.loaded && (tile.extrusions === null || tile.ready)
-}
-
-export const overlaps = (first: ExtrusionTile, second: ExtrusionTile): boolean => {
-  return first.left < second.right && second.left < first.right && first.top < second.bottom && second.top < first.bottom
 }
 
 export const extrusionTileKey = ({ sourceId, x, y, z, zoom }: TileRequest): string => {
@@ -166,7 +176,21 @@ export const buildingElevations = (grid: Float64Array, cells: number, bounds: Fl
   return elevations
 }
 
-/** The data tiles one source's building layers need for the pyramid, each at the deepest zoom of the pyramid tiles sharing it. */
+/**
+ * The zoom vector tiles have single buildings with their heights from (OpenMapTiles, OpenFreeMap, MapTiler). One zoom
+ * above it they merge each block into one shape without a height, which would stand as a low slab.
+ */
+const DETAILED_BUILDINGS_ZOOM = 14
+
+/** The zoom a pyramid tile's buildings are read at: its own within what the source has, one deeper where that is where single buildings start. */
+const buildingDataZoom = (zoom: number, sourceMaximumZoom: number): number => {
+  return Math.min(zoom === DETAILED_BUILDINGS_ZOOM - 1 ? DETAILED_BUILDINGS_ZOOM : zoom, sourceMaximumZoom)
+}
+
+/**
+ * The data tiles one source's building layers need for the pyramid, each at the deepest zoom of the pyramid tiles
+ * sharing it. A tile one zoom short of single buildings takes its four children, still styled at its own zoom.
+ */
 export const collectDataTiles = (
   pyramid: readonly PyramidTile[],
   source: MapStyleSourceSummary,
@@ -177,17 +201,24 @@ export const collectDataTiles = (
   for (const tile of pyramid) {
     if (tile.z < source.minimumZoom) continue
 
+    const z = buildingDataZoom(tile.z, source.maximumZoom)
+    // A tile left whole though the view asks for deeper ones is near: its buildings are styled, and keep their walls, as such.
+    const zoom = tile.unsplit === true ? Math.max(tile.z, z) : tile.z
+
     // No layer draws at this zoom (MapLibre: minzoom inclusive, maxzoom exclusive).
-    if (!sourceLayers.some(layer => tile.z >= layer.minimumZoom && tile.z < layer.maximumZoom)) continue
+    if (!sourceLayers.some(layer => zoom >= layer.minimumZoom && zoom < layer.maximumZoom)) continue
 
-    const z = Math.min(tile.z, source.maximumZoom)
-    const shift = tile.z - z
-    const x = tile.x >> shift
-    const y = tile.y >> shift
-    const dataKey = `${z}/${x}/${y}`
-    const known = dataTiles.get(dataKey)
+    const scale = 2 ** (z - tile.z)
+    const perSide = Math.max(1, scale)
 
-    if (known === undefined || known.zoom < tile.z) dataTiles.set(dataKey, { sourceId: source.id, x, y, z, zoom: tile.z, extrusions: true })
+    for (let child = 0; child < perSide * perSide; child++) {
+      const x = Math.floor(tile.x * scale) + (child % perSide)
+      const y = Math.floor(tile.y * scale) + Math.floor(child / perSide)
+      const dataKey = `${z}/${x}/${y}`
+      const known = dataTiles.get(dataKey)
+
+      if (known === undefined || known.zoom < zoom) dataTiles.set(dataKey, { sourceId: source.id, x, y, z, zoom, extrusions: true })
+    }
   }
 
   return dataTiles
@@ -195,22 +226,16 @@ export const collectDataTiles = (
 
 /** A new building tile, its buildings still to load. */
 export const createExtrusionTile = (key: string, request: TileRequest, lease: Lease<{ bucket: TileBucket }>): ExtrusionTile => {
-  const count = 2 ** request.z
-
   return {
-    key,
-    request,
-    left: request.x / count,
-    top: request.y / count,
-    right: (request.x + 1) / count,
-    bottom: (request.y + 1) / count,
-    lease,
-    refresh: null,
+    ...createLeasedTile(key, request, lease),
     loaded: false,
     extrusions: null,
     group: null,
     attributes: null,
     layers: [],
+    shadowBounds: { box: new Box3(), revision: 0 },
+    footprint: new Box3(),
+    shadowZoomFactor: null,
     grid: new Float64Array(0),
     gridCells: 0,
     gridCursor: 0,
@@ -238,19 +263,25 @@ export const buildTileGroup = (tile: ExtrusionTile, extrusions: ExtrusionMesh, m
   const attributes = createExtrusionAttributes(extrusions)
 
   tile.attributes = attributes
+  measureFootprint(tile, extrusions)
   const center = [extrusions.originMercatorXMeters, extrusions.originMercatorYMeters, 0] as const
 
   for (const layer of extrusions.layers) {
     const geometry = createExtrusionGeometry(attributes, extrusions.indices.subarray(layer.start, layer.start + layer.count))
     const name = `${layer.layerId} ${tile.request.z}/${tile.request.x}/${tile.request.y}`
-    const depth = createExtrusionMesh(geometry, materials.depth, `MapStyleExtrusionDepth ${name}`)
-    const color = createExtrusionMesh(geometry, materials.opaque, `MapStyleExtrusion ${name}`)
+    const depth = createExtrusionMesh(geometry, materials.depth, tile.shadowBounds.box)
+    const color = createExtrusionMesh(geometry, materials.opaque, tile.shadowBounds.box)
 
+    depth.name = `MapStyleExtrusionDepth ${name}`
+    color.name = `MapStyleExtrusion ${name}`
     for (const mesh of [depth, color]) {
       ;(mesh.userData as ExtrusionMeshUserData).extrusionCenterMercatorYMeters = extrusions.originMercatorYMeters
       enableFlatMorph(mesh, center, morphHost)
       group.add(mesh)
     }
+
+    // The atmosphere draws their shadows once `objectShadows` is on.
+    setShadowCasterBounds(color, tile.shadowBounds)
 
     // Style order among translucent layers: each one's depth pass, then its colour.
     depth.renderOrder = layer.layerIndex * 2
@@ -259,6 +290,93 @@ export const buildTileGroup = (tile: ExtrusionTile, extrusions: ExtrusionMesh, m
   }
 
   return group
+}
+
+/** Reads, once per tile, the box its buildings fill on flat ground and whether any grows between zooms. */
+const measureFootprint = (tile: ExtrusionTile, extrusions: ExtrusionMesh): void => {
+  let tallestGrowth = 0
+  let deepestFall = 0
+  let grows = false
+
+  for (const delta of extrusions.heightDeltas) {
+    grows ||= delta !== 0
+    tallestGrowth = Math.max(tallestGrowth, delta)
+    deepestFall = Math.min(deepestFall, delta)
+  }
+
+  tile.footprint.setFromArray(extrusions.positions)
+  tile.footprint.min.z += deepestFall
+  tile.footprint.max.z += tallestGrowth
+  // Until the ground is read, and for good where it is at 0.
+  tile.shadowBounds.box.copy(tile.footprint)
+  tile.shadowZoomFactor = grows ? 0 : null
+}
+
+/**
+ * Moves a tile's shadow bounds to the ground its buildings were just lifted to: as if each stood on both the lowest and
+ * the highest of the tile's grounds, which is wide enough without a pass over every vertex.
+ */
+const updateShadowBounds = ({ shadowBounds, footprint }: ExtrusionTile, elevations: ArrayLike<number>): void => {
+  let lowest = Infinity
+  let highest = -Infinity
+
+  for (let building = 0; building < elevations.length; building++) {
+    lowest = Math.min(lowest, elevations[building]!)
+    highest = Math.max(highest, elevations[building]!)
+  }
+
+  shadowBounds.revision++
+  if (elevations.length === 0) return
+
+  const { box } = shadowBounds
+  // The lift follows the Earth's curvature: it leans outwards away from the tile's centre.
+  const lean = Math.max(Math.abs(lowest), Math.abs(highest)) * MAXIMUM_TILE_LEAN
+
+  box.copy(footprint)
+  box.min.x -= lean
+  box.min.y -= lean
+  box.min.z += lowest
+  box.max.x += lean
+  box.max.y += lean
+  box.max.z += highest
+}
+
+/**
+ * Writes the elevation each building stands at, `force` even when none changed. Returns whether any was written.
+ */
+export const liftBuildings = (tile: ExtrusionTile, elevations: ArrayLike<number>, force: boolean): boolean => {
+  const { extrusions, attributes } = tile
+
+  if (extrusions === null || attributes === null) return false
+
+  const array = attributes.elevation.array as Float32Array
+  const starts = extrusions.buildingVertexStarts
+  let changed = force
+
+  for (let building = 0; building < elevations.length; building++) {
+    const elevation = elevations[building]!
+    const first = starts[building]!
+
+    if (!changed && Math.abs(array[first]! - elevation) < ELEVATION_TOLERANCE_METERS) continue
+
+    changed = true
+    array.fill(elevation, first, starts[building + 1]!)
+  }
+
+  if (!changed) return false
+
+  attributes.elevation.needsUpdate = true
+  updateShadowBounds(tile, elevations)
+
+  return true
+}
+
+/** Has a tile's shadows drawn again when its buildings grew towards the next zoom. @hot */
+export const growShadow = (tile: ExtrusionTile, zoomFactor: number): void => {
+  if (tile.shadowZoomFactor === null || tile.shadowZoomFactor === zoomFactor) return
+
+  tile.shadowZoomFactor = zoomFactor
+  tile.shadowBounds.revision++
 }
 
 /** Sizes a tile's terrain grid to about `GRID_SPACING_METERS` per cell, every point unknown. */

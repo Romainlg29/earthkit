@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { CLOUD_QUALITY_LEVELS, Clouds } from '../src/index.js'
+import { CLOUD_QUALITY_LEVELS } from '../src/index.js'
 import { cloudNoiseSlices, detailNoise, periodicPerlin, periodicWorley, shapeNoise, stretchVoxels } from '../src/noise.js'
 
 describe('volumetric noise', () => {
@@ -36,13 +36,13 @@ describe('volumetric noise', () => {
   })
 })
 
-describe('ultra quality', () => {
-  it('is opt-in: volumetric steps only at ultra, never picked by auto', () => {
-    expect(CLOUD_QUALITY_LEVELS.ultra.volumetricSteps).toBeGreaterThan(0)
-    expect(CLOUD_QUALITY_LEVELS.high.volumetricSteps).toBe(0)
-    expect(CLOUD_QUALITY_LEVELS.low.volumetricSteps).toBe(0)
-    expect(new Clouds({ quality: 'ultra' }).quality).toBe('ultra')
-    expect(new Clouds().quality).not.toBe('ultra')
+describe('quality levels', () => {
+  it('each draw a volume, in fewer steps the lower they are', () => {
+    const { ultra, high, low } = CLOUD_QUALITY_LEVELS
+
+    expect(ultra.volumetricSteps).toBeGreaterThan(high.volumetricSteps)
+    expect(high.volumetricSteps).toBeGreaterThan(low.volumetricSteps)
+    expect(low.volumetricSteps).toBeGreaterThan(0)
   })
 })
 
@@ -54,8 +54,11 @@ describe('cloud noise generation', () => {
     const detail = new Uint8Array(CLOUD_DETAIL_NOISE_SIZE ** 3)
 
     fillCloudNoise(shape, detail)
-    expect(textures.shape.image.data).toEqual(shape)
-    expect(textures.detail.image.data).toEqual(detail)
+    // Compared in a loop: `toEqual` takes seconds on arrays of this size
+    expect(textures.shape.image.data).toHaveLength(shape.length)
+    expect(textures.detail.image.data).toHaveLength(detail.length)
+    expect(shape.findIndex((value, index) => value !== textures.shape.image.data![index])).toBe(-1)
+    expect(detail.findIndex((value, index) => value !== textures.detail.image.data![index])).toBe(-1)
     // About a second of noise, twice: the default 5 s can run out on a loaded machine.
   }, 30_000)
 })

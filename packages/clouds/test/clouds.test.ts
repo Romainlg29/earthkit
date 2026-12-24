@@ -16,7 +16,7 @@ import {
   WGS84_EQUATORIAL_RADIUS_METERS,
   WGS84_POLAR_RADIUS_METERS,
 } from '../src/index.js'
-import { FAR_LIGHT_STEPS, LIGHT_STEPS, lightStepStartKilometers } from '../src/cloudNodes.js'
+import { LIGHT_STEPS, lightStepStartKilometers } from '../src/cloudNodes.js'
 
 const altitude = 3000
 const radii = new Vector3(WGS84_EQUATORIAL_RADIUS_METERS + altitude, WGS84_EQUATORIAL_RADIUS_METERS + altitude, WGS84_POLAR_RADIUS_METERS + altitude)
@@ -152,14 +152,11 @@ describe('settings', () => {
 })
 
 describe('the light march', () => {
-  it('steps geometrically from the lit point to the same reach at any step count', () => {
-    const near = [0, 1, 2, 3, 4, 5, 6].map(index => lightStepStartKilometers(index, LIGHT_STEPS))
-    const far = [0, 1, 2].map(index => lightStepStartKilometers(index, FAR_LIGHT_STEPS))
+  it('steps geometrically from the lit point to its reach', () => {
+    const starts = [0, 1, 2, LIGHT_STEPS].map(index => lightStepStartKilometers(index))
 
-    expect(near[0]).toBe(0)
-    expect(near[6]).toBeCloseTo(2.5, 9)
-    expect((near[2]! - near[1]!) / (near[1]! - near[0]!)).toBeCloseTo(1.9, 9)
-    expect(far[2]).toBeCloseTo(near[6]!, 9)
-    expect(far[1]).toBeCloseTo(near[LIGHT_STEPS / FAR_LIGHT_STEPS]!, 9)
+    expect(starts[0]).toBe(0)
+    expect(starts[3]).toBeCloseTo(2.5, 9)
+    expect((starts[2]! - starts[1]!) / (starts[1]! - starts[0]!)).toBeCloseTo(3.6, 9)
   })
 })

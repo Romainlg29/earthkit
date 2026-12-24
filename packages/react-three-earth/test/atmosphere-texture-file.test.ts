@@ -81,7 +81,11 @@ describe('atmosphere texture files, full-size textures', () => {
 
     const expected = Uint16Array.from(values, value => DataUtils.toHalfFloat(value))
 
-    expect(decoded.scattering).toEqual(expected)
+    // Compared in a loop: `toEqual` takes seconds on arrays of this size
+    const firstDifference = (scattering: ArrayLike<number>) => expected.findIndex((word, index) => word !== scattering[index])
+
+    expect(decoded.scattering).toHaveLength(expected.length)
+    expect(firstDifference(decoded.scattering)).toBe(-1)
     const gzipped = await gzipAtmosphereTextures(file)
 
     expect(gzipped.byteLength).toBeLessThan(file.byteLength / 2)
@@ -89,7 +93,8 @@ describe('atmosphere texture files, full-size textures', () => {
 
     if (typeof read === 'string') throw new Error(read)
 
-    expect(read.scattering).toEqual(expected)
+    expect(read.scattering).toHaveLength(expected.length)
+    expect(firstDifference(read.scattering)).toBe(-1)
   })
 })
 

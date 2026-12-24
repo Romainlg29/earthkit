@@ -3,13 +3,16 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "pnpm --filter \"./packages/*\" build",
+    "build": "tsdown",
     "dev": "pnpm --filter playground dev",
     "typecheck": "pnpm -r typecheck",
-    "test": "pnpm -r test",
-    "test:changed": "pnpm -r --if-present test:changed",
+    "test": "vitest run",
+    "test:changed": "vitest run --changed origin/master --passWithNoTests",
+    "test:scripts": "node --test scripts/releaseNotes.test.mjs",
     "changeset": "changeset",
-    "release": "pnpm build && changeset publish",
+    "version-packages": "changeset version && node scripts/fillChangelogs.mjs",
+    "validate:skills": "node scripts/validate-skills.mjs",
+    "check:examples": "node scripts/check-examples.mjs",
     "lint": "oxlint",
     "test:lint-plugin": "node --test tools/oxlint-earthkit/test/rules.test.mjs",
     "duplication": "node scripts/baseline.mjs duplication",
@@ -20,11 +23,12 @@
     "format:check": "oxfmt --check"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22.15"
   },
   "packageManager": "pnpm@10.28.0",
   "devDependencies": {
     "@changesets/cli": "^2.31.1",
+    "@tanstack/intent": "0.5.6",
     "@stylistic/eslint-plugin": "^6.1.0",
     "eslint": "^10.16.0",
     "eslint-plugin-jsdoc": "65.7.5",
@@ -33,6 +37,10 @@
     "knip": "^6.55.0",
     "oxfmt": "^0.82.0",
     "oxlint": "^1.97.0",
-    "oxlint-tsgolint": "^7.0.2009"
+    "tsdown": "^0.23.7",
+    "tsrs": "7.1.0",
+    "happy-dom": "^21.0.4",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.1"
   }
 }

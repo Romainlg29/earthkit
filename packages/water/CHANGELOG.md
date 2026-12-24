@@ -1,5 +1,39 @@
 # @earthkit/water
 
+## 0.1.0-beta.6
+
+No changes: released with the other `@earthkit` packages.
+
+## 0.1.0-beta.5
+
+No changes: released with the other `@earthkit` packages.
+
+## 0.1.0-beta.4
+
+No changes: released with the other `@earthkit` packages.
+
+## 0.1.0-beta.3
+
+No changes: released with the other `@earthkit` packages.
+
+## 0.1.0-beta.2
+
+No changes: released with the other `@earthkit` packages.
+
+## 0.1.0-beta.1
+
+### Minor Changes
+
+- Rivers and lakes: `<InlandWater>` (and the `InlandWater` plugin) draws them on the terrain from GeoJSON or a map style's vector tiles, with water running along each river's line, white water where the bed drops, and `flowAt` to read the current. ([#415](https://github.com/Romainlg29/earthkit/pull/415))
+- The sea rests while no water is in view: `Terrain.waterInView` says whether a tile on screen may show water, and `Water` runs no wave simulation and asks for no frame while none does. `Water.pausesOutOfView = false` keeps the waves going, for a mesh of your own that samples `waveSurface`. ([#409](https://github.com/Romainlg29/earthkit/pull/409))
+
+### Patch Changes
+
+- The drawing overlay triangulates a polygon once instead of on every camera move and looks terrain heights up by numbers instead of text; the WebGL2 waves convert to half floats with the browser's own `Float16Array` where it has one; `@earthkit/globe/geodesy` no longer pulls in `3d-tiles-renderer`. ([#409](https://github.com/Romainlg29/earthkit/pull/409))
+- New terrain tiles show faster: their flat-map attributes take less than half the time to compute, and tiles sharing a terrain shading (a sea) share its program lookup (0.4 ms down to 0.02 ms per tile). A terrain tile draws with 4 vertex buffers instead of 6. ([#414](https://github.com/Romainlg29/earthkit/pull/414))
+- Fixed the sea's wave mesh rising or sinking by its height above sea level next to ground the terrain does not know yet, for water far from sea level (a mountain lake, a sea below the ellipsoid): pale patches showed its underside. ([#414](https://github.com/Romainlg29/earthkit/pull/414))
+- The package includes its `CHANGELOG.md`. ([#428](https://github.com/Romainlg29/earthkit/pull/428))
+
 ## 0.1.0-beta.0
 
 ### Minor Changes

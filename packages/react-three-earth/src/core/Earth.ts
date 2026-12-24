@@ -12,11 +12,12 @@ import { SymbolEffectRegistry } from '../plugins/symbolEffects.js'
 import { TerrainShadingRegistry } from '../plugins/terrainShadings.js'
 import type { StyleRoot } from '../vector/styleRoot.js'
 import { ViewMorph, type ViewMode, type ViewTransitionOptions } from '../view/ViewMorph.js'
-import { Anchor, type AnchorOptions } from './Anchor.js'
+import { Anchor, updateAnchors, type AnchorOptions } from './Anchor.js'
 import type { Atmosphere } from './Atmosphere.js'
-import { collectAttributions, type AttributionProvider } from './attribution.js'
+import { collectAttributions } from './attribution.js'
 import { enableBackgroundCompilation, onBackgroundCompilationSettled, releaseUnusedPipelines } from './backgroundCompilation.js'
-import { AtmosphereHaze, drawAtmosphereMaps, type AtmosphereMapLayers } from './earth/atmosphereLink.js'
+import { AtmosphereHaze, AtmosphereMirror, drawAtmosphereMaps, type AtmosphereMapLayers } from './earth/atmosphereLink.js'
+import { EarthAttributions } from './earth/EarthAttributions.js'
 import { EarthStyles } from './earth/EarthStyles.js'
 import { earthIsLoading, isNearEarthCenter, nextLoadEvent } from './earth/frameStatus.js'
 import {
@@ -24,7 +25,6 @@ import {
   createControlsStore,
   createEarthStateStore,
   createViewStore,
-  NO_ATMOSPHERE_FEATURES,
   type EarthAtmosphereState,
   type EarthControlsState,
   type EarthInspection,
@@ -37,6 +37,7 @@ import { listenToPointerEvents } from './earth/pointerEvents.js'
 import { RenderedFeatureQuery } from './earth/RenderedFeatureQuery.js'
 import { syncStatusStore, syncViewStore } from './earth/storeSync.js'
 import { connectTerrain, disconnectTerrain } from './earth/terrainLink.js'
+import { NightLights } from './earth/nightLights.js'
 import { TerrainSymbolsFrame } from './earth/terrainSymbols.js'
 import { EarthCamera, type MapView, type MapViewChange } from './EarthCamera.js'
 import { CameraMotionDetector, EarthEventTracker, type EarthEventMap, type EarthFrameState, type ViewSample } from './events.js'
@@ -48,8 +49,18 @@ import { PointerInteractions } from './PointerInteractions.js'
 import type { ProjectedPosition, ScreenPosition } from './projection.js'
 import type { Store } from './store.js'
 import type { Terrain } from './Terrain.js'
+import { EarthTilesets, type TilesetHit } from './tileset/EarthTilesets.js'
+import type { Tileset } from './Tileset.js'
 
-export type { EarthAtmosphereState, EarthControlsState, EarthInspection, EarthOptions, EarthState, EarthViewState } from './earth/earthState.js'
+export type {
+  EarthAtmosphereState,
+  EarthControlsState,
+  EarthInspection,
+  EarthOptions,
+  EarthState,
+  EarthViewState,
+  TilesetInspection,
+} from './earth/earthState.js'
 
 /**
  * The root of a map: holds the terrain, imagery and atmosphere, all in Earth-centred, Earth-fixed
@@ -81,6 +92,8 @@ export class Earth extends Group<EarthEventMap> {
   date: Date
   terrain: Terrain | null = null
   atmosphere: Atmosphere | null = null
+  /** The 3D Tiles layers on it. Add and remove them with `addTileset` and `removeTileset`; iterate this to list them. */
+  readonly tilesets: EarthTilesets = new EarthTilesets(this)
   /** The globe-to-map morph, shared with the terrain, atmosphere and controls. Change it with `setView`. */
   readonly view = new ViewMorph()
   /** Zoom, centre, bounds and screen conversions for the camera the Earth is seen through. */
@@ -102,7 +115,7 @@ export class Earth extends Group<EarthEventMap> {
 
   /** The haze `setHaze` gave, applied to the atmosphere and kept for one set later. */
   protected readonly haze: AtmosphereHaze = new AtmosphereHaze(() => this.atmosphere)
-  protected stopMirroringAtmosphere: (() => void) | null = null
+  protected readonly atmosphereMirror = new AtmosphereMirror(this.atmosphereStore)
   /** The camera's view for UI, read in React with `useEarthView(selector)`. Written when the camera moves. */
   readonly viewStore: Store<EarthViewState> = createViewStore()
 
@@ -147,7 +160,7 @@ export class Earth extends Group<EarthEventMap> {
   protected readonly cameraMotion = new CameraMotionDetector()
   protected readonly viewportSize = new Vector2()
   protected readonly imagery = new Set<Imagery>()
-  protected readonly attributionSubscriptions = new Map<AttributionProvider, () => void>()
+  protected readonly attributions = new EarthAttributions(() => this.dispatchEvent({ type: 'attributionchange' }))
   /** A numeric field keeps V8 from boxing each timestamp. Zero is a valid first reading. */
   protected lastUpdateTimestamp = Number.NaN
   /** The ellipsoid view `updateSymbols` read in this update, for `sampleView` (null outside an update, or when it read none). */
@@ -180,6 +193,8 @@ export class Earth extends Group<EarthEventMap> {
   /** The element `attachPointerEvents` listens to, and how to stop listening. */
   protected pointerTarget: { element: HTMLElement; remove: () => void } | null = null
   protected readonly viewSample: ViewSample = { groundMetersPerPixel: 0, headingDegrees: 0, pitchDegrees: 0 }
+  /** The imagery layers shown as lights at night (`Imagery.nightLights`). */
+  protected readonly nightLights = new NightLights({ shadings: this.terrainShadings, imagery: this.imagery, earth: this })
   /** Places the terrain's labels and buildings for `updateSymbols`, with a frame made once and refilled each frame. */
   protected readonly symbolsFrame = new TerrainSymbolsFrame(this.viewportSize, this.view, () => this.requestFrame())
 
@@ -316,36 +331,49 @@ export class Earth extends Group<EarthEventMap> {
   protected attachTerrain(terrain: Terrain | null): void {
     if (this.terrain === terrain) return
 
-    if (this.terrain !== null) {
-      this.unsubscribeAttributions(this.terrain)
-      disconnectTerrain(this, this.terrain, this.imagery)
-    }
+    const previous = this.terrain
+
+    if (previous !== null) disconnectTerrain(this, previous, this.imagery)
 
     this.terrain = terrain
-    if (terrain !== null) {
-      this.subscribeAttributions(terrain)
-      connectTerrain(this, terrain, this.imagery)
-    }
+    if (terrain !== null) connectTerrain(this, terrain, this.imagery)
 
-    this.dispatchEvent({ type: 'attributionchange' })
+    this.attributions.replace(previous, terrain)
   }
 
   /** Throws, stating the fix, when the terrain has no layer slot left for its sources (nothing changes then). */
   addImagery(imagery: Imagery): void {
     this.terrain?.addImagery(imagery)
-    if (!this.imagery.has(imagery)) this.subscribeAttributions(imagery)
-
     this.imagery.add(imagery)
     this.styles.follow()
-    this.dispatchEvent({ type: 'attributionchange' })
+    this.attributions.replace(null, imagery)
   }
 
   removeImagery(imagery: Imagery): void {
-    this.unsubscribeAttributions(imagery)
     this.imagery.delete(imagery)
     this.terrain?.removeImagery(imagery)
     this.styles.follow()
-    this.dispatchEvent({ type: 'attributionchange' })
+    this.attributions.replace(imagery, null)
+  }
+
+  /** Puts a 3D Tiles layer on the earth: photogrammetry, buildings, point clouds, Gaussian splats. */
+  addTileset(tileset: Tileset): void {
+    if (this.tilesets.add(tileset)) this.attributions.replace(null, tileset)
+  }
+
+  /** Takes a tileset off the earth. It keeps its tiles, to be added again; `tileset.dispose()` frees them. */
+  removeTileset(tileset: Tileset): void {
+    if (this.tilesets.delete(tileset)) this.attributions.replace(tileset, null)
+  }
+
+  /**
+   * The tile, feature and place of a tileset under a screen point, or null where there is none or the terrain hides it.
+   * `through: true` finds it behind the terrain too.
+   * @example
+   * earth.addEventListener('click', ({ screen }) => console.log(earth.pickTileset(screen)?.properties))
+   */
+  pickTileset(screen: ScreenPosition, options?: { through?: boolean }): TilesetHit | null {
+    return this.tilesets.pick(screen, options)
   }
 
   /** A style's root `projection` (unless the app chose the view) and its starting view (first load, camera unplaced). */
@@ -384,46 +412,27 @@ export class Earth extends Group<EarthEventMap> {
 
   /**
    * The credits of everything on the earth, de-duplicated: the terrain first, then the imagery layers in the
-   * order they were added. Each is a string of text, possibly with `<a href>` links (`parseAttribution` splits it
+   * order they were added, then the tilesets. Each is a string of text, possibly with `<a href>` links (`parseAttribution` splits it
    * safely). `AttributionControl` shows them; listen to the `attributionchange` event to follow changes.
    */
   getAttributions(): string[] {
-    return collectAttributions([...(this.terrain === null ? [] : [this.terrain]), ...this.imagery])
-  }
-
-  protected subscribeAttributions(provider: AttributionProvider): void {
-    const remove = provider.addAttributionListener?.(() => this.dispatchEvent({ type: 'attributionchange' }))
-
-    if (remove !== undefined) this.attributionSubscriptions.set(provider, remove)
-  }
-
-  protected unsubscribeAttributions(provider: AttributionProvider): void {
-    this.attributionSubscriptions.get(provider)?.()
-    this.attributionSubscriptions.delete(provider)
+    return collectAttributions([...(this.terrain === null ? [] : [this.terrain]), ...this.imagery, ...this.tilesets])
   }
 
   setAtmosphere(atmosphere: Atmosphere | null): void {
     if (this.atmosphere !== null) {
       this.remove(this.atmosphere.light)
+      this.atmosphere.objectShadows.requestFrame = null
     }
 
-    this.stopMirroringAtmosphere?.()
-    this.stopMirroringAtmosphere = null
     this.atmosphere = atmosphere
     if (atmosphere !== null) {
       this.add(atmosphere.light)
       this.haze.apply(atmosphere)
-      this.stopMirroringAtmosphere = atmosphere.store.subscribe(() => this.mirrorAtmosphere())
+      atmosphere.objectShadows.requestFrame = () => this.requestFrame()
     }
 
-    this.mirrorAtmosphere()
-  }
-
-  /** Copies the atmosphere's features into `atmosphereStore` (all off without one). */
-  protected mirrorAtmosphere(): void {
-    const atmosphere = this.atmosphere
-
-    this.atmosphereStore.setState({ ...(atmosphere?.store.getState() ?? NO_ATMOSPHERE_FEATURES), instance: atmosphere })
+    this.atmosphereMirror.follow(atmosphere)
   }
 
   /**
@@ -458,9 +467,12 @@ export class Earth extends Group<EarthEventMap> {
     const morphing = this.view.transitioning && this.view.update(camera, Math.min(delta, 0.1))
 
     this.view.updateWorldCopies(camera)
-    this.updateAnchors()
+    updateAnchors(this.anchors, this.view)
     this.terrain?.update(camera, renderer)
+    this.tilesets.update(camera, renderer)
     const atmosphereNeedsFrame = this.updateAtmosphere(camera)
+
+    this.nightLights.update(this.atmosphere?.sunDirectionECEF ?? null)
     const symbolsNeedFrame = this.terrain !== null && this.updateSymbols(camera, delta, now)
     const cameraMoved = this.dispatchFrameEvents(camera, morphing)
 
@@ -528,20 +540,10 @@ export class Earth extends Group<EarthEventMap> {
     // The camera does not move for the rest of this update: `sampleView` reads this view too.
     this.frameEllipsoidView = view
 
-    this.symbolsFrame.camera = camera
-    this.symbolsFrame.view = view
-    this.symbolsFrame.deltaSeconds = deltaSeconds
-    this.symbolsFrame.timeMilliseconds = timeMilliseconds
+    this.symbolsFrame.setCamera(camera, view)
+    this.symbolsFrame.setTime(deltaSeconds, timeMilliseconds)
 
-    return this.symbolsFrame.update(terrain)
-  }
-
-  /** Places the anchors made by `createAnchor` for this frame's morph. */
-  protected updateAnchors(): void {
-    for (const anchor of this.anchors) {
-      if (anchor.isDisposed) this.anchors.delete(anchor)
-      else anchor.update(this.view)
-    }
+    return this.symbolsFrame.update(terrain, this.atmosphere?.sunDirectionECEF ?? null)
   }
 
   /** Mirrors this frame's status and camera into the stores, touching them only when something changed. */
@@ -650,6 +652,19 @@ export class Earth extends Group<EarthEventMap> {
     return this.featureQuery.query(geometry, options)
   }
 
+  /**
+   * Height of the ground as drawn at a position (radians): the terrain's, or the top of a tileset that counts as ground
+   * where it is higher. Null where neither is loaded. Reads the terrain's mesh, and casts a ray only where a tileset
+   * stands. To keep something above the ground, pass its height as `belowMeters`: no ray is cast from above
+   * every top of the tilesets, and null can then also mean that it stands above them.
+   */
+  sampleGroundElevation(longitudeRadians: number, latitudeRadians: number, belowMeters?: number): number | null {
+    const terrain = this.terrain?.sampleElevation(longitudeRadians, latitudeRadians) ?? null
+    const tileset = this.tilesets.sampleElevation(longitudeRadians, latitudeRadians, belowMeters)
+
+    return terrain === null || tileset === null ? (terrain ?? tileset) : Math.max(terrain, tileset)
+  }
+
   /** Height of the loaded terrain at a position, or null where none is loaded. See `EarthCamera.queryTerrainElevation`. */
   queryTerrainElevation(position: GroundedTuple): number | null {
     return this.camera.queryTerrainElevation(position)
@@ -674,14 +689,11 @@ export class Earth extends Group<EarthEventMap> {
     this.anchors.clear()
     this.detachPointerEvents()
     this.camera.stop()
-    for (const remove of this.attributionSubscriptions.values()) remove()
-
-    this.attributionSubscriptions.clear()
+    this.attributions.dispose()
     this.styles.dispose()
     this.terrain?.dispose()
-    this.stopMirroringAtmosphere?.()
-    this.stopMirroringAtmosphere = null
-    this.atmosphereStore.setState({ ...NO_ATMOSPHERE_FEATURES, instance: null })
+    this.tilesets.dispose()
+    this.atmosphereMirror.follow(null)
     this.atmosphere?.dispose()
   }
 }

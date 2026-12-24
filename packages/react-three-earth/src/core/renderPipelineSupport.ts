@@ -1,4 +1,4 @@
-import { RenderTarget, UnsignedByteType } from 'three'
+import { RenderTarget, UnsignedByteType, type Material } from 'three'
 import { vec4 } from 'three/tsl'
 import { RenderPipeline, type RendererUtils } from 'three/webgpu'
 
@@ -36,4 +36,28 @@ export const disposeAll = (resources: readonly RenderPassResource[]): void => {
       console.error('EarthRenderPipeline: a render pass resource threw on dispose.', error)
     }
   }
+}
+
+/** The parts of three r187's `Renderer` that hold the target it draws a scene to before the canvas, one per canvas. */
+interface FrameBufferTargets {
+  _frameBufferTargets?: Map<object, RenderTarget>
+  _quadCache?: Map<RenderTarget, { quad: { material: Material } }>
+}
+
+/**
+ * Frees the multisampled target (56 bytes per pixel of the canvas) that three made for the frames drawn without a render
+ * pipeline, and keeps as long as the canvas though a pipeline never draws to it. Three makes it again if one is drawn.
+ */
+export const releaseFrameBufferTargets = (renderer: RenderPipeline['renderer']): void => {
+  const { _frameBufferTargets: targets, _quadCache: quads } = renderer as unknown as FrameBufferTargets
+
+  if (targets === undefined) return
+
+  for (const target of targets.values()) {
+    target.dispose()
+    quads?.get(target)?.quad.material.dispose()
+    quads?.delete(target)
+  }
+
+  targets.clear()
 }

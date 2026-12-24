@@ -1,7 +1,9 @@
+import { bakedAtmosphereTexturesUrl } from '@earthkit/baked-atmosphere'
 import { CloudShadows, Clouds } from '@earthkit/clouds/react'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
 import {
   Atmosphere,
+  AtmosphereStandInSky,
   AttributionControl,
   Controls,
   Earth,
@@ -46,7 +48,9 @@ export default function CloudLayer() {
             />
           </Imagery>
           <RenderPipeline>
-            <Atmosphere />
+            <Atmosphere initialPrecomputedTextures={bakedAtmosphereTexturesUrl}>
+              <AtmosphereStandInSky />
+            </Atmosphere>
           </RenderPipeline>
           {/* Procedural coverage from fractal noise; the prop changes the cover without rebuilding the layer */}
           <Clouds coverage={coverage}>

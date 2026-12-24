@@ -1,10 +1,12 @@
-import { WGS84_ELLIPSOID } from '3d-tiles-renderer'
 import { Vector3, type BufferAttribute, type BufferGeometry, type InterleavedBufferAttribute, type Matrix4, type Mesh, type Object3D } from 'three'
+
+import { earthCenteredToGeodetic, type GeodeticRadians } from '../core/geodesy.js'
 
 /** What the sampler reads from a terrain tile (3DTilesRenderer's tile objects). */
 interface TerrainTile {
   boundingVolume?: { region?: number[] }
   engineData?: { scene?: Object3D | null }
+  geometricError?: number
   __depth?: number
 }
 
@@ -35,15 +37,24 @@ const GRID_SIZE = 16
 const MAXIMUM_WALL_SHAPE = 1e-3
 /** How far outside a triangle (in barycentric weight) a point may lie and still read it, when no triangle holds it. */
 const NEAREST_TRIANGLE_TOLERANCE = 1e-4
+/** Neighbours' bounds may cross by a rounding error, a few micrometres on the ground, without one covering the other. */
+const SHARED_EDGE_RADIANS = 1e-12
 const grids = new WeakMap<BufferGeometry, TriangleGrid | null>()
 const vertex = new Vector3()
 const vertexA = new Vector3()
 const vertexB = new Vector3()
 const vertexC = new Vector3()
-// 3DTilesRenderer's cartographic target names its fields `lat` and `lon`.
-const cartographic = { ['lat']: 0, lon: 0, height: 0 }
+const geodetic: GeodeticRadians = { longitude: 0, latitude: 0, heightMeters: 0 }
 
-/** The point being read, set by `sampleTerrainHeight`: scratch, so a read allocates nothing. */
+let latestTerrainVersion = 0
+
+/**
+ * A version no terrain has had before: what keeps heights with the version they were read at never takes those of a
+ * terrain put in another's place.
+ */
+export const nextTerrainVersion = (): number => ++latestTerrainVersion
+
+/** The point being read, set by `TerrainHeights`: scratch, so a read allocates nothing. */
 const query = { longitude: 0, latitude: 0, exaggeration: 1 }
 
 /** A triangle of a tile mesh (its vertex indices) and a point's barycentric weights in it. */
@@ -60,61 +71,170 @@ interface WeightedTriangle {
 const holding: WeightedTriangle = { index0: 0, index1: 0, index2: 0, weight0: 0, weight1: 0, weight2: 0 }
 const nearest: WeightedTriangle = { index0: 0, index1: 0, index2: 0, weight0: 0, weight1: 0, weight2: 0 }
 
-/**
- * Height of the terrain as drawn at a position, in metres above the ellipsoid: the deepest visible tile there, its
- * triangle under the point, interpolated in ECEF (so the chord a coarse tile cuts below the curved Earth counts).
- * Null where no visible tile covers the point. Much cheaper than a raycast through the tiles: a tile's triangle grid
- * is built once, then each read tests a few triangles. With an `exaggeration` other than 1, the height is the one the
- * vertex shader draws: each vertex lifted by (exaggeration − 1) times its own height, so the chord stays unscaled.
- *
- * @hot
- */
-export const sampleTerrainHeight = (visibleTiles: Iterable<unknown>, longitudeRadians: number, latitudeRadians: number, exaggeration = 1): number | null => {
-  query.longitude = longitudeRadians
-  query.latitude = latitudeRadians
-  query.exaggeration = exaggeration
-  const best = findDeepestTile(visibleTiles)
-
-  if (best === null) return null
-
-  const mesh = findMesh(best.engineData!.scene!)
-
-  if (mesh === null) return null
-
-  return sampleMesh(mesh, best.boundingVolume!.region!)
+/** A tile on screen: its bounds in radians, and its mesh and triangle grid once a point in it was read. */
+interface IndexedTile {
+  tile: TerrainTile
+  west: number
+  south: number
+  east: number
+  north: number
+  area: number
+  mesh: Mesh | null | undefined
+  grid: TriangleGrid | null
+  /** Whether a smaller tile covers part of it (tiles fading in or out), so it is not always the one drawn on top. */
+  covered: boolean | undefined
 }
 
 /**
- * The smallest visible tile with a scene that covers `query`: the deepest (tiles fading out keep their parent visible).
+ * Reads the heights of the terrain tiles on screen, thousands a frame: it lists them once each time they change, and tries
+ * the tile of the last read first, since reads come in rows and clusters.
  *
- * @hot
+ * @internal
  */
-const findDeepestTile = (visibleTiles: Iterable<unknown>): TerrainTile | null => {
-  const { longitude: longitudeRadians, latitude: latitudeRadians } = query
-  let best: TerrainTile | null = null
-  let bestArea = Infinity
+export class TerrainHeights {
+  protected version = Number.NaN
+  /** The smallest first: the first to hold a point is the deepest there (tiles fading out keep their parent visible). */
+  protected tiles: IndexedTile[] = []
+  protected last: IndexedTile | null = null
 
-  for (const candidate of visibleTiles as Iterable<TerrainTile>) {
-    const region = candidate.boundingVolume?.region
-
-    if (region === undefined || candidate.engineData?.scene == null) continue
-
-    const west = region[0] ?? 0
-    const south = region[1] ?? 0
-    const east = region[2] ?? 0
-    const north = region[3] ?? 0
-
-    if (longitudeRadians < west || longitudeRadians > east || latitudeRadians < south || latitudeRadians > north) continue
-
-    const area = (east - west) * (north - south)
-
-    if (area < bestArea) {
-      best = candidate
-      bestArea = area
+  /** Follows the tiles on screen: `version` goes up whenever they, or their ground, change. Call it before reading. @hot */
+  follow(visibleTiles: Iterable<unknown>, version: number): this {
+    if (version !== this.version) {
+      this.version = version
+      this.index(visibleTiles)
     }
+
+    return this
   }
 
-  return best
+  /**
+   * Height of the terrain as drawn at a position, in metres above the ellipsoid: the deepest visible tile there, its
+   * triangle under the point, interpolated in ECEF (so the chord a coarse tile cuts below the curved Earth counts).
+   * Null where no visible tile covers the point. Much cheaper than a raycast. With an `exaggeration` other than 1, each
+   * vertex is lifted by (exaggeration − 1) times its own height, as the vertex shader does, so the chord stays unscaled.
+   *
+   * @hot
+   */
+  height(longitudeRadians: number, latitudeRadians: number, exaggeration = 1): number | null {
+    query.longitude = longitudeRadians
+    query.latitude = latitudeRadians
+    query.exaggeration = exaggeration
+    const found = this.tileAt(longitudeRadians, latitudeRadians)
+
+    if (found === null) return null
+
+    if (found.mesh === undefined) resolveMesh(found)
+
+    if (found.mesh === null || found.grid === null) return null
+
+    return sampleMesh(found.mesh!, found.grid)
+  }
+
+  /**
+   * How far the ground of the tile `height` reads may lie from the source's, in metres (its geometric error); null where
+   * no visible tile covers the point.
+   *
+   * @hot
+   */
+  error(longitudeRadians: number, latitudeRadians: number, exaggeration = 1): number | null {
+    const geometricError = this.tileAt(longitudeRadians, latitudeRadians)?.tile.geometricError
+
+    return geometricError === undefined ? null : geometricError * Math.max(exaggeration, 1)
+  }
+
+  /** @hot */
+  protected tileAt(longitude: number, latitude: number): IndexedTile | null {
+    const { last, tiles } = this
+
+    // On an edge two tiles share, the order of the list decides, not the read before: the same point reads the same height.
+    if (last !== null && holdsInside(last, longitude, latitude) && !this.isCovered(last)) return last
+
+    for (let index = 0; index < tiles.length; index++) {
+      if (holds(tiles[index]!, longitude, latitude)) return (this.last = tiles[index]!)
+    }
+
+    return null
+  }
+
+  /** @hot */
+  protected isCovered(indexed: IndexedTile): boolean {
+    if (indexed.covered !== undefined) return indexed.covered
+
+    indexed.covered = false
+    for (let index = 0; index < this.tiles.length; index++) {
+      const other = this.tiles[index]!
+
+      if (other === indexed) break
+
+      if (overlaps(other, indexed)) {
+        indexed.covered = true
+        break
+      }
+    }
+
+    return indexed.covered
+  }
+
+  protected index(visibleTiles: Iterable<unknown>): void {
+    this.last = null
+    this.tiles = []
+
+    for (const tile of visibleTiles as Iterable<TerrainTile>) {
+      const region = tile.boundingVolume?.region
+
+      if (region === undefined || tile.engineData?.scene == null) continue
+
+      const [west = 0, south = 0, east = 0, north = 0] = region
+
+      this.tiles.push({ tile, west, south, east, north, area: (east - west) * (north - south), mesh: undefined, grid: null, covered: undefined })
+    }
+
+    this.tiles.sort((first, second) => first.area - second.area)
+  }
+}
+
+/** @hot */
+const holds = (indexed: IndexedTile, longitude: number, latitude: number): boolean => {
+  return longitude >= indexed.west && longitude <= indexed.east && latitude >= indexed.south && latitude <= indexed.north
+}
+
+/** @hot */
+const holdsInside = (indexed: IndexedTile, longitude: number, latitude: number): boolean => {
+  return longitude > indexed.west && longitude < indexed.east && latitude > indexed.south && latitude < indexed.north
+}
+
+/** @hot */
+const overlaps = (first: IndexedTile, second: IndexedTile): boolean => {
+  return (
+    first.west < second.east - SHARED_EDGE_RADIANS &&
+    first.east > second.west + SHARED_EDGE_RADIANS &&
+    first.south < second.north - SHARED_EDGE_RADIANS &&
+    first.north > second.south + SHARED_EDGE_RADIANS
+  )
+}
+
+/** A tile's mesh and its triangle grid, for the first point read in it. */
+const resolveMesh = (indexed: IndexedTile): void => {
+  const mesh = findMesh(indexed.tile.engineData!.scene!)
+
+  indexed.mesh = mesh
+  if (mesh === null) return
+
+  // A tile added this frame has not been through a render's matrix update yet.
+  mesh.updateWorldMatrix(true, false)
+  let grid = grids.get(mesh.geometry)
+
+  if (grid === undefined) {
+    grid = buildGrid(mesh.geometry, mesh.matrixWorld, indexed.west, indexed.east)
+    grids.set(mesh.geometry, grid)
+  }
+
+  indexed.grid = grid
+}
+
+/** Drops the triangle grid built for `geometry`: its positions moved (terrain edits), so the next read rebuilds it. */
+export const forgetTerrainHeightGrid = (geometry: BufferGeometry): void => {
+  grids.delete(geometry)
 }
 
 const findMesh = (scene: Object3D): Mesh | null => {
@@ -130,24 +250,12 @@ const findMesh = (scene: Object3D): Mesh | null => {
 }
 
 /**
- * The height at `query` on a tile's mesh, whose region is `region`.
+ * The height at `query` on a tile's mesh.
  *
  * @hot
  */
-const sampleMesh = (mesh: Mesh, region: number[]): number | null => {
-  const geometry = mesh.geometry
-
-  // A tile added this frame has not been through a render's matrix update yet.
-  mesh.updateWorldMatrix(true, false)
-  let grid = grids.get(geometry)
-
-  if (grid === undefined) {
-    grid = buildGrid(geometry, mesh.matrixWorld, region[0]!, region[2]!)
-    grids.set(geometry, grid)
-  }
-
-  if (grid === null) return null
-
+const sampleMesh = (mesh: Mesh, grid: TriangleGrid): number | null => {
+  const { geometry } = mesh
   const { longitude, latitude } = query
   const column = Math.min(GRID_SIZE - 1, Math.max(0, Math.floor((longitude - grid.west) / grid.cellWidth)))
   const row = Math.min(GRID_SIZE - 1, Math.max(0, Math.floor((latitude - grid.south) / grid.cellHeight)))
@@ -235,12 +343,12 @@ const interpolateHeight = (mesh: Mesh, grid: TriangleGrid, { index0, index1, ind
   vertexB.fromBufferAttribute(positions, index1)
   vertexC.fromBufferAttribute(positions, index2)
   vertex.set(0, 0, 0).addScaledVector(vertexA, weight0).addScaledVector(vertexB, weight1).addScaledVector(vertexC, weight2).applyMatrix4(mesh.matrixWorld)
-  WGS84_ELLIPSOID.getPositionToCartographic(vertex, cartographic)
-  if (query.exaggeration === 1) return cartographic.height
+  earthCenteredToGeodetic(vertex.x, vertex.y, vertex.z, geodetic)
+  if (query.exaggeration === 1) return geodetic.heightMeters
 
   const { heights } = grid
 
-  return cartographic.height + (query.exaggeration - 1) * (heights[index0]! * weight0 + heights[index1]! * weight1 + heights[index2]! * weight2)
+  return geodetic.heightMeters + (query.exaggeration - 1) * (heights[index0]! * weight0 + heights[index1]! * weight1 + heights[index2]! * weight2)
 }
 
 const projectVertices = (positions: BufferAttribute | InterleavedBufferAttribute, matrixWorld: Matrix4, west: number, east: number) => {
@@ -255,20 +363,20 @@ const projectVertices = (positions: BufferAttribute | InterleavedBufferAttribute
 
   for (let i = 0; i < count; i++) {
     vertex.fromBufferAttribute(positions, i).applyMatrix4(matrixWorld)
-    WGS84_ELLIPSOID.getPositionToCartographic(vertex, cartographic)
-    let longitude = cartographic.lon
+    earthCenteredToGeodetic(vertex.x, vertex.y, vertex.z, geodetic)
+    let longitude = geodetic.longitude
 
     // A vertex on the antimeridian may come back on the other side of it.
     if (longitude < west - Math.PI) longitude += 2 * Math.PI
     else if (longitude > east + Math.PI) longitude -= 2 * Math.PI
 
     longitudes[i] = longitude
-    latitudes[i] = cartographic.lat
-    heights[i] = cartographic.height
+    latitudes[i] = geodetic.latitude
+    heights[i] = geodetic.heightMeters
     minimumX = Math.min(minimumX, longitude)
     maximumX = Math.max(maximumX, longitude)
-    minimumY = Math.min(minimumY, cartographic.lat)
-    maximumY = Math.max(maximumY, cartographic.lat)
+    minimumY = Math.min(minimumY, geodetic.latitude)
+    maximumY = Math.max(maximumY, geodetic.latitude)
   }
 
   return { longitudes, latitudes, heights, minimumX, minimumY, maximumX, maximumY }

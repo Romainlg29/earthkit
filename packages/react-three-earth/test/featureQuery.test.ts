@@ -351,6 +351,21 @@ describe('queryRenderedFeatures in the worker, layers, filters and layout', () =
     await expect(query([[512, 512]], { filter: ['nonsense-operator'] })).rejects.toThrow(/valid MapLibre filter/)
   })
 
+  it('looks up standing buildings and the other layers apart when their tiles differ', async () => {
+    const { processor, query, tileZero } = await createQueryProcessor()
+
+    await processor.applyCommands([
+      { command: 'addLayer', args: [{ id: 'standing', type: 'fill-extrusion', source: 'base', 'source-layer': 'buildings' }, undefined] },
+    ])
+    expect(describeHits(await query([[512, 512]], { tiles: [{ ...tileZero, buildings: 'only' }] }))).toEqual(['standing:7'])
+    expect(describeHits(await query([[512, 512]], { tiles: [{ ...tileZero, buildings: 'none' }] }))).toEqual(['roads:4', 'buildings:7'])
+    expect(describeHits(await query([[1600, 1600]], { tiles: [{ ...tileZero, buildings: 'only' }] }))).toEqual([])
+    // Tile 1/0/0 cannot be loaded: only a query for its buildings would ask for it, and the ground still answers.
+    const missing = { ...tileZero, z: 1, zoom: 1, buildings: 'only' as const }
+
+    expect(describeHits(await query([[512, 512]], { tiles: [tileZero, missing] }))).toEqual(['standing:7', 'roads:4', 'buildings:7'])
+  })
+
   it('lists a feature once per layer across tiles, with its state', async () => {
     const { processor, query, tileZero } = await createQueryProcessor()
 

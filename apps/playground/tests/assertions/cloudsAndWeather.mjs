@@ -7,6 +7,14 @@ const cloudCoverage = result => [
     'the clouds cover more of the globe as the coverage grows (0.25 < 0.5 < 0.8, by 2 points of the screen each; measured 5.6, 9.1, 11.9 lit and 10.3, 15.7, 19.3 unlit)',
     result.shares?.[0.25] + 0.02 < result.shares?.[0.5] && result.shares?.[0.5] + 0.02 < result.shares?.[0.8],
   ],
+  [
+    'the clouds stay the same from orbit as their rays move within the pixel (four pictures within 1 point of the screen; 3 when the ground cut them)',
+    result.settled?.length === 4 && Math.max(...result.settled) - Math.min(...result.settled) < 0.01,
+  ],
+  [
+    'overcast clouds leave no hole from orbit towards the limb (over 95 % of pixels white, north and south; 26 and 61 % when the ground cut them)',
+    result.overcast?.north > 0.95 && result.overcast?.south > 0.95,
+  ],
   ['half cover changes 8 to 30 % of the screen from orbit (the globe fills about 40 %)', result.shares?.[0.5] > 0.08 && result.shares?.[0.5] < 0.3],
 ]
 
@@ -57,22 +65,50 @@ const precipitationPasses = result => [
 /** What rain, snow, drying up and a storm draw. */
 const precipitationDrawn = result => [
   ['the rain streaks the sky (over 0.5 % of its pixels beyond the noise, under 40 %)', result.rain > result.noise + 0.005 && result.rain < 0.4],
-  ['snow streaks it too, on the same pass (uniforms only)', result.snow > result.noise + 0.005 && result.snowKeptPass === true],
+  ['snow dots it (under 10 %), on the same pass (uniforms only)', result.snow > result.noise + 0.005 && result.snow < 0.1 && result.snowKeptPass === true],
   ['drying up restores the sky (within 0.1 % of the noise)', result.dryAgain < result.noise + 0.001],
   [
     'a downpour with lightning adds the flashes and the wet lens, in order after the rain',
     result.stormPasses?.join() === 'precipitation:radiance:-50:fused,lightning:radiance:-40:fused,lens-droplets:radiance:50:unavailable',
   ],
-  ['the lightning flashes (several in 4 s at 60 a minute) and the lens is wet', result.stormPlugins?.flashes > 0 && result.stormPlugins?.wetness > 0.3],
+  ['the lightning flashes and the lens is wet', result.stormPlugins?.flashes > 0 && result.stormPlugins?.wetness > 0.3],
+  [
+    'at a boltShare of 1, every flash since strikes as a bolt',
+    result.stormPlugins?.boltShare === 1 &&
+      result.stormPlugins.flashes > result.stormFlashesBefore.flashes &&
+      result.stormPlugins.bolts - result.stormFlashesBefore.bolts === result.stormPlugins.flashes - result.stormFlashesBefore.flashes,
+  ],
 ]
 
 /** check name → assertions on its result, each [description, passes]. */
 export const EXPECTATIONS = {
+  'clouds, storm horizon': result => [
+    ['no pale line where the sky shows between the ground and the clouds (under 10 levels brighter; 4.9, and 22 before)', result.pale < 10],
+    ['nor a dark one (under 10)', result.dark < 10],
+    ['from inside the storm, no step along the horizon (under 2 levels; 0 to 0.4, and 5.6 before)', result.insideStep < 2],
+  ],
+  'clouds, in motion': result => [
+    ['clouds keep their edges in flight (under 800 pixels off the picture at rest; 164 to 225, and 2,123 before)', result.changed < 800],
+    ['a turn leaves no dots of cloud on an object before them (under 10 pixels; 3, and 76 before)', result.crossPixels > 1000 && result.cloudOnCross < 10],
+  ],
+  'clouds, flat deck': result => [
+    ['inside a flat deck, the light that diffuses down through it shows (mean luminance over 130; 205, and 70 without it)', result.insideLuminance > 130],
+    ['and inside cumulus the light around the camera (over 130; 186, and 76 without it)', result.insideCumulusLuminance > 130],
+    [
+      'createTransmittanceAlongRay fades an effect inside the deck with its distance, exponentially (3, 6 and 30 m: 0.56, 0.31, 0.003)',
+      result.through[0] > 0.4 && result.through[0] < 0.7 && Math.abs(result.through[1] - result.through[0] ** 2) < 0.05 && result.through[2] < 0.02,
+    ],
+    ['a dark cross in front of the deck shows (over 1,500 pixels darker; 2,283)', result.darker > 1500],
+    ['with no lighter fringe around it, where the clouds stopped short of it (under 50 pixels; 0, and 1,083 before)', result.lighter < 50],
+    ['a glass pane on the translucent layer in front of the deck shows (over 3,000 orange pixels; 4,450)', result.glassInFront > 3000],
+    ['and hardly behind it (under 200; 24)', result.glassBehind < 200],
+  ],
   ...Object.fromEntries(
     ['webgpu', 'webgl2'].map(name => [`precipitation, ${name}`, result => [...precipitationPasses(result), ...precipitationDrawn(result)]]),
   ),
   'clouds, ultra': result => [
     ['inside the layer, the volumetric clouds surround the camera (over 20 % of pixels changed by the plugin)', result.inside > 0.2],
+    [`no black dots inside the cloud, where the haze is measured to a point beside the camera (${result.black} black pixels)`, result.black === 0],
     // Measured 34 % under the iterated multiple scattering and 27 % under Hillaire's table (the default): the clouds draw the
     // same, but the haze around them is 3 to 4 levels bluer, and many pixels sit at the check's 20-level line.
     ['from above, they change over 25 % of the ground below the horizon', result.below > 0.25],

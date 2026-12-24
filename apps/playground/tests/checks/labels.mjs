@@ -158,12 +158,13 @@ const NEON_PIXELS = `
  * installed at runtime, they turn neon with no tile processed again; removed, they are standard again.
  */
 export const symbolEffects = async (name, query) => {
-  const { page, errors } = await open(`/?fixtures&stats=0&atmosphere=0&map=labels&neon=late&camera=138.74,35.36,0,40000,0,-30${query}`)
   const warnings = []
-
-  page.on('console', message => {
-    if (message.type() === 'warning' && message.text().includes('symbol effect')) warnings.push(message.text())
-  })
+  // Before the page opens: the first warning comes while it loads.
+  const listen = openedPage =>
+    openedPage.on('console', message => {
+      if (message.type() === 'warning' && message.text().includes('symbol effect')) warnings.push(message.text())
+    })
+  const { page, errors } = await open(`/?fixtures&stats=0&atmosphere=0&map=labels&neon=late&camera=138.74,35.36,0,40000,0,-30${query}`, undefined, listen)
   const settle = async () => {
     await page.waitForFunction(
       () => {

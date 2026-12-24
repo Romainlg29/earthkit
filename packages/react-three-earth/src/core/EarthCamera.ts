@@ -1,4 +1,4 @@
-import { MathUtils, Vector3, type Camera } from 'three'
+import { MathUtils, Ray, Vector3, type Camera } from 'three'
 
 import { wrapMercatorXNear } from '../view/webMercator.js'
 import { toCartesian, type GeographicBounds } from './camera.js'
@@ -24,9 +24,10 @@ import { CameraLimitKeeper } from './earthCamera/CameraLimitKeeper.js'
 import { CameraRays } from './earthCamera/CameraRays.js'
 import { CameraTracker } from './earthCamera/CameraTracker.js'
 import { MapViewPlacement, movesCenter } from './earthCamera/MapViewPlacement.js'
-import { readScreenBounds } from './earthCamera/screenBounds.js'
+import { readScreenBounds, readScreenFootprint } from './earthCamera/screenBounds.js'
 import { geographicBoundsOf, isGeographicBounds, type BoundsInput } from './geographicBounds.js'
-import { isOccludedByEllipsoid, type ProjectedPosition, type ScreenPosition } from './projection.js'
+import { isOccludedByEllipsoid } from './horizon.js'
+import { type ProjectedPosition, type ScreenPosition } from './projection.js'
 import { focalLengthPixels, zoomToGroundMetersPerPixel, zoomToMercatorMetersPerPixel } from './zoom.js'
 
 /** Where the camera is and looks, the way a map describes it. Returned by `EarthCamera.getView`. */
@@ -484,6 +485,20 @@ export class EarthCamera {
   }
 
   /**
+   * The outline of the ground on screen as positions in order, on the ellipsoid (the map's plane in 2D): four sides when the
+   * camera looks down, cut at the horizon when it looks up, the horizon's circle when the whole globe shows. For an overview
+   * map. Empty where only sky shows.
+   */
+  getFootprint(): GeographicTuple[] {
+    return readScreenFootprint({
+      camera: this,
+      rays: this.rays,
+      requireCamera: () => this.requireCamera(),
+      requireViewport: () => this.requireViewport(),
+    })
+  }
+
+  /**
    * Where a geographic position (`[longitudeDegrees, latitudeDegrees, heightMeters?]`) appears on the screen, in CSS
    * pixels from the canvas's top-left corner, into `target` (a new object when left out). `visible` is false behind the
    * camera, outside the viewport or beyond the globe's horizon (terrain does not hide points). Follows the ground
@@ -503,16 +518,29 @@ export class EarthCamera {
 
   /**
    * The geographic position `[longitudeDegrees, latitudeDegrees, heightMeters]` under a screen point (CSS pixels from
-   * the canvas's top-left corner), on the loaded terrain, or on the ellipsoid (the map's plane in 2D) where none is
+   * the canvas's top-left corner), on the loaded terrain or a tileset that counts as ground, or on the ellipsoid (the map's plane in 2D) where none is
    * loaded. Null when the point shows sky.
    */
   unproject(screen: ScreenPosition): ElevatedTuple | null {
     return this.rays.unproject(screen)
   }
 
+  /** The ray in the scene from the camera through a screen point (CSS pixels from the canvas's top-left corner), into `target`. */
+  screenRay({ xPixels, yPixels }: ScreenPosition, target = new Ray()): Ray {
+    return this.rays.setScreenRay(xPixels, yPixels, target)
+  }
+
+  /**
+   * How far the loaded terrain is under a screen point, in metres, tilesets left out. Null where none is loaded, and
+   * on sky.
+   */
+  distanceToTerrain(screen: ScreenPosition): number | null {
+    return this.rays.distanceToTerrain(screen)
+  }
+
   /**
    * Ellipsoidal height of the loaded terrain at a position, in metres, at the level of detail loaded there.
-   * Null without terrain, or where no tile is loaded yet.
+   * The top of a tileset that counts as ground (`Tileset.ground`) where one stands. Null where no tile is loaded.
    */
   queryTerrainElevation(position: GroundedTuple): number | null {
     return this.rays.queryTerrainElevation(position)

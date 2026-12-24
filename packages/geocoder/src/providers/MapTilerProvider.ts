@@ -1,7 +1,8 @@
 import type { GeographicTuple } from '@earthkit/globe'
 
-import type { GeocoderService, GeocoderResult, GeocoderReverseOptions, GeocoderSearchOptions } from '../types.js'
-import { asNumber, asString, boundsParameter, buildUrl, featuresOf, fetchJson, languageParameter, pointOf, toBounds, type HttpProviderOptions } from './http.js'
+import type { GeocoderResult, GeocoderReverseOptions, GeocoderSearchOptions } from '../types.js'
+import { asNumber, asString, boundsParameter, buildUrl, languageParameter, pointOf, toBounds, type HttpProviderOptions } from './http.js'
+import { HttpProvider } from './HttpProvider.js'
 
 /**
  * The options of a `MapTilerProvider`: `url` and your `key`.
@@ -32,20 +33,15 @@ export interface MapTilerProviderOptions extends HttpProviderOptions {
  * const geocoder = new Geocoder({ provider: new MapTilerProvider({ url: 'https://api.maptiler.com/geocoding', key: 'YOUR_KEY' }) })
  * ```
  */
-export class MapTilerProvider implements GeocoderService {
-  readonly name: string
-  readonly autocomplete: boolean
-  protected readonly options: MapTilerProviderOptions
-
+export class MapTilerProvider extends HttpProvider<MapTilerProviderOptions> {
   constructor(options: MapTilerProviderOptions) {
-    this.options = options
-    this.name = options.name ?? 'maptiler'
-    this.autocomplete = options.autocomplete ?? true
+    super(options, 'maptiler', options.autocomplete ?? true)
   }
 
-  async search(query: string, { signal, limit, autocomplete, language, proximity, bounds }: GeocoderSearchOptions): Promise<GeocoderResult[]> {
+  search(query: string, { signal, limit, autocomplete, language, proximity, bounds }: GeocoderSearchOptions): Promise<GeocoderResult[]> {
     const { countryCodes } = this.options
-    const json = await this.fetch(
+
+    return this.fetchFeatures(
       buildUrl(this.options.url, `${encodeURIComponent(query)}.json`, {
         key: this.options.key,
         limit,
@@ -58,13 +54,11 @@ export class MapTilerProvider implements GeocoderService {
       }),
       signal,
     )
-
-    return featuresOf(this.name, json).flatMap(feature => this.toResult(feature))
   }
 
   /** No `limit`: the service refuses one above 1 on a reverse search without a single `types`. */
-  async reverse([longitudeDegrees, latitudeDegrees]: GeographicTuple, { signal, language }: GeocoderReverseOptions): Promise<GeocoderResult[]> {
-    const json = await this.fetch(
+  reverse([longitudeDegrees, latitudeDegrees]: GeographicTuple, { signal, language }: GeocoderReverseOptions): Promise<GeocoderResult[]> {
+    return this.fetchFeatures(
       buildUrl(this.options.url, `${longitudeDegrees},${latitudeDegrees}.json`, {
         key: this.options.key,
         language: languageParameter(language),
@@ -72,12 +66,6 @@ export class MapTilerProvider implements GeocoderService {
       }),
       signal,
     )
-
-    return featuresOf(this.name, json).flatMap(feature => this.toResult(feature))
-  }
-
-  protected fetch(url: string, signal: AbortSignal | undefined): Promise<unknown> {
-    return fetchJson(this.name, url, { fetch: this.options.fetch, headers: this.options.headers, signal })
   }
 
   protected toResult(feature: Record<string, unknown>): GeocoderResult[] {

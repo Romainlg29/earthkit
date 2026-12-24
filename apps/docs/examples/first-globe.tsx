@@ -1,7 +1,9 @@
+import { bakedAtmosphereTexturesUrl } from '@earthkit/baked-atmosphere'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
 import { type MapViewChange } from '@earthkit/globe'
 import {
   Atmosphere,
+  AtmosphereStandInSky,
   AttributionControl,
   Controls,
   Earth,
@@ -65,7 +67,9 @@ export default function FirstGlobe() {
             />
           </Imagery>
           <RenderPipeline>
-            <Atmosphere />
+            <Atmosphere initialPrecomputedTextures={bakedAtmosphereTexturesUrl}>
+              <AtmosphereStandInSky />
+            </Atmosphere>
           </RenderPipeline>
           <EarthControls />
           <Places />

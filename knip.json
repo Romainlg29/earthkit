@@ -4,9 +4,8 @@
     ".": {
       "entry": ["scripts/*.mjs", "tools/oxlint-earthkit/{index.js,test/rules.test.mjs}"],
       "ignore": ["tools/oxlint-earthkit/test/fixtures/**"],
-      "ignoreDependencies": ["jscpd"]
+      "ignoreDependencies": ["jscpd", "@tanstack/intent"]
     },
-    "packages/*": {},
     "apps/playground": {
       "entry": ["src/main.tsx", "src/examples/*.tsx", "tests/*.mjs", "tests/assertions/*.mjs"]
     },

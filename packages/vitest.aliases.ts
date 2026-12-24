@@ -12,6 +12,7 @@ const ENTRIES: Record<string, Record<string, string>> = {
     '@earthkit/globe/tiles': 'tiles/index.ts',
     '@earthkit/globe/vector': 'vector/index.ts',
     '@earthkit/globe/geodesy': 'geodesy.ts',
+    '@earthkit/globe/query': 'query/index.ts',
   },
   water: {
     '@earthkit/water': 'index.ts',
@@ -21,7 +22,17 @@ const ENTRIES: Record<string, Record<string, string>> = {
   },
   draw: { '@earthkit/draw': 'index.ts', '@earthkit/draw/react': 'react/index.ts', '@earthkit/draw/geometry': 'geometry/index.ts' },
   boats: { '@earthkit/boats': 'index.ts', '@earthkit/boats/react': 'react/index.tsx', '@earthkit/boats/hull': 'hull/index.ts' },
-  scatter: { '@earthkit/scatter': 'index.ts', '@earthkit/scatter/react': 'react/index.tsx', '@earthkit/scatter/placement': 'placement/index.ts' },
+  physics: {
+    '@earthkit/physics': 'index.ts',
+    '@earthkit/physics/react': 'react/index.tsx',
+    '@earthkit/physics/rapier': 'rapier.ts',
+  },
+  scatter: {
+    '@earthkit/scatter': 'index.ts',
+    '@earthkit/scatter/react': 'react/index.tsx',
+    '@earthkit/scatter/placement': 'placement/index.ts',
+    '@earthkit/scatter/grass': 'grass/index.ts',
+  },
   clouds: { '@earthkit/clouds': 'index.ts', '@earthkit/clouds/react': 'react/index.tsx' },
   postprocessing: { '@earthkit/postprocessing': 'index.ts', '@earthkit/postprocessing/react': 'react/index.tsx' },
 }

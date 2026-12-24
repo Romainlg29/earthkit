@@ -379,7 +379,8 @@ Point-placed labels no longer go into region textures: they stand upright on the
 - **Which tiles.** Terrain regions vary in zoom across the screen, so labels taken from them would repeat or
   vanish at the seams. `CameraTilePyramid.ts` picks symbol tiles from the camera instead, as MapLibre's source
   cache: a quadtree from zoom 0, culled by the visible cap of the globe (exact nearest-point test, a degree of
-  slack and room for 9 km summits past the horizon) and a frustum sphere, split while a tile's half-edge spans more
+  slack and room for 9 km summits past the horizon) and, from zoom 6, the column its terrain may fill against each plane
+  of the view (a sphere around the tile kept a sixth more, beside and behind the camera), split while a tile's half-edge spans more
   than 512 px. Tiles reaching behind the camera estimate their size from their distance, floored at the
   camera's height, so a view along the ground stops at about 80 tiles instead of splitting to zoom 21 underfoot.
   Capped at 128 tiles. Past the data's maximum zoom a tile overzooms its parent's data. The tiles are reused by
@@ -389,7 +390,7 @@ Point-placed labels no longer go into region textures: they stand upright on the
   the main thread interpolates by the camera zoom. Label key: layer id and text.
 - **Each frame** (`ScreenSymbols.update`, from `Earth.update`): anchors are lifted onto the terrain as drawn,
   projected with double-precision matrices, and culled behind the ellipsoid's horizon. Sizes follow MapLibre's
-  perspective ratio, `clamp(0.5 + 0.5 · centreDistance / w, 0, 4)`. Heights come from `sampleTerrainHeight`
+  perspective ratio, `clamp(0.5 + 0.5 · centreDistance / w, 0, 4)`. Heights come from `TerrainHeights`
   (`src/tiles/terrainHeights.ts`): the deepest visible terrain tile, a 16×16 longitude/latitude grid of its
   triangles built once per geometry, barycentric in ECEF, skirts skipped. A raycast per label was far too slow
   (88 reads pending after seconds on SwiftShader). Reads are budgeted (512 reads or 1 ms of reading a frame), refreshed every
@@ -738,7 +739,7 @@ and `{-y}`.
   MapLibre's default light, unlit.
 - **Zoom.** Heights and opacity interpolate in the shader between the tile's zoom and the next by the camera's
   zoom, so a style growing buildings from 0 at z14 to full height at z15 grows them smoothly.
-- **Terrain reads on tile edges.** W8's nearest-triangle fallback in `sampleTerrainHeight` could answer from a skirt
+- **Terrain reads on tile edges.** W8's nearest-triangle fallback in `TerrainHeights` could answer from a skirt
   wall, whose float32 bottom edge sits a hair off the tile's edge, so reads on terrain tile edges came out metres low.
   Walls are now told apart by shape (area against their longest edge) rather than by an absolute area.
 - **Camera zoom over high ground.** `Earth` now measures the camera's zoom and the tile pyramid from the ground
@@ -755,8 +756,7 @@ Deviations from the brief and from MapLibre:
 - A building's ground is the minimum of five samples on a grid of up to 32 cells per tile, not the exact footprint.
 - Fade by zoom is the layer's `fill-extrusion-opacity` by zoom plus the `minzoom` cut, as MapLibre (no extra fade).
 
-Not supported yet: hit-testing the 3D shape, `fill-extrusion-pattern`, `fill-extrusion-translate`, the style `light`,
-shadows.
+Not supported yet: hit-testing the 3D shape, `fill-extrusion-pattern`, `fill-extrusion-translate`, the style `light`.
 
 | Check | Result |
 | --- | --- |
@@ -834,7 +834,8 @@ How it works (`src/tiles/RasterDemTerrainPlugin.ts`, `src/tiles/dem/`):
 ```
 
 - **Shader.** `FlatMapPlugin` already converts every vertex to geodetic on load (for `positionFlat`); it now also
-  stores `heightOffset`, the vertex's height along the ellipsoid normal in the mesh frame (12 bytes a vertex). The
+  stores `heightOffset`, the vertex's height along the ellipsoid normal in the mesh frame (12 bytes a vertex; it shares
+  one interleaved buffer with `positionFlat` and `terrainSurface`, so the three take one of WebGPU's 8 vertex buffers). The
   shared `positionNode` adds `heightOffset × (exaggeration − 1)` on the globe and `(flat z + mesh flat centre z) ×
   (exaggeration − 1)` on the map, from per-draw uniforms. At 1 the lift is 0 times the offset: positions are bit for
   bit unchanged (the precision check stays exact). Works for any terrain source, so quantized-mesh terrain gets it too.
@@ -895,7 +896,7 @@ types and render passes.
   the GPU: the view-space hit is `positionView + (modelViewMatrix · vec4(hit − exit, 0)).xyz`.
 
 Not done from the design: over-relaxed sphere tracing and `alphaToCoverage` edges (simple tracing is enough for
-the example), exact pointer hits (they hit the box), shadows on terrain (the library has no shadow maps), and
+the example), exact pointer hits (they hit the box), shadows on terrain (from outside its box, see Object shadows), and
 shapes on world copies other than the one next to the camera.
 
 | Check (`?fixtures&sdf`, a shape half buried in the fixture peak; SwiftShader) | Result |
@@ -1372,6 +1373,10 @@ outputs, so WebGL2 and WebGPU fill and read it the same way. It is refilled once
 from `AtmosphereContext.getAerialPerspective`, so the model, the ellipsoid mapping and the sun are the same as the exact
 path's. Only perspective cameras.
 
+On an M4 (2880×1800, low views with the horizon, frames of 4.5 to 5.4 ms) it saves 0.5 to 0.6 ms; pixels differ by 6/255 at
+most on the terrain, after tone mapping. In the same views 4× MSAA costs 0.5 ms on top of FXAA, and dropping FXAA instead leaves the edges
+jagged.
+
 ### Ellipsoid mapping
 
 `correctPositionForEllipsoid` moves an Earth-centred position radially so that its distance from the centre minus
@@ -1478,8 +1483,33 @@ caster). Any point of the ray below the casters is shadowed alike, so terrain, s
 above every caster's `topAltitudeMeters` are in the sun. Two cascades side by side: a near one, three times the camera's
 altitude across (8 km at least, in powers of two), and a far one sixteen times wider or to the camera's horizon (the
 whole globe from orbit). Beyond, no shadow. A shadow registered or removed changes no shader but the map's own pass,
-compiled in the background while the map keeps its last content. It is redrawn every frame while shadows are registered,
-so they move with the wind and the sun.
+compiled in the background while the map keeps its last content.
+
+It is drawn again when what it holds changed (`DrawnValues`): a shadow's `revision` (the clouds': 2 m of drift, a
+setting, the fade to the flat map), the sun by 1e-4 rad (held until then, so the snapped centres stand still), a texel of
+camera movement in either cascade, or their extents; 30 frames after the last draw at the latest. A shadow without a
+`revision` is drawn every frame. With a 10 m/s wind that is about 5 draws a second instead of 60.
+
+### Object shadows
+
+`ObjectShadowMap` holds what models (`castShadow`) and the style's buildings cast: up to three layers of one depth array
+texture, orthographic along the sun. Not three's `castShadow` on the light: its `ShadowNode` multiplies the light's
+colour, which here carries the sky's light too, it has one map, and turning it on rebuilds every lit shader. The
+reads are in every lit shader behind a uniform branch, for one more texture (13 of 16 for the sea, the most of any).
+
+- **Where**: the cascades start at the nearest caster, not at the camera, so a city seen from 2 km up gets the finest one.
+  Each covers the sphere around its part of the view, 1.2 times over, and stays until the view leaves it. Its centre
+  lies on whole texels.
+- **When**: from the light node's `updateBefore`, inside the scene's render, as three's: matrices are this frame's then, and
+  an app's models may move after `earth.update`. A cascade is drawn when it no longer covers the view, or what it holds
+  changed: where its casters stand (to about a quarter of its texel), their geometry, materials and versions (`DrawnValues`, without its half-second refresh), or the
+  sun by 1e-4 rad. For a change only, the nearest goes at once and the others one a frame, and the earth is asked for the
+  next one. A mesh that may be animated is drawn in every frame, but asks for none.
+- **Precision**: the shaders get `cascade ← view` matrices multiplied in 64 bits on the CPU and applied to `positionView`.
+- **Edges**: casters draw both faces. three's default, the faces turned from the sun, leaked light along the foot of every
+  wall. The point is moved off its surface by 1.5 texels and towards the sun by 0.75 instead.
+- **Buildings** move their vertices in the shader, so their tiles give their own bounds and count their changes
+  (`setShadowCasterBounds`). Other meshes with a position node are drawn again every frame.
 
 ### Sky layer map
 
@@ -1488,7 +1518,9 @@ without a seam. Each texel holds the layers' premultiplied light (rgb) and trans
 that point. A reflection elsewhere reads it where its mirror ray meets the lowest layer's height
 (`SkyLayerDefinition.altitudeMeters`), seen from the ground point, so the clouds mirror where they stand; without a
 height, along its own direction. Rays that look below the point's horizon read the horizon. A layer registered or
-removed changes no shader but the map's own pass, compiled in the background while the map keeps its last content.
+removed changes no shader but the map's own pass, compiled in the background while the map keeps its last content. It is
+drawn again like the sun shadow map: a layer's `revision`, the sun, the ground point by 0.5 % of the layer's height, or
+the light and the air (`AtmosphereContext.followLight`).
 
 ## Atmosphere and @aeronautic effects
 
@@ -1665,7 +1697,7 @@ Lookup-texture generation was the slowest part of startup and caused long frames
 - **IndexedDB cache.** Generated textures are stored keyed by every parameter, the storage type and
   `ATMOSPHERE_PRECOMPUTE_VERSION` (a unit test fails when the generating code changes, as a reminder to bump
   it). Later page loads copy them back instead of generating. On by default (`<Atmosphere cache={false} />`
-  opts out); two sets are kept, 8 MB each with half-float scattering (16 MB with 32-bit). A read-back that
+  opts out); two sets are kept, 8 MB each. A read-back that
   cannot be right (a WebGL 2 driver that cannot read half floats leaves zeros) is never stored. The
   playground caches in dev too (`?nocache` turns it off).
 
@@ -1693,6 +1725,12 @@ and a larger budget when the app has headroom.
 
 `node apps/playground/tests/atmosphere.mjs [webgl] [cache]` (with `pnpm dev` running, under xvfb) prints these
 numbers and fingerprints of the textures.
+
+Transmittance in thick haze: `AtmosphereModel.getTransmittance` divides two lookups of the transmittance to the top of the
+atmosphere. Near level at 4 km of visibility that optical depth passes 87, the 32-bit texel is 0 and the haze over 20 m
+came out black (blue lost first). Where the divisor is under 1e-6 the segment is now integrated in eight steps: on a CPU port of
+the lookup over 5000 rays, the mean error went from 5e-2 to 2e-3 at 4 km and from 1.4e-3 to 5e-4 at 40 km. A higher limit
+is closer still, but more pixels integrate. The default air's textures changed by under 0.04 %, so its version stayed.
 
 Where the generation time goes (WebGPU on SwiftShader, each unit timed alone, defaults): the scattering density of each
 order about 4.2 s (8 zenith samples), the multiple scattering of each order about 1.7 s, single scattering 1.8 s, and
@@ -1748,8 +1786,8 @@ and (optionally) React and R3F, and it makes no network request of its own.
   and the textures regenerate. Generation is spread over about 60 frames to avoid a hitch; until it finishes the
   scene renders without haze or sky, and `earth.inspect().atmosphere.ready` turns true when it does.
 - Transmittance and irradiance are always 32-bit (half floats flush grazing-ray transmittance to zero and give
-  NaNs near the horizon on phones). Scattering is 32-bit where the device can filter and blend it, half float
-  otherwise. Memory: 8 MB (half) or 16 MB (float) kept, plus 24 / 48 MB transient during generation.
+  NaNs near the horizon on phones). Scattering is half float everywhere: the sky it
+  draws is the 32-bit one within a display step. Memory: 8 MB kept, plus 24 MB transient during generation.
 - Positions are corrected per fragment so the model's altitude equals the height above WGS84 (view and sun
   directions are rotated to match, so the sky horizon meets the terrain within 0.01°): exact on the
   ground at every latitude, within 27 m above ground even from 20,000 km.
@@ -2244,6 +2282,16 @@ terrain is water, over the imagery and any terrain style:
 
 Changing the settings (`setSettings`) updates uniforms only: no shader rebuild, no tile reload.
 
+### Water and terrain at rest
+
+A sea or sky that animates asks for every frame, camera still or not. Two costs stop when they can change nothing:
+
+- `SettledSelectionPlugin` skips the terrain's tile selection three updates after the last change of the camera, the view or
+  the tiles. It keeps selecting while `tiles.isLoading`: only a full selection clears it, once the download queues (shared
+  with every other tileset) are idle. One selection in 30 updates still runs, for a field an app sets with no event.
+- The waves rest while `Terrain.waterInView` is false and no probe, boat or pressure needs them: their clock runs on, the
+  mesh is hidden but keeps its shallows, and the first update after steps at once.
+
 ### Water: the seafloor through the waves
 
 The seafloor seen through the waves at a fragment of the mesh, packed: its depth where the refracted view ray meets
@@ -2271,15 +2319,159 @@ from above still reflects as the flat layer does.
 
 ### Clouds: the volume's light
 
-The light march towards the sun takes geometric steps along the ray (lightweightvk_ai): six, each 1.9 times longer,
-reaching 2.5 km, so a point sees the head above it. The far march takes two steps over the same reach.
+The light march towards the sun takes geometric steps along the ray (lightweightvk_ai): three, each 3.6 times longer,
+reaching 2.5 km, so a point sees the head above it, at any distance from the camera. It took six of 1.9 up to 12 km and
+two past it, which drew a sharp line where the light changed. Against sixteen steps (cumulus of 20 km from above at 40 km,
+mean brightness of 255, near clouds and those past 12 km): six -3.7 and -0.2, four (2.62) -15.0 and -0.5, three -3.6 and
+-0.1. Three cost 1.4 ms less than six there (20.7 against 22.1 ms, Mac M4, Retina, half resolution).
 The phase has three lobes (0.5 at g 0.8, 0.4 at g -0.25, 0.1 at g 0.97); the narrow one is the silver lining of thin
 cloud against the sun. What looked flat before was the light scattered past the octaves (isotropic) reaching too deep
 and the sky lighting the bases nearly as much as the tops: the remainder's optical depth scale went from 1/8 to 1/4,
 the bases' skylight from 0.35 to 0.2 of the tops', and the cloud above dims the skylight twice as fast (0.5).
-The `rest` path past the steps still counts their reach again at the mean density (at most 1.5 km), so a thick cloud
+The `rest` path past the steps still counts their reach again at the mean density (at most 1.5 km; the heaped types'
+means rose to 0.7 and 0.55 of the cover squared with the cumulus' flat bases, see "the volume's shape"), so a thick cloud
 seen from above now reflects about 0.85 of the far layer instead of about 0.9: a fade band seen from above is the place
 to look for a seam. So is the narrow lobe against the sun (12 times the old peak; the far layer's lobe is 0.6).
+
+### Clouds: rain shafts
+
+AllWeatherJS hangs grey veils under its showers. Ours (`rainShafts.ts`) march a pixel's ray under the base, out to the
+scene, the base or 40 km, in 10 steps closer together near the camera (at u², dithered and rebuilt over frames as the
+clouds are). Each step reads the far layer's density straight above, at a 0.4 km footprint and at most 3 octaves (cells, not lumps),
+under the weather's coverage read once over the camera (it changes mostly over hundreds of kilometres, its finest octaves
+tens: a far shaft may rain under slightly different cover than its cloud); it rains from 0.25 and is heaviest at 0.6, as the layer's densities run 0.3 to 0.6 at that footprint. Rain extinguishes at
+`ln 50 / showerVisibilityMeters` (Koschmieder) times that share, times streaks (Perlin noise, 0.6 km across, six times taller down the fall) and a fade
+that lets weak rain evaporate before the ground. Light: the irradiance at the base over the camera, through the cell above
+at four times its depth (a raining cell is thicker than the mean), times 0.4 of a white diffuser's (drops scatter forward).
+They have their own low-resolution pass, composed over
+the terrain in front of the layer too, where the clouds' pass draws nothing. The pass renders only while it rains under the base.
+They fade on the flat map only, not near the base as the clouds do: the rain presets' bases are 600 to 800 m up. Through the fixtures' haze they darken the horizon by about 30 levels at a visibility of 1.5 km. Not
+drawn from above the base yet. The weather maps its rate: rain 0.25 R^0.63 per km, snow about 1.3 S^0.7.
+
+### Clouds: dense volume
+
+Compared with AllWeatherJS's cumulus, ours read as flat cotton: from the ground the 2nd to 98th luminance percentiles
+of the sky spanned 182 to 233 (theirs 100 to 236), bases as bright as the pale sky. The volume used the far layer's
+optical depth, 32 over the thickness, about a third of a real 1.5 km cumulus'. `VOLUME_EXTINCTION_SCALE` (3) raises the
+volume's alone; the far layer keeps its two-stream calibration. The `rest` path then darkened the tops seen from above
+(it counts the layer's envelope above a point, not the cell's), so its extinction runs from the far layer's at the
+envelope's top to the volume's at the base (the square of the depth share): the mean over the gaps at the far layer's
+density near the tops, at the volume's deep inside. The skylight and the ground's light keep the full, denser mean on
+purpose: the cloud above (and, for the ground's light, below) dims them three times faster, which is most of what turns the bases grey-blue. Measured on the fixtures at 10:00 local: from below 138 to 224 (bases grey-blue, sunlit
+lumps white), from above the 98th percentile 233 against 236 before (the tops as white).
+
+### Clouds: inside a deck
+
+Three times denser, the volume went black inside a rain deck: at 780 and 950 m in the rain preset the picture's mean was
+about 5 of 255. The octaves, their remainder and the skylight all fall exponentially with the optical depth (up to about 96), and
+their light is gone some twenty optical depths in. Real cloud barely absorbs: light diffuses down through it, and falls about in a line. `diffuseLightInside`
+adds that light, the two-stream (Eddington) mean radiance over a dark ground, `T (2 + 3(1-g)τ_below) / 4π` of the light
+on the deck, with `T` the far layer's `diffuseTransmittance` over the whole depth. The same views now read 200 and about 225, and the rain
+deck's base from 500 m 175 instead of 132. It comes in with the square of `1 - exp(-τ_above / 16)`, or the tops lost their
+relief (tried at 1/4, and without the square). Stratocumulus was black inside too (0 at 1,150 m in the overcast preset, 215 now), but its lumps
+are seen from above well under the envelope's top: there the light also fades with height (from 0.2 to 0.8 of the top), or the whole deck
+turned white.
+
+Everywhere in cumulus, it paled the grey-blue bases and flanks they show from outside. Left out, they stayed dark inside: 82 to 85 at 2,000 and
+2,300 m in the storm preset, about 110 in fair weather's. From inside a cloud nothing past a few hundred metres shows, so the light now fades in cumulus with the distance
+from the camera (`CUMULUS_INSIDE_REACH_KILOMETERS`, e-folding over 200 m) and not with height, as no lumps are seen from above there: 190 and 194 in the storm, about 180 in fair
+weather, and `'varied'` clouds blend the two by how heaped they are. It goes by the distance alone, so a base or a
+flank within a few hundred metres pales a little from clear air too: fair clouds looked at from
+900 m under their base average 0.3 of 255 apart, 0.6 from 400 m, and 9 from 50 m, where the base fills the view.
+
+The lights are taken once per ray, at its middle. From outside, a ray that crosses the whole layer has it at mid-height, but from inside, the rays that climb had
+it high in the cloud and those that go down low: in a storm's haze the picture stepped along the horizon, 5 levels at midday and 11
+in blue with a low sun. The middle is now moved to mid-height; late in the afternoon, inside a storm at 2,300 m also reads 162 instead of 147.
+
+### Clouds: silhouettes
+
+The clouds are drawn at a third or half of the resolution, each ray up to the scene's depth. Blended across an object's edge, the
+sky beside it lost its clouds: a stepped outline, sky blue since the sky between drawn clouds stays clear. The rebuild
+(`CloudTemporalNode.keepToOneSide`) now compares the scene's distance at the pixel with the one each low-resolution ray around it met, and
+blends and clamps the history to those on its own side. The depth is only read where the coverage around the pixel changes by over 0.06, so a clear
+sky or the inside of a deck costs nothing more; a cloud's own edge costs eight depth reads, and the nine rays are only blended where one of seven
+saw something else: the nearest, the next on each axis on the pixel's side, and the corners of all that the blend reads, two rays away on that
+side. Looked for one ray away only, a turn of 3° a frame left pale dots of cloud on an object, near its edges (76 pixels of a cross, 3 now). A sliver thinner than a low-resolution pixel may find no ray on its side, and keeps the blend and its history; one of a few pixels at a slant can slip between the seven rays and keep a faint fringe. Not timed on a GPU yet. The rain shafts are rebuilt the same way.
+
+### Clouds: in motion
+
+The rebuild has to know how far away a pixel's clouds are to find them in the frame before. It took the layer's entry point plus 1.5 km, so from
+inside a layer every cloud was at 1.5 km: in flight the history of the farther ones missed, was clamped to the low-resolution
+frame, and their edges turned to steps that vanished once the camera stood still. The clouds' pass now also writes the distance of the cloud each ray mostly shows
+(`CloudVolume.seenKilometers`, half float, a second target), and the rebuild takes the nearest of five rays, so that an edge goes with its cloud and not with the sky.
+At 9 m a frame among cumulus (`clouds/motion`), 164 pixels of 144,000 are over 12 of 255 off the picture at rest, against 2,123; in the mist of a cloud, 114 against 1,013.
+Two things failed first: the mean distance, which mist around the camera pulls away from the cloud seen through it, and true distances under 1.5 km, which differ from pixel to
+pixel in mist and left its grain (8,485 pixels). Nearer clouds are still taken to be 1.5 km away. Not timed on a GPU: a second target at the clouds' resolution, and five reads per pixel.
+
+### Clouds: see-through objects
+
+The clouds go by the opaque depth, so they were drawn over the translucent layer (`TRANSLUCENT_LAYER`), which is composed
+first. Composing it after the clouds would only turn the fault round, seen from above a deck. The translucent pass now leaves its light and distance in shader
+variables (`getTranslucentOnScreen`), and `composeCloudLayer` treats them as one more layer, in front of the clouds that start past it, pixel by pixel. Inside a
+layer the clouds are both before and behind the object, and only their sum is known: its share in front fades over 300 m. Objects off that layer still
+vanish, as nothing says where they are.
+
+### Clouds: the clear sky between them
+
+The atmosphere's overcast (`sunOcclusion`) also turned the background sky towards the deck's flat grey by the cover over
+the camera, and dimmed the sun, the Moon and the stars, even where the clouds drew gaps: at 42 % cumulus the sky 50°
+up read (139, 140, 154) against (103, 127, 161) with no cloud layer, where AllWeatherJS's is a deep blue. That mix stands
+in for clouds nobody draws. `Atmosphere.drawnCloudShare`, which `@earthkit/clouds` sets, leaves it to the clouds that do
+not show: a layer still compiling counts as undrawn, and so does the part of a flat sheet faded out within 1.5 km of the
+camera (a storm's base at 800 m, from the ground at `'high'`: 38 % shows). Drawn, the same pixel reads (103, 127, 161).
+
+The sun's disc and the Moon still fade by the whole cover: a cloud's opacity comes from its diffuse transmittance and
+never reaches 1, and 1 % of the disc would show through an unbroken deck. The haze, the skylight and the reflections
+(`getSkyRadiance`) keep the overcast's light. A reflection that draws the clouds itself, from their sky layer map, passes
+`layersDrawn` and mirrors clear sky in the gaps; while the map is not ready it is 0 and the reflection stays overcast.
+
+Near the horizon the gap is not clear: the ray runs for tens of kilometres through air the deck shades. With that air lit by
+the sun, the sky between the ground and the farthest clouds was a pale line in a storm (244 of 255, 219 above and below).
+`getOvercastHorizonHaze` lights it by the deck up to the deck's top, as the terrain's and the clouds' haze is, fully up to 6°
+of elevation and not at all from 17°. The line then reads 220; in fair weather the sky there changes by 3 levels at most.
+Under any overcast it costs those sky pixels one haze lookup, two by moonlight, as far terrain does; not timed on a GPU. A camera below the
+ellipsoid keeps some of the line, by geometry about 0.15° at 20 m above the ground, and a sea's mirror (`getSkyRadiance`) still shows the sunlit haze in the gaps.
+
+### Clouds: rain hazy or dark in the same view
+
+Two causes, both in the `rain` weather, which stacks a stratus (top at 1,200 m) under an altostratus.
+
+A camera between two decks must see only the upper one's grey, so a layer's shade was dropped once the camera passed its top: in one
+frame at 1,200 m `sunOcclusion` went from 0.98 to 0.80, and the haze and the sky with it. `applyOvercast` now fades a lower layer's shade out over
+the last 500 m under its top (or from its base, if it is thinner), and brings it back over 500 m above the highest top, for the ground below.
+A layer counts as one over the others from 5 % of `sunOcclusion`, so an upper deck that comes or goes changes the light gradually too.
+
+Under 25 fps `quality: 'auto'` gives up the volume, and a flat sheet fades out within 1.5 km of the camera. The background then stood in for it with
+`getOvercastRadiance`, a deck of middling thickness, brighter than rain's; and the upper deck, still drawn, covered even that. From
+500 m the top half of the sky went from 171 (of 255) to 192. `AtmosphereContext.undrawnDeckBrightness` darkens the stand-in by the
+layers' own optical depth, and `hideBehindUndrawn` turns an upper layer towards it by the share of it the lower ones hide: 182 now. Both
+give way to the haze near the horizon, by the air up to the deck: darker than that haze, they would meet the far terrain in a step. `storm`, one deck, reads 176 against 177.
+
+### Clouds: torn edges
+
+Up close the volume's clouds had smooth, solid outlines, where AllWeatherJS's fray. Their density was already saturated
+(contrast 4) when the detail noise eroded it, so the noise moved a hard edge by a few metres; that noise ends where the
+billows do (94 m), so nothing finer showed; and the light ignored it, so undersides were flat.
+
+The density now stays unsaturated until it is eroded: 0 at the edge, rising past 1 inside, so it doubles as the depth
+in the cloud. The detail noise (1.5 km tile) carves up to 1.5 densities, and a second read of it (0.3 km tile, its point
+bent by the first so round cells draw out into wisps) up to 0.8 either way. What is left is thinned at its edge
+(`VOLUME_EDGE_DENSITY`), so torn edges fade out. The creases between the bumps also lose some of the light and the bumps gather some, about the noise's mean:
+as the noise eats the creases first, what is left gains a little, which makes up for its thinner edges. Stratus takes a quarter of all this: a sheet is smooth.
+
+Each read fades out where its tile is finer than the pixel or the step, and both are skipped deeper inside a cloud than
+the noise could reach (`VOLUME_DETAIL_REACH`), so the second read costs only near the camera and near an edge. The light
+march still ignores the detail, but for the creases.
+
+### Clouds: the gaps the sea mirrors
+
+The sky layer map drew the flat layer, which covers a cumulus field's core in full (the volume's cells cover 60 % at
+most). Under a fair-weather field the map let through 0.2 % of the sky on average where the view showed separate clouds
+with sky between them, so the sea mirrored a closed grey deck. Within the volume's range the map now takes its opacity
+from the volume's own density (`volumeReflectionCover`: eight steps through the layer's height, without the detail
+noise), under the flat layer's light: 26 % on average in the same place, with the high cirrus showing in the gaps. The sun's light
+through a cloud counts by that opacity too. The map is 256 × 256 and redrawn when the clouds, the sun or the ground point under the
+camera move (every frame in flight), so the sea's shader stays as it was. Only the qualities with a volume build this. The ground shadows still draw the core in full.
 
 ### Clouds: the far layer's domes
 
@@ -2300,12 +2492,84 @@ in a row start striding again. Each stride still reads the clouds' columns, but 
 A stride never jumps past the ray's last step: a thin cloud at the end of the ray (a flat layer's clouds, looking
 down onto them) would be skipped there for some step counts and not others, as rings around the camera.
 
+### Clouds: the cloud noise along a ray
+
+The noise that says where the layer's clouds stand is three octaves of Perlin noise, and reading all three rather than
+one at each step was about a third of the volume's march (M4, weather example at ultra: 21.5 ms against 13.9). Its
+finest octave's cells are a quarter of `cloudSizeMeters` (5 km), and steps run from under a hundred metres on a short ray
+to about 800 m at the far end of a 45 km one. So `cloudNoiseAlongRay` holds a stretch of the ray a sixth of such a cell
+long and mixes in a straight line between its two ends. A step past its far end moves it on by one read; a step further
+than that (a stride, or steps longer than the stretch, as with small clouds) or back before it reads the noise at the
+step itself. So a step never reads the noise twice, however small the clouds.
+
+Simulated over random rays with the march's strides and steps back, for clouds of 20 km: 0.19 reads a step over 2 km,
+0.24 over 15 km, 0.63 over 45 km, and an error of 0.5 % of `COVERAGE_NOISE_SPREAD` at most (RMS). Clouds of 6 km read
+0.42, 0.69 and 0.98. Reading on by one spacing whatever the step, the first version, made 1.4 to 1.6 reads a step where
+the steps outgrew the spacing (clouds of 2 km), and mixed over several cells. The local coverage and its threshold still
+count at each step.
+
+Measured on an M4 at 2880 x 1800, interleaved with the old code: the march went from 20.7 to 12.6 ms in the weather
+example and from 37.2 to 22.8 ms under cumulus, with about as many pixels changed as between two loads of the same code.
+64 steps instead of 96 saved 1.7 ms of the frame more, but flattened the far clouds' tops and drew stripes
+on their lit sides, so the steps stayed at 96.
+
+### Clouds: cirrus
+
+Cirrus used to be the clouds' noise folded about its mean on a flat sheet: thin lines like cracks, gone when the camera
+came level with them. It has its own field now (`cirrusField`): soft patches, plus fibres read along the wind (a point of
+the unit circle of longitudes, so they close around the globe) and across it (kilometres north, about 17 times finer),
+bent north and south by two slow swirls. The squares of the two weights add up to 1, so the sum spreads as the other
+types' noise and `coverage` holds.
+
+The layer is stepped through (`marchCirrus`, 3 to 8 steps by the ray's length, one from 200 km above): the ice at one place fills a share of the
+thickness, at a height that wanders, and trails 7 km behind as it falls, which draws the hooks. The two to nine noise
+reads sit in one loop with one call: as three loops, which compilers inline, the software renderer lost its device while
+compiling. The patches are read first: the swirls and fibres only where the patches come near enough to the threshold for them
+to matter, and only down to the octave that shows. It is drawn at a third of the screen's width and height, not half: soft as it is, the
+frames rebuilt together hide it. On an M4 at 1920x1080 the first version (8 even steps, all reads) cost 4.6 ms a frame more than the sheet. This
+one, before the change below, cost 0.6 ms more on average (0.9 ms on the median). At that resolution the dither, then in a regular pattern, showed as a comb in slanted
+rays, so it moves the samples by half a step, and rays over six times the thickness long keep no detail finer than two steps: near the horizon that is
+usually the patches alone, without fibres.
+
+### Clouds: the order of the layers
+
+The nearest layer has to be drawn last. The passes used to be registered again in the new order when the camera
+crossed between two layers, which rebuilt both node graphs and their pipelines: two frames of 333 to 460 ms and 220 to
+275 ms at each crossing (RTX 3050 Ti, 1920x1080). Now they stay registered in one order, and each pass composes itself
+with those before it (`composeCloudLayer`): it takes the light of the layers in front of it off the colour, and puts it
+back over its own. Which are in front is a uniform.
+
 ### Clouds: the volume's steps
 
 The steps spread over the ray, shorter near the camera: at a share u of the ray, the distance is
 start + length (a u + (1 - a) u²), and a step there is length (a + 2 (1 - a) u) / steps. Each pixel offsets them by its
-own share of a step, so their banding becomes a fine, even grain. A short ray (up or down through the layer) takes
+own share of a step, so their banding becomes a fine grain. That share is a hash of the pixel (`pixelStepShare`). It was interleaved
+gradient noise, whose neighbours follow each other along straight lines: what is left of the newest frame in the rebuild (a tenth of it) drew
+parallel lines 3.1 and 3.7 pixels apart at half resolution, 2 levels strong on thin clouds by an exposure of 1.5 (the default 10 hides most of it near white).
+In a simulation of the rebuild the hash leaves lines a fifth as strong, for a grain a quarter stronger; 64 by 64 blue noise did no better, and the
+R2 sequence kept lines as strong. The rain shafts, stepped by the same share, lost the comb along their lower edges too, and
+the fade from the volume to the far layer, which compares the same share, looks the same from 7 km up. The share also moves each frame, and must not keep step with the
+rays' eight offsets: at 0.618 a frame it moved by only 0.056 each time an offset came back, so the frames blended together never averaged out and left
+a grid of dots one low-resolution pixel apart. It moves by 0.577 now, which is 0.618 over eight frames. A short ray (up or down through the layer) takes
 fewer steps, about one per `VOLUME_SHORTEST_STEP_KILOMETERS`.
+
+That `a` was a fixed 0.3, so the first steps grew with the ray: 20 m looking up or down through a layer, over 200 m level with it at
+`'high'`. Inside a cloud, or in its mist, such a step takes one read for all the cloud around the camera, and where it passed 100 m the march
+switched to quarters: thin straight lines and a band along the horizon, 13 of 255 across. `a` is now lowered so that the steps start
+at 20 m at most (`VOLUME_NEAR_STEP_KILOMETERS`) and lengthen from there, with the far ones up to a sixth longer. With the clouds in the same place the lines are gone and the rest
+of the view looks the same (seen at `'high'`; at `'low'` the third step already passes 100 m).
+
+Level with the clouds a ray crosses tens of kilometres of the layer, so steps grow past half a kilometre and single ones drew
+fur along the edges, and comb lines on the sides. Where a whole step lands in a cloud the march now goes back and walks
+into it in quarters of a step (`VOLUME_CLOUD_STEP_PARTS`) until four in a row are empty, 48 quarters a ray at most. Whole steps and quarters read the same detail: with a
+step's own, a whole one met clouds its quarters did not find, and went back to them until the ray ran out of steps. A ray ends a few of those later, as clouds are opaque, so 64 steps
+look like 400 even ones. The history is clamped to the 3 by 3 pixels around, not to a cross, which had cut soft edges off.
+
+### Clouds: a volume at every quality
+
+`'high'` used to draw the height field alone and `'low'` a sheet, so a phone's clouds were cut-outs and a second layer at
+`'high'` vanished as the camera reached it. The volume's cost follows pixels times steps, so the lower qualities draw it in 64 and
+40 steps at a third of the width and height (a ninth of the pixels) instead of 96 at half. `'auto'` ends a slow volume by its range, a uniform, so nothing compiles again.
 
 ### Clouds: the volume's shape
 
@@ -2315,9 +2579,11 @@ layer's own clouds set how much of the sky is covered here and how high the clou
 Heaped clouds (stratocumulus up) are single cells. The shape noise read where the point's column meets the base, at
 two scales (the tile's and 2.63 times it, more of the large one in the cores of the layer's clouds, the mix spread
 back to one read's contrast about the noise's mean), says which columns hold a cloud and how far inside it they are. A
-cell stands tall in its core and short at its edge, its base sits low in its core and lifted up to a tenth of the top
-at its edge (so undersides are rounded and no two bases line up), and billows of the shape noise at half its tile
-(about 750 m down to 190 m) carve its outline. The type shapes the cells: stratocumulus' edges stand at 70 % of the
+cell stands tall in its core and short at its edge, its base sits low in its core and lifted up to a twentieth of the top
+at its edge, rounding over 15 % of the top's height (nearly flat undersides, as a cumulus' at the condensation level, no
+two exactly in line), and billows of the shape noise at a quarter of its tile (about 375 m down to 95 m) carve its
+outline, about a quarter as deep at the cell's base as at its head (flat underside, cauliflower top); finer than a
+pixel or a step they fade to the noise's mean, as the detail noise does, so they never shimmer. The type shapes the cells: stratocumulus' edges stand at 70 % of the
 core's height and round from 60 % of their height up (broad, flat-topped cells), cumulus' edges at 20 % and narrow
 from 15 % of the height up (towers with rounded heads). The column is read only 60 % of the way down, so the cells'
 sides bulge and lean rather than stand as walls. In a cumulus field's core the columns cover about 60 % at most, so
@@ -2326,7 +2592,7 @@ single clouds keep clear sky between them; stratocumulus may close into a deck.
 What it costs and leaves open: a heaped step reads the shape texture three times (the billows, the small and the large
 cells), in the view's steps and in each of the light's, and branches on the type so stratus and heaped clouds each pay
 for their own formula only. The light's mean density over the cells is modelled over uniform noise
-(`STRATOCUMULUS_MEAN_DENSITY`, `CUMULUS_MEAN_DENSITY`), not measured on the texture; `cloudPowderMean` and the
+(`STRATOCUMULUS_MEAN_DENSITY`, `CUMULUS_MEAN_DENSITY`, 0.7 and 0.55 of the cover squared since the flat bases), not measured on the texture; `cloudPowderMean` and the
 near/far reflectance seam were measured on the old shape and not again. The far layer and the ground shadows still
 draw a cumulus field's core in full, so its cover differs across the fade band at 50 km.
 
@@ -2346,5 +2612,61 @@ and dense clouds stand up from the layer. Under `<Atmosphere>` they are lit by i
 sunset), bright on top and grey underneath as thick cloud is, with a silver lining against the sun, and hazed by
 the air between them and the camera. Without one they are drawn white, as on a map.
 
-They fade out as the camera comes within about a kilometre of the layer (they read as a sheet up close), are hidden
-inside it, and fade on the way to the flat map. Changing the settings (`setSettings`) updates uniforms only.
+Without a volume (a flat sheet) they fade out as the camera comes within about a kilometre of the layer and are hidden
+inside it. They fade on the way to the flat map. Changing the settings (`setSettings`) updates uniforms only.
+
+### Tile parsing: a budget per frame
+
+3DTilesRenderer starts up to five parse jobs in one animation frame. Past the source's last level a job cuts a child out of its
+parent's mesh on the main thread (2 ms for 2,000 triangles, 9 ms for 8,000 on a server CPU), so turning the camera in the
+weather example dropped frames (55 over 34 ms in a flight on an M4, none with a shader built). `FrameBudgetQueue` starts
+no more once 4 ms have passed (12 ms until the first view has loaded). Clipping only the triangles of the child's
+quadrant saved a third at 8,000 triangles and nothing at 2,000: not kept.
+
+That alone changed nothing measurable: the imagery overlays also split a loaded tile in four for their detail (about 6 ms),
+after the job's first `await`, where the queue does not see it. Once the first view has loaded `TileSplitQueue` keeps those
+for the next frames, 4 ms each and one tile at least; the tile is drawn whole meanwhile.
+
+### Frame cost: where it goes, and what the scene pass leaves behind
+
+Measured on a Mac mini (M4, Chrome, 2880×1800) with the Metal tools: fragment work is nearly the whole frame, vertex work
+under 0.7 ms, JavaScript no bottleneck. So a saving counts when it is per pixel.
+
+- **Sun and Moon disks, refraction.** They show only where the depth buffer is empty, so the sky's branch of
+  `AerialPerspectiveNode` computes them: the ground's pixels no longer pay for them. The disks' edges are widened by the
+  pixel's angle from the camera, not by `fwidth`: a derivative must not sit in a branch.
+- **Multisampled colour.** three stores the scene pass's samples after resolving them, though nothing reads them:
+  32 bytes per pixel with 4 samples of half floats. `discardMultisampledColor` drops them (WebGPU), so a tile-based GPU
+  never writes them and may keep them in tile memory alone. A material that reads the picture under it (`viewportTexture`,
+  `transmission`) copies the target in the middle of the pass, which then resumes from the stored samples: the first such
+  copy turns storing back on for that scene pass.
+- **Program cache keys.** three hashes a material's whole node graph for each new material to find its program. Terrain tiles
+  share their nodes, so `terrainMaterialSlots.ts` keeps the key per set of nodes: 0.4 ms down to 0.02 ms per tile under a sea.
+- **Tried and dropped: the terrain hidden under the wave mesh.** Drawing the mesh first, for the depth test to skip the terrain,
+  and ending the terrain's shader where it discards (WGSL runs a discarded fragment to the end) saved nothing measurable on
+  the M4, and the extra branch may have cost 0.2 ms.
+
+### 3D Tiles: the tileset layer
+
+`Tileset` (`src/core/Tileset.ts`, its parts in `src/core/tileset`) is 3DTilesRenderer with its own cache and plugins, one
+renderer per tileset. What real tiles needed on `WebGPURenderer` (checked with photogrammetry, `b3dm`, `i3dm` and `pnts`
+samples and an SPZ capture of 287,000 splats, on SwiftShader: correctness only, never frame times):
+
+- **Materials.** Classic materials become node materials as a tile loads, so three does not convert them on every render
+  object, and shaders are grouped by kind to compile in the background. Lit tiles take the atmosphere's light. Unlit ones
+  (photogrammetry, points, splats) have the light of their capture baked in: they are drawn as a surface facing up would
+  send it back under this sun (`tilesetIllumination.ts`), so they darken at night with the terrain.
+- **Placement.** Everything stays in ECEF at 64 bits. On the flat map each tile moves whole, turned and scaled as an
+  `Anchor` at its centre, rather than bent per vertex as terrain is: buildings stay straight, and raycasts test the matrices
+  drawn. The seams between neighbours are a tile's own curvature (2 cm over 1 km). A tile over 500 km wide is not drawn there.
+- **Points.** WebGPU draws points one pixel wide, so a cloud is instanced quads; raycasts still test the points.
+- **Splats.** three's `GaussianSplat`, with SPZ decoded in a worker. They blend and write no depth, so a second depth-only
+  draw follows them, which the haze and the clouds read. Each tile sorts its own splats; tiles are ordered by their spheres.
+  On an M4 (2880×1800, 287,000 splats at 120 m) they cost 17 ms a frame, for 2.8 million fragments: hundreds of layers per
+  pixel, blended in order, four times each under MSAA (12.9 ms less without it). So the depth draw discards no fragment
+  (`splatDepth.ts`: outlines cut to the depth's coverage, 3.5 ms less), and splats of under 2 % coverage are thinned out by
+  chance and drawn at 2 % (`splatColor.ts`: a quarter fewer fragments). Both together: 21.9 to 12.4 ms for the whole frame. At 10 %, half were gone, but masts and wires broke up.
+- **Ground.** One raycast per query, kept until tiles change, and none for a camera above the highest top when the caller
+  gives its height (`EarthTilesets.sampleElevation`, `belowMeters`). three's raycast of splats tests every one (13 ms for
+  287,000), so `splatRaycast.ts` walks a coarse grid of them instead, made at the first ray.
+  Draped shapes and styles stay on the terrain: the tiles have no imagery to paint into.

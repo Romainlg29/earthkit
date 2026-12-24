@@ -40,6 +40,34 @@ export const EXPECTATIONS = {
     ],
   ],
   'gallery example, heatmap': result => [['the heat draws', result.heatShare > 0.007]],
+  'gallery example, physics': ({ landed, raised, plugin }) => [
+    ['24 crates fall and lie on the drawn ground, none under it', landed.length === 24 && Math.min(...landed) > 1.5],
+    ['raising the ground 20 m under them lifts them with it', raised.length === 24 && Math.min(...raised) > 1.5],
+    ['every body has ground', JSON.stringify(plugin).includes('"heldBodies":0')],
+  ],
+  'gallery example, terrain-edits': ({ source, flattened, runwayHeightMeters, brush, cleared }) => {
+    const heights = source.map(read => read.sampled)
+    const level = runwayHeightMeters ?? Number.NaN
+
+    return [
+      ['the runway crosses a slope before the edit (the fixture hill falls about 8 m along it)', Math.max(...heights) - Math.min(...heights) > 5],
+      // Every 100 m from -500 to 500 m along the 1200 m runway. Its edges are as sharp as the tile's triangles: one
+      // reaching into the blend band near an end reads a little off the level, so the ends get 50 cm.
+      [
+        'flattened, the tiles read the runway level within 5 cm along its middle 800 m, 50 cm to its ends',
+        flattened.every((read, index) => Math.abs(read.sampled - level) < (index >= 1 && index <= 9 ? 0.05 : 0.5)),
+      ],
+      [
+        'a raycast lands where the tiles read, within 5 cm: taps, controls and markers agree with the drawn ground',
+        flattened.every(read => read.raycast !== null && Math.abs(read.raycast - read.sampled) < 0.05),
+      ],
+      [
+        'a tap with the lowering brush digs the ground under it by 10 to 25 m',
+        brush.before !== null && brush.after !== null && brush.before - brush.after > 10 && brush.before - brush.after < 25.5,
+      ],
+      ['clearing the edits puts the source terrain back', cleared.every((read, index) => Math.abs(read.sampled - source[index].sampled) < 0.05)],
+    ]
+  },
   'gallery example, terrain': result => [
     ['the slider exaggerates the terrain', result.exaggeration === 3],
     [
@@ -61,6 +89,48 @@ export const EXPECTATIONS = {
       result.radar.played.share > 0.003 && Math.abs(result.radar.played.centreX - result.radar.shown.centreX) > 4,
     ],
     ['the opacity slider hides it', result.radar.hidden.share < result.radar.shown.share * 0.1],
+  ],
+  // Data examples: moving objects, data layers, terrain analysis, GeoTIFF and map services.
+  'gallery example, tracks': result => [
+    ['a thousand aircraft fly, and move with the clock', result.tracks.count === 1000 && result.tracks.movedDegrees > 0.2],
+    ['on the flat map they are drawn, and picked where they are', result.tracks.flat.share > 0.001 && result.tracks.flat.distancePixels < 16],
+  ],
+  'gallery example, tracks on the globe': result => [
+    ['aircraft and trails are drawn, and picked where they are', result.globe.share > 0.001 && result.globe.distancePixels < 16],
+  ],
+  'gallery example, layers, wind': result => [['the particles move', result.moving > 0.002]],
+  'gallery example, layers, arcs': result => [['the pulses move, and an arc is picked where it is drawn', result.moving > 0.0005 && result.picked !== null]],
+  'gallery example, layers, columns': result => [['a column is picked where it stands, and nothing moves', result.moving < 0.0002 && result.picked !== null]],
+  'gallery example, layers, flow': result => [
+    ['the numbers of the grid lines stand along the edges', result.gridLabels.length > 3 && result.gridLabels.every(text => /^\d+°/.test(text))],
+    ['the pulses move, and a line is picked where it is drawn', result.moving > 0.0003 && result.picked !== null],
+  ],
+  'gallery example, analysis': result => [
+    [
+      'the viewshed reads all its heights and paints what is in view and what is hidden',
+      result.viewshed.missingShare === 0 &&
+        result.viewshed.visibleShare > 0.02 &&
+        result.viewshed.visibleShare < 0.9 &&
+        result.paint.visible > 0.002 &&
+        result.paint.hidden > 0.03,
+    ],
+    ['the line of sight knows the ground all along', result.sight.complete && result.sight.distanceMeters > 3000 && result.sight.samples > 100],
+    [
+      'the sunshine is a share of the daylight',
+      result.sun.daylightHours > 11 && result.sun.daylightHours < 13 && result.sun.meanHours > 1 && result.sun.meanHours <= result.sun.daylightHours,
+    ],
+    ['cut and fill gives a height and a volume', /Level at \d+ m, moving [\d,]+ m³/.test(result.earthworks)],
+  ],
+  'gallery example, sources': result => [
+    ['the GeoTIFF is drawn', result.sceneShare > 0.02],
+    ['its name floats above it', result.label.text === 'Fixture survey' && result.label.abovePixels > 20],
+    ['the overview map is drawn, and a click on it moves the map', result.minimap > 0.95 && Math.abs(result.longitudeAfter - result.longitudeBefore) > 0.05],
+  ],
+  'gallery example, sources, wms': result => [
+    ['the service alone draws the same map as the basemap, tile on tile', result.withoutBasemap < 0.01 && result.withoutService > 0.1],
+  ],
+  'gallery example, sources, wmts': result => [
+    ['the service alone draws the same map as the basemap, tile on tile', result.withoutBasemap < 0.01 && result.withoutService > 0.1],
   ],
   // The plugin examples in the gallery's frame.
   'gallery example, sdf': result => [

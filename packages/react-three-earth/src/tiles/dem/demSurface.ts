@@ -338,8 +338,6 @@ export const webMercatorTileBounds = (x: number, y: number, z: number): { west: 
   }
 }
 
-export { mercatorRowToLatitude }
-
 export interface DemTileRequest {
   x: number
   y: number

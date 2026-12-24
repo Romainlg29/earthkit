@@ -1,9 +1,26 @@
-import { Color, DoubleSide, Layers, type Camera, type Light, type Object3D, type PerspectiveCamera, type Scene } from 'three'
-import { float, Fn, If, max, select, isBackgroundDepth, mix, uv, vec4 } from 'three/tsl'
+import {
+  Color,
+  DepthTexture,
+  DoubleSide,
+  FloatType,
+  Layers,
+  NoBlending,
+  RedFormat,
+  RenderTarget,
+  UnsignedByteType,
+  type Camera,
+  type Light,
+  type Object3D,
+  type PerspectiveCamera,
+  type Scene,
+  type Texture,
+} from 'three'
+import { float, Fn, If, max, select, isBackgroundDepth, mix, property, uv, vec4 } from 'three/tsl'
 import { MeshBasicNodeMaterial, Node, PassNode, type NodeBuilder, type NodeFrame, type TextureNode } from 'three/webgpu'
 
 import type { RenderPassDefinition } from '../plugins/renderPasses.js'
 import type { Atmosphere } from './Atmosphere.js'
+import { discardMultisampledColor } from './multisampledColor.js'
 import { createScreenCameraNodes, forEachNeighbouringDepth, screenViewDirection, viewZFromDepth } from './screenNodes.js'
 
 /**
@@ -24,8 +41,11 @@ translucentLayers.set(TRANSLUCENT_LAYER)
 
 const savedClearColor = new Color()
 
-/** Writes the nearest face's depth and no colour, after the colour is drawn (see `TranslucentPassNode`). */
-const depthOnlyMaterial = new MeshBasicNodeMaterial({ colorWrite: false, side: DoubleSide })
+/**
+ * Writes the nearest face's depth and no colour, after the colour is drawn (see `TranslucentPassNode`). Without blending:
+ * WebGPU refuses one that reads an alpha its target does not have.
+ */
+const depthOnlyMaterial = new MeshBasicNodeMaterial({ colorWrite: false, side: DoubleSide, blending: NoBlending })
 
 depthOnlyMaterial.name = 'TranslucentDepthOnly'
 
@@ -33,8 +53,8 @@ depthOnlyMaterial.name = 'TranslucentDepthOnly'
  * Draws the objects on `TRANSLUCENT_LAYER` (and nothing else) into a colour and depth target of their own, over a
  * transparent black clear: premultiplied colour with coverage in alpha. Lights the scene camera sees light them.
  * The colour is drawn first, with the materials' own depth writes (none, for see-through ones), so faces behind faces
- * blend; then the layer's depth alone, so the composite knows the nearest face. Skips the drawing while no visible
- * object is on the layer, once its target is clear.
+ * blend; then the layer's depth alone, in a target of its own, so the composite knows the nearest face. Skips the
+ * drawing while no visible object is on the layer, once its target is clear.
  *
  * @example
  * ```ts
@@ -59,14 +79,47 @@ export class TranslucentPassNode extends PassNode {
   protected targetClear = false
   /** Lights given the layer for one render, to take it off again after. */
   protected readonly lightsGivenLayer: Light[] = []
+  /** The nearest faces' depth. One sample per pixel: drawn into the colour's multisampled target it took twice the colour's time. */
+  protected readonly nearestDepth: RenderTarget & { depthTexture: DepthTexture }
 
-  constructor(scene: Object3D, camera: Camera) {
-    super(PassNode.COLOR, scene, camera)
+  /** `requestFrame`: asks for another frame, once a material that reads the picture under it can be drawn with it. */
+  constructor(
+    scene: Object3D,
+    camera: Camera,
+    protected readonly requestFrame: () => void = () => {},
+  ) {
+    // Nothing reads the depth the colour is drawn with after the pass.
+    super(PassNode.COLOR, scene, camera, { storeMultisampledDepthBuffer: false, resolveDepthBuffer: false })
     this.setLayers(translucentLayers)
+    const depthTexture = new DepthTexture(1, 1)
+
+    depthTexture.isRenderTargetTexture = true
+    depthTexture.name = 'depth'
+    // A render target needs a colour: the smallest there is, never written.
+    this.nearestDepth = new RenderTarget(1, 1, { format: RedFormat, type: UnsignedByteType, depthTexture }) as RenderTarget & { depthTexture: DepthTexture }
+    this.nearestDepth.texture.name = 'TranslucentDepthOnly'
+  }
+
+  /** `'depth'`: the nearest faces', not what the colour was drawn with. */
+  override getTexture(name: string): Texture {
+    return name === 'depth' ? this.nearestDepth.depthTexture : super.getTexture(name)
+  }
+
+  override setup(builder: NodeBuilder): ReturnType<PassNode['setup']> {
+    if (builder.renderer.reversedDepthBuffer) this.nearestDepth.depthTexture.type = FloatType
+
+    discardMultisampledColor(this, builder.renderer, this.requestFrame)
+
+    return super.setup(builder)
+  }
+
+  override dispose(): void {
+    super.dispose()
+    this.nearestDepth.dispose()
   }
 
   override updateBefore(frame: NodeFrame): boolean | undefined {
-    const { scene, camera } = this
+    const { scene, camera, renderTarget: colorTarget } = this
     const lights = this.lightsGivenLayer
 
     lights.length = 0
@@ -103,13 +156,13 @@ export class TranslucentPassNode extends PassNode {
     try {
       super.updateBefore(frame)
       this.overrideMaterial = depthOnlyMaterial
-      this.autoClear = false
+      this.renderTarget = this.nearestDepth
       super.updateBefore(frame)
 
       return undefined
     } finally {
       this.overrideMaterial = null
-      this.autoClear = true
+      this.renderTarget = colorTarget
       renderer.setClearColor(savedClearColor, clearAlpha)
       if (background !== null) sceneWithBackground.background = background
 
@@ -121,6 +174,51 @@ export class TranslucentPassNode extends PassNode {
     }
   }
 }
+
+/**
+ * What the translucent pass drew at the pixel, for the passes composed after it in the same output (`getTranslucentOnScreen`):
+ * its light, hazed and premultiplied, with its coverage in alpha (0 where it drew nothing), and how far along the pixel's
+ * ray its nearest face is.
+ *
+ * @example
+ * ```ts
+ * import type { TranslucentOnScreen } from '@earthkit/globe/nodes'
+ *
+ * declare const translucent: TranslucentOnScreen
+ * const coverage = translucent.color.a
+ * ```
+ */
+export interface TranslucentOnScreen {
+  readonly color: Node<'vec4'>
+  readonly distanceMeters: Node<'float'>
+}
+
+/** What each pipeline's translucent pass draws, by the scene depth it reads (one per pipeline). */
+const translucentByDepth = new WeakMap<object, TranslucentOnScreen>()
+
+/**
+ * What the translucent pass drew over the scene of this `depth` (a render pass's input), or null when no pass was built. A pass that
+ * draws something behind see-through objects takes their light off the colour, draws, and puts it back, as
+ * `@earthkit/clouds` does. Read it after the pass's `color`, which draws it.
+ *
+ * @example
+ * ```ts
+ * import { getTranslucentOnScreen } from '@earthkit/globe/nodes'
+ * import type { RenderPassInputs } from '@earthkit/globe/plugin'
+ *
+ * declare const inputs: RenderPassInputs
+ *
+ * const translucent = getTranslucentOnScreen(inputs.depth)
+ * ```
+ */
+export const getTranslucentOnScreen = (depth: object): TranslucentOnScreen | null => translucentByDepth.get(depth) ?? null
+
+/**
+ * An output over the scene of this `depth` is built without the translucent pass: the passes after it read none.
+ *
+ * @internal
+ */
+export const forgetTranslucentOnScreen = (depth: object): void => void translucentByDepth.delete(depth)
 
 /**
  * What a `TranslucentCompositeNode` composites: the stage's colour and depth, the translucent pass's colour and
@@ -141,6 +239,8 @@ export interface TranslucentCompositeOptions {
   translucentDepthNode: Node<'float'>
   camera: Camera
   atmosphere: Atmosphere | null
+  /** Shader variables to leave what is drawn in, for the passes after this one. Default: null. */
+  onScreen?: TranslucentOnScreen | null
 }
 
 /**
@@ -182,8 +282,9 @@ export class TranslucentCompositeNode extends Node {
   readonly translucentDepthNode: Node<'float'>
   readonly camera: Camera
   readonly atmosphere: Atmosphere | null
+  readonly onScreen: TranslucentOnScreen | null
 
-  constructor({ colorNode, depthNode, translucentColorNode, translucentDepthNode, camera, atmosphere }: TranslucentCompositeOptions) {
+  constructor({ colorNode, depthNode, translucentColorNode, translucentDepthNode, camera, atmosphere, onScreen = null }: TranslucentCompositeOptions) {
     super('vec4')
     this.colorNode = colorNode
     this.depthNode = depthNode
@@ -191,6 +292,7 @@ export class TranslucentCompositeNode extends Node {
     this.translucentDepthNode = translucentDepthNode
     this.camera = camera
     this.atmosphere = atmosphere
+    this.onScreen = onScreen
   }
 
   override setup(builder: NodeBuilder): Node<'vec4'> {
@@ -199,9 +301,11 @@ export class TranslucentCompositeNode extends Node {
     const toViewZ = (depth: Node<'float'>) => viewZFromDepth(depth, near, far)
     const atmosphere = this.atmosphere
     const alongRay = atmosphere?.createAerialPerspectiveAlongRay(camera) ?? null
-    const { colorNode, depthNode, translucentColorNode, translucentDepthNode } = this
+    const { colorNode, depthNode, translucentColorNode, translucentDepthNode, onScreen } = this
 
     return Fn(() => {
+      // GLSL leaves a variable undefined until it is written.
+      onScreen?.color.assign(vec4(0))
       const behind = vec4(colorNode).toVar()
       const front = vec4(translucentColorNode).toConst()
 
@@ -227,6 +331,13 @@ export class TranslucentCompositeNode extends Node {
               const air = alongRay(frontViewZ.div(viewDirection.z))
 
               light.assign(mix(front.rgb, front.rgb.mul(air.transmittance).add(air.radiance.mul(front.a)), atmosphere.context.opacity))
+            })
+          }
+
+          if (onScreen !== null) {
+            If(frontHasDepth, () => {
+              onScreen.color.assign(vec4(light, front.a))
+              onScreen.distanceMeters.assign(frontViewZ.div(screenViewDirection(uv(), projectionMatrixInverse).z))
             })
           }
 
@@ -266,16 +377,19 @@ export const TRANSLUCENT_RENDER_PASS: RenderPassDefinition = {
   name: TRANSLUCENT_RENDER_PASS_NAME,
   stage: 'radiance',
   order: -Number.MAX_SAFE_INTEGER,
-  build: ({ color, depth, camera, atmosphere, scene, disposeOnRebuild }) => {
+  build: ({ color, depth, camera, atmosphere, scene, disposeOnRebuild, requestFrame }) => {
     if (scene === null) {
       throw new Error(
         'the translucent pass draws the scene again: attach the pipeline with attach(renderPipeline, scenePass, camera), or give attachInputs a scene',
       )
     }
 
-    const pass = new TranslucentPassNode(scene, camera)
+    const pass = new TranslucentPassNode(scene, camera, requestFrame)
 
     disposeOnRebuild(pass)
+    const onScreen: TranslucentOnScreen = { color: property('vec4') as unknown as Node<'vec4'>, distanceMeters: property('float') as unknown as Node<'float'> }
+
+    translucentByDepth.set(depth, onScreen)
 
     return new TranslucentCompositeNode({
       colorNode: color,
@@ -284,6 +398,7 @@ export const TRANSLUCENT_RENDER_PASS: RenderPassDefinition = {
       translucentDepthNode: pass.getTextureNode('depth') as unknown as Node<'float'>,
       camera,
       atmosphere,
+      onScreen,
     })
   },
 }

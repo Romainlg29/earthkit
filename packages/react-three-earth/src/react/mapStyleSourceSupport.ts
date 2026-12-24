@@ -1,6 +1,7 @@
 import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 
 import type { MapStyleSource, MapStyleSourceOptions } from '../core/sources.js'
+import type { WindowLights } from '../vector/extrusions/windowLights.js'
 
 /** What `<MapStyleSource>` hands its vanilla source besides its props: the stable functions it made. @internal */
 export interface MapStyleSourceCallbacks {
@@ -9,7 +10,7 @@ export interface MapStyleSourceCallbacks {
   onStyleImageMissing: NonNullable<MapStyleSourceOptions['onStyleImageMissing']>
 }
 
-/** The vanilla source's options from the props, leaving out those not given. @internal */
+/** The vanilla source's options from the props, leaving out those not given and `windowLights` (`useWindowLights`). @internal */
 export const mapStyleSourceOptions = (options: MapStyleSourceOptions, callbacks: MapStyleSourceCallbacks): MapStyleSourceOptions => {
   const {
     url,
@@ -83,4 +84,16 @@ export const useStyleUpdates = (
       console.warn(`MapStyleSource: the new style could not be applied. ${(error as Error).message}`)
     })
   }, [source, styleInput, setRetries])
+}
+
+/**
+ * Applies the `windowLights` prop in place, compared by value: an inline object sets nothing again.
+ * @internal
+ */
+export const useWindowLights = (source: MapStyleSource, windowLights: MapStyleSourceOptions['windowLights']): void => {
+  const lights = JSON.stringify(windowLights ?? false)
+
+  useEffect(() => {
+    source.setWindowLights(JSON.parse(lights) as boolean | Partial<WindowLights>)
+  }, [source, lights])
 }

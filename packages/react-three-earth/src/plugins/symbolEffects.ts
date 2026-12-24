@@ -1,5 +1,5 @@
 import type { Node } from 'three/webgpu'
-import { addListener, notifyListeners } from './listeners.js'
+import { DefinitionRegistry } from './DefinitionRegistry.js'
 
 /**
  * The style layer `metadata` key that picks a symbol effect: `"metadata": { "react-three-earth:symbol-effect": "neon" }`
@@ -89,12 +89,6 @@ export const getLayerSymbolEffect = (layer: object | undefined): string | null =
 }
 
 /**
- * Listener of a registry: called after an effect was registered or removed.
- * @internal
- */
-export type SymbolEffectListener = () => void
-
-/**
  * The symbol effects installed on one `Earth` (`earth.symbolEffects`). Plugins register through
  * `context.registerSymbolEffect`; map style sources read it and draw the labels of layers that name an effect.
  *
@@ -111,50 +105,12 @@ export type SymbolEffectListener = () => void
  * })
  * ```
  */
-export class SymbolEffectRegistry {
-  protected readonly definitions = new Map<string, SymbolEffectDefinition>()
-  protected readonly listeners = new Set<SymbolEffectListener>()
-
-  /** Adds an effect. Returns a function that removes it. Throws when the name is taken, stating the fix. */
-  register(definition: SymbolEffectDefinition): () => void {
-    validateSymbolEffect(definition)
-    if (this.definitions.has(definition.name)) {
-      throw new Error(`registerSymbolEffect: the symbol effect "${definition.name}" is already registered by another plugin; remove that plugin first.`)
-    }
-
-    this.definitions.set(definition.name, definition)
-    this.notify()
-
-    return () => {
-      if (this.definitions.get(definition.name) !== definition) return
-
-      this.definitions.delete(definition.name)
-      this.notify()
-    }
-  }
-
-  get(name: string): SymbolEffectDefinition | undefined {
-    return this.definitions.get(name)
-  }
-
-  has(name: string): boolean {
-    return this.definitions.has(name)
-  }
-
-  get size(): number {
-    return this.definitions.size
+export class SymbolEffectRegistry extends DefinitionRegistry<SymbolEffectDefinition> {
+  constructor() {
+    super({ registry: 'SymbolEffectRegistry', method: 'registerSymbolEffect', definition: 'symbol effect' }, validateSymbolEffect)
   }
 
   values(): IterableIterator<SymbolEffectDefinition> {
     return [...this.definitions.values()][Symbol.iterator]()
-  }
-
-  /** Calls `listener` after each change. Returns a function that removes it. */
-  subscribe(listener: SymbolEffectListener): () => void {
-    return addListener(this.listeners, listener)
-  }
-
-  protected notify(): void {
-    notifyListeners(this.listeners, 'SymbolEffectRegistry')
   }
 }

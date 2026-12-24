@@ -1,9 +1,12 @@
 import { accessibility, gestures } from './accessibility.mjs'
 import { afterburnerChecks, anchors } from './anchors.mjs'
-import { lightShafts } from './atmosphere.mjs'
+import { lightShafts, thickHaze } from './atmosphere.mjs'
 import { cloudVolume, hazeLive } from './atmosphereLive.mjs'
-import { BUILDINGS_PITCHED, buildings, screenClip } from './buildings.mjs'
+import { BUILDINGS_PITCHED, buildings, objectShadows, screenClip } from './buildings.mjs'
 import { cameraAndEvents, cameraAnimations } from './camera.mjs'
+import { overcastDeck } from './cloudDeck.mjs'
+import { stormHorizon } from './cloudHorizon.mjs'
+import { cloudsInMotion } from './cloudMotion.mjs'
 import { cloudLayer, precipitation } from './clouds.mjs'
 import { controls, pointerControls } from './controls.mjs'
 import { drawing, editing } from './drawing.mjs'
@@ -15,7 +18,9 @@ import { map, precision } from './map.mjs'
 import { measuring } from './measure.mjs'
 import { vectorPatterns } from './patterns.mjs'
 import { RELIEF_FUJI, SEAMS, georeferenced, rasterDemTerrain, reliefMap, styleRoot, terrainExaggeration } from './relief.mjs'
+import { cityAtNight, grassLayer, inlandWater, streetLights } from './groundCover.mjs'
 import { scatterDensity, scatterFeatures, scatterLayer, scatterSurface } from './scatter.mjs'
+import { tilesetLayer } from './tilesets.mjs'
 import { sdfShapes } from './sdf.mjs'
 import { shapes, solidsOverSky } from './shapes.mjs'
 import { heightFog, precomputedAtmosphere, shadingAfterDraw, standInSky } from './sky.mjs'
@@ -31,6 +36,7 @@ export const LIST_CORE = [
   ['map/atmosphere-on', () => map(true)],
   ['map/height-fog', () => heightFog()],
   ['map/precomputed-atmosphere', () => precomputedAtmosphere()],
+  ['map/thick-haze', () => thickHaze()],
   ['map/haze-live', () => hazeLive()],
   ['map/stand-in-sky', () => standInSky()],
   ['map/shading-after-draw', () => shadingAfterDraw()],
@@ -102,6 +108,8 @@ export const LIST_CORE = [
   ['buildings/2d', () => buildings('2d', '&atmosphere=0&view=2d&camera=-90,0,3900,1200,20,-90')],
   ['buildings/webgl2', () => buildings('webgl2', `&atmosphere=0&webgl${BUILDINGS_PITCHED}`)],
   ['buildings/strict-mode', () => buildings('strict mode', `&atmosphere=0&strict${BUILDINGS_PITCHED}`)],
+  ['buildings/shadows', () => objectShadows('webgpu', '')],
+  ['buildings/shadows-webgl2', () => objectShadows('webgl2', '&webgl')],
   ['buildings/draped', () => buildings('draped', `&atmosphere=0&extrusions=draped${BUILDINGS_PITCHED}`)],
   // Without the town grid and from zoom 11 (the road-label minzoom), road names win room: along their roads, glyph by glyph.
   ['roads/pitched', () => screenSymbols('road names, pitched', '&atmosphere=0&camera=138.74,35.36,0,12000,0,-30', 'vector')],
@@ -136,7 +144,19 @@ export const LIST_CORE = [
   ['scatter/density', () => scatterDensity()],
   ['scatter/features', () => scatterFeatures()],
   ['scatter/surface', () => scatterSurface()],
+  ['grass/webgpu', () => grassLayer('webgpu', '')],
+  ['grass/webgl2', () => grassLayer('webgl2', '&webgl&atmosphere=0')],
+  ['rivers/webgpu', () => inlandWater('webgpu', '')],
+  ['rivers/webgl2', () => inlandWater('webgl2', '&webgl&atmosphere=0')],
+  ['night/windows', () => cityAtNight()],
+  ['night/streets', () => streetLights()],
+  ['tilesets/webgpu', () => tilesetLayer('webgpu', '')],
+  // WebGL2 without the atmosphere: the unlit path.
+  ['tilesets/webgl2', () => tilesetLayer('webgl2', '&webgl&atmosphere=0')],
   ['clouds/ultra', () => cloudVolume()],
+  ['clouds/deck', () => overcastDeck()],
+  ['clouds/motion', () => cloudsInMotion()],
+  ['clouds/horizon', () => stormHorizon()],
   ['clouds/light-shafts', () => lightShafts()],
   ['exaggeration/raster-dem', () => terrainExaggeration('raster-dem', '&terrain=dem&exaggeration=2')],
   ['exaggeration/quantized-mesh', () => terrainExaggeration('quantized-mesh', '&exaggeration=2')],

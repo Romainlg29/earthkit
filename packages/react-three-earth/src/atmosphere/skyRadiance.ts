@@ -3,7 +3,7 @@
 // 2017 Eric Bruneton, BSD 3-Clause, notice in THIRD_PARTY_NOTICES.md. The sky lookups of `AtmosphereModel`.
 
 import type { Texture } from 'three'
-import { If, max, select, smoothstep, vec3, vec4 } from 'three/tsl'
+import { If, max, min, select, smoothstep, vec3, vec4 } from 'three/tsl'
 import type { Node } from 'three/webgpu'
 
 import type { AtmosphereModel, AtmosphereTextureSet, RadianceAndTransmittance, ScatteringCoordinates } from './AtmosphereModel.js'
@@ -111,13 +111,20 @@ export const skyRadianceToPoint = (
   const { model } = steps
   const camera = steps.clampToGround(ray.cameraPosition).toVar()
   const point = steps.clampToGround(pointPosition).toConst()
-  const viewDirection = point.sub(camera).normalize().toConst()
+  const offset = point.sub(camera).toConst()
+  // Not `normalize`: a point within half a metre of the camera (a cloud around it) rounds onto it, and 0 / 0 drew black dots.
+  const viewDirection = offset.div(max(offset.length(), 1e-6)).toConst()
   const { radius, radiusTimesCosine } = enterAtmosphere(model, camera, viewDirection)
+  // Between two points in space beside the Earth (an arc, a satellite): no air, where the lookups would clamp to some.
+  const missesAtmosphere = radius.greaterThan(model.topRadiusKilometers + 1e-3)
 
   const coordinates = steps.viewCoordinates({ camera, radius, radiusTimesCosine, viewDirection }, ray.sunDirection)
   const { viewZenithCosine, sunZenithCosine, viewSunCosine, rayIntersectsGround } = coordinates
   // Behind the camera's entry point (a point in space beyond the atmosphere): nothing in between.
-  const distance = max(point.sub(camera).dot(viewDirection), 0).toConst()
+  const reached = max(point.sub(camera).dot(viewDirection), 0).toConst()
+  // The sea at the horizon can lie a little under the model's sphere: the lookups hold only up to where the ray meets the
+  // ground, at the latest where it runs level. Beyond, they gave speckles just below the horizon.
+  const distance = select(rayIntersectsGround, min(reached, radius.mul(viewZenithCosine).negate()), reached).toConst()
 
   const transmittance = model.getTransmittance(textures.transmittance, { radius, viewZenithCosine, distance, rayIntersectsGround }).toConst()
   const atCamera = steps.getCombinedScattering(textures.scattering, coordinates)
@@ -137,5 +144,8 @@ export const skyRadianceToPoint = (
   // to hide artefacts.
   const mie = steps.extrapolatedSingleMieScattering(vec4(rayleigh, mieRed)).mul(smoothstep(0, 0.01, sunZenithCosine))
 
-  return { radiance: steps.applyPhaseFunctions(rayleigh, mie, viewSunCosine), transmittance }
+  return {
+    radiance: select(missesAtmosphere, vec3(0), steps.applyPhaseFunctions(rayleigh, mie, viewSunCosine)),
+    transmittance: select(missesAtmosphere, vec3(1), transmittance),
+  }
 }

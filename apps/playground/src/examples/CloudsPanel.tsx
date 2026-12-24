@@ -29,7 +29,8 @@ export interface CloudSettings {
 interface CloudsPanelProps {
   earth: EarthImpl | null
   settings: CloudSettings
-  volumetric: boolean
+  /** The quality the low layer draws at, with `'auto'` resolved. */
+  quality: CloudQuality
   onChange: (changes: Partial<CloudSettings>) => void
 }
 
@@ -42,7 +43,7 @@ const CLOUD_TYPE_OPTIONS = [
 ]
 
 /** The view, where the coverage comes from, the cloud type and the switches. */
-export const CloudsChoices = ({ earth, settings, volumetric, onChange }: CloudsPanelProps) => {
+export const CloudsChoices = ({ earth, settings, quality, onChange }: CloudsPanelProps) => {
   return (
     <>
       <PlaceSelect label="View" places={VIEWS} earth={earth} />
@@ -67,7 +68,16 @@ export const CloudsChoices = ({ earth, settings, volumetric, onChange }: CloudsP
         onCheckedChange={layersAbove => onChange({ layersAbove })}
       />
       <SwitchControl label="Shadows on the ground" checked={settings.shadows} onCheckedChange={shadows => onChange({ shadows })} />
-      <SwitchControl label="Volumetric (ultra)" checked={volumetric} onCheckedChange={checked => onChange({ quality: checked ? 'ultra' : 'high' })} />
+      <SegmentedControl
+        label="Quality"
+        value={quality}
+        options={[
+          { value: 'low', label: 'Low' },
+          { value: 'high', label: 'High' },
+          { value: 'ultra', label: 'Ultra' },
+        ]}
+        onValueChange={value => onChange({ quality: value as CloudQuality })}
+      />
     </>
   )
 }

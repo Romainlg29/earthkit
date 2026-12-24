@@ -14,12 +14,15 @@ export interface ImageryOptions {
   opacity?: number
   /** Keeps the layer to one part of the canvas (see `ScreenClip`). Default: null, the whole canvas. */
   screenClip?: ScreenClip | null
+  /** Shows the layer as the ground's lights at night (see `Imagery.nightLights`): how brightly. Default: null, an ordinary layer. */
+  nightLights?: number | null
 }
 
 interface OverlayLike {
   opacity: number
   /** Read by the terrain shader, and by a map style's labels and buildings, every frame. */
   screenClipPlane?: Vector3
+  nightLights?: number | null
   dispose?(): void
 }
 
@@ -45,18 +48,38 @@ export class Imagery implements AttributionProvider {
   readonly overlays: readonly OverlayLike[]
   protected _opacity: number
   protected _screenClip: ScreenClip | null = null
+  protected _nightLights: number | null = null
   /** `screenClip` as a half-plane, shared by every overlay of the layer. */
   protected readonly screenClipPlane = screenClipPlane(null)
 
-  constructor({ sources, opacity = 1, screenClip = null }: ImageryOptions) {
+  constructor({ sources, opacity = 1, screenClip = null, nightLights = null }: ImageryOptions) {
     // Before any overlay exists: an invalid clip throws here, and an overlay (a map style's worker) would leak.
     validateScreenClip(screenClip, 'Imagery')
+    validateNightLights(nightLights)
     this.sources = sources
     this._opacity = opacity
     this.overlays = sources.map(source => source.createOverlay({ opacity }) as OverlayLike)
     for (const overlay of this.overlays) overlay.screenClipPlane = this.screenClipPlane
 
     this.screenClip = screenClip
+    this.nightLights = nightLights
+  }
+
+  get nightLights(): number | null {
+    return this._nightLights
+  }
+
+  /**
+   * Shows the layer as light the ground gives off at night instead of a colour: an image of the city lights seen from
+   * orbit, or a map style whose roads are drawn as rows of street lights. By day it draws nothing; it comes on as the sun
+   * sets over each place, times this number (1 for a photograph's own brightness). It needs an `Atmosphere`, which
+   * makes the night, and shows on the globe only. Null makes it an ordinary layer again. Changing the number costs nothing;
+   * the first such layer on an earth builds the terrain's shaders again, in the background.
+   */
+  set nightLights(value: number | null) {
+    validateNightLights(value)
+    this._nightLights = value
+    for (const overlay of this.overlays) overlay.nightLights = value
   }
 
   get screenClip(): ScreenClip | null {
@@ -102,5 +125,11 @@ export class Imagery implements AttributionProvider {
   /** Frees what the sources hold (workers, caches). Call after removing the layer from the earth. */
   dispose(): void {
     for (const overlay of this.overlays) overlay.dispose?.()
+  }
+}
+
+const validateNightLights = (value: number | null): void => {
+  if (value !== null && !(value >= 0 && Number.isFinite(value))) {
+    throw new Error(`Imagery: nightLights must be 0 or more (1 for the image's own brightness), or null for an ordinary layer, got ${String(value)}.`)
   }
 }

@@ -5,7 +5,7 @@ export default defineConfig({
   format: 'esm',
   target: 'es2024',
   platform: 'browser',
-  dts: true,
+  dts: { generator: 'tsrs' },
   clean: true,
   deps: { neverBundle: [/^@earthkit\/(globe|postprocessing|clouds|water)(\/.*)?$/, /^three(\/.*)?$/, /^@react-three\/fiber$/, 'react'] },
   // Not minified, so the published code reads as it is

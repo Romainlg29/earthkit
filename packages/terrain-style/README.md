@@ -4,9 +4,8 @@
 ![status: beta](https://img.shields.io/badge/status-beta-yellow)
 [![docs](https://img.shields.io/badge/docs-earthkit-blue)](https://romainlg29.github.io/earthkit/)
 
-> **Beta:** APIs, defaults and behaviour may still change between `0.1.0-beta.*` releases without a deprecation period.
-> Pin an exact version and read the [release notes](https://github.com/Romainlg29/earthkit/releases) before upgrading. [Docs](https://romainlg29.github.io/earthkit/) · [Playground](https://romainlg29.github.io/earthkit/playground/) ·
-> [Report an issue](https://github.com/Romainlg29/earthkit/issues)
+[Docs](https://romainlg29.github.io/earthkit/docs/terrain-style/) · [Playground](https://romainlg29.github.io/earthkit/playground/) · Beta: APIs can change between releases, so pin an
+exact version and keep every `@earthkit/*` package on the same one.
 
 Stylised terrain for [`@earthkit/globe`](https://github.com/Romainlg29/earthkit): colour the ground per pixel
 by elevation, slope and aspect with MapLibre-style expressions, or pick a ready-made look. The globe looks finished
@@ -45,7 +44,7 @@ function App() {
 
 ## Agent skill
 
-`style-terrain` (in `skills/`): presets, the expression language, legends and common mistakes.
+`style-terrain`, in `skills/`: the setup, patterns and common mistakes, for coding agents and people.
 
 ## License
 

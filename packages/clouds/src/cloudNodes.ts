@@ -96,12 +96,6 @@ export const setInverseRadii = (target: Vector3, altitudeKilometers: number, pow
  * @internal
  */
 export const OVERCAST_FADE_START_METERS = 20_000
-/**
- * How far past the middle between two cloud layers the camera goes before their draw order flips.
- *
- * @internal
- */
-export const LAYER_ORDER_MARGIN_METERS = 50
 /** @internal */
 export const OVERCAST_FADE_END_METERS = 200_000
 
@@ -155,6 +149,8 @@ export interface CloudVolume {
   transmittance: Node<'float'>
   /** The mean distance of its light, kilometres: where it is hazed from. */
   distanceKilometers: Node<'float'>
+  /** How far the cloud a pixel mostly shows is, kilometres: where half of what is behind stops coming through, or its last cloud. */
+  seenKilometers: Node<'float'>
 }
 
 /**
@@ -184,18 +180,18 @@ export interface CloudEnvelope {
  */
 export const VOLUME_SMALLEST_THICKNESS_KILOMETERS = 0.1
 /**
- * The volume's first steps against its mean step: the steps lengthen from there to 2 - this at the far end.
+ * The volume's first steps against its mean step, at most: the steps lengthen from there to 2 - this at the far end.
  *
  * @internal
  */
 export const VOLUME_NEAR_STEP_SHARE = 0.3
 /**
- * How far past where a ray enters the layer the volume's clouds are taken to be, for reprojecting them into the frame
- * before, kilometres: about where the march through them becomes opaque.
+ * The longest step the volume's march starts from near the camera, kilometres: about what they are looking up or down through the layer. Longer
+ * when looking level, they shaded the cloud around the camera in lines along the horizon.
  *
  * @internal
  */
-export const VOLUME_REPROJECTION_DEPTH_KILOMETERS = 1.5
+export const VOLUME_NEAR_STEP_KILOMETERS = 0.02
 /**
  * The volume's steps along a short ray are about this long at least, kilometres, and at least this many.
  *
@@ -213,7 +209,18 @@ export const VOLUME_CLEAR_STRIDE = 3
 /** @internal */
 export const VOLUME_CLEAR_STEPS_BEFORE_STRIDE = 2
 /**
- * Iterations past the most steps, for the step backs where a stride lands in a cloud.
+ * Inside a cloud each step is cut into this many, where it is longer than `VOLUME_LONGEST_CLOUD_STEP_KILOMETERS`: level with
+ * the clouds steps grow past half a kilometre, and whole ones drew fur along their edges.
+ *
+ * @internal
+ */
+export const VOLUME_CLOUD_STEP_PARTS = 4
+/** @internal */
+export const VOLUME_LONGEST_CLOUD_STEP_KILOMETERS = 0.1
+/** The most parts along a ray: past them (a long way through thin cloud) steps are whole again, so the ray still reaches its end. @internal */
+export const VOLUME_MOST_CLOUD_STEP_PARTS = 48
+/**
+ * Iterations past the most steps and parts, for the steps back where a stride lands in a cloud.
  *
  * @internal
  */
@@ -245,17 +252,46 @@ export const VOLUME_DETAIL_TILE_KILOMETERS = 1.5
  */
 export const VOLUME_DENSITY_CONTRAST = 4
 /**
- * How far the detail noise eats into the clouds' edges, 0 to 1.
+ * How far the detail noise eats into a heaped cloud's edges, in densities (`cloudAt`, 1 the densest): taken before the
+ * density saturates, so it tears the outline instead of nibbling a hard one.
  *
  * @internal
  */
-export const VOLUME_DETAIL_EROSION = 0.45
+export const VOLUME_DETAIL_EROSION = 1.8
+/** The share of the detail noise that only adds cloud back: the rest erodes, so the cover shrinks a little. @internal */
+export const VOLUME_DETAIL_FLOOR = 0.15
+/** The mean of the detail noise, which its finer read fades to. @internal */
+export const DETAIL_NOISE_MEAN = 0.5
+/**
+ * A second, finer read of the detail noise near the camera (75 m down to 19 m), kilometres, and how far it eats either way.
+ *
+ * @internal
+ */
+export const VOLUME_FINE_TILE_KILOMETERS = 0.3
+/** @internal */
+export const VOLUME_FINE_EROSION = 1.6
+/** How far the coarser noise bends the finer one, kilometres: round cells drawn out into wisps. @internal */
+export const VOLUME_FINE_WARP_KILOMETERS = 0.12
+/** Deeper inside a cloud than this, in densities, the detail noise could not show: it is not read. @internal */
+export const VOLUME_DETAIL_REACH = 1 + VOLUME_DETAIL_EROSION * (1 - VOLUME_DETAIL_FLOOR) + VOLUME_FINE_EROSION * (1 - DETAIL_NOISE_MEAN)
+/** How much light the creases of the detail noise lose, and its bumps gain, per density of relief. @internal */
+export const VOLUME_CREASE_SHADE = 0.8
+/** The density at the very edge of a cloud, against a straight rise. @internal */
+export const VOLUME_EDGE_DENSITY = 0.3
 /**
  * The detail noise turns from wisps at a cloud's base to billows by one over this share of its top's height.
  *
  * @internal
  */
 export const VOLUME_BILLOW_RISE = 3
+/**
+ * How much denser the volume is than the far layer's optical depth over the same thickness: about 100 through a
+ * 1.5 km cumulus, as real ones are, so its bases shade grey-blue under bright tops (the far layer keeps its calibration).
+ * The sun's and Moon's path past the light steps divides by it near the tops, to keep them as white as the far layer's.
+ *
+ * @internal
+ */
+export const VOLUME_EXTINCTION_SCALE = 3
 /**
  * How fast Beer-powder fades with the cloud's local density: 1 - e^(-scale × density) at a step.
  *
@@ -295,6 +331,15 @@ export const VOLUME_CELL_THRESHOLD_RANGE = 0.8
 export const VOLUME_CELL_EDGE_SOFTNESS = 0.3
 /** @internal */
 export const VOLUME_CELL_EROSION = 0.7
+/**
+ * Scales `VOLUME_CELL_EROSION` at a heaped cell's base and at its top (over 1 at the head): a smooth, flat underside
+ * under a lumpy head.
+ *
+ * @internal
+ */
+export const HEAPED_BASE_EROSION_SHARE = 0.35
+/** @internal */
+export const HEAPED_TOP_EROSION_SHARE = 1.3
 /** @internal */
 export const STRATOCUMULUS_LOWEST_TOP = 0.7
 /** @internal */
@@ -309,11 +354,14 @@ export const STRATOCUMULUS_TOP_NARROWING = 0.6
 /** @internal */
 export const CUMULUS_TOP_NARROWING = 0.15
 /**
- * Heaped clouds' billows: the shape noise at this share of its tile, lumps of about 750 m down to 190 m.
+ * Heaped clouds' billows: the shape noise at this share of its tile, lumps of about 375 m down to 95 m, as a cumulus'
+ * cauliflower shows them.
  *
  * @internal
  */
-export const HEAPED_BILLOW_TILE_SHARE = 0.5
+export const HEAPED_BILLOW_TILE_SHARE = 0.25
+/** Noise fades out once a pixel or a step spans more than this share of its tile: finer, it would only shimmer. @internal */
+export const NOISE_FADE_TILE_SHARE = 0.15
 /**
  * How much of its height a cell's column is read straight down: the rest moves through the noise as it rises, so its
  * sides bulge and lean rather than stand as walls.
@@ -324,13 +372,13 @@ export const VOLUME_CELL_VERTICALITY = 0.6
 
 /**
  * A cloud's base rounds over this share of its top's height, and sits up to this share higher at a heaped cell's edge
- * than in its core, so no two bases line up and each underside is a dome of its own.
+ * than in its core: nearly flat, as a cumulus' base is at the condensation level, but no two exactly in line.
  *
  * @internal
  */
-export const VOLUME_BASE_ROUNDING = 0.25
+export const VOLUME_BASE_ROUNDING = 0.15
 /** @internal */
-export const VOLUME_BASE_LIFT = 0.1
+export const VOLUME_BASE_LIFT = 0.05
 
 /**
  * The large lumps' scale against the shape noise's tile, not a whole number so the two tiles never repeat together,
@@ -422,7 +470,7 @@ export const STRATUS_SHAPE_FLOOR = 0.6
 /** @internal */
 export const STRATUS_COVERAGE_GAIN = 3
 /** @internal */
-export const STRATUS_EROSION_SHARE = 0.5
+export const STRATUS_EROSION_SHARE = 0.25
 /**
  * The clouds' lowest tops, a third of `COVERAGE_NOISE_SPREAD` outside the layer's cloud edge, as a share of the thickness, and how fast they rise inwards.
  *
@@ -434,16 +482,16 @@ export const VOLUME_TOP_GAIN = 1.5
 /**
  * The clouds' mean density below their top, against their densest: what light crosses on its way down. It goes about as
  * the square of the cover, times 0.75 for stratus (measured on the raw shape noise heaped clouds once used; stratus' own
- * not measured), 0.65 for stratocumulus' broad cells and 0.42 for cumulus' towers (modelled over uniform noise at the
- * covers each type usually shows).
+ * not measured), 0.7 for stratocumulus' broad cells and 0.55 for cumulus' towers (`heapedDensity` modelled over uniform
+ * noise at the covers each type usually shows).
  *
  * @internal
  */
 export const VOLUME_MEAN_DENSITY = 0.75
 /** @internal */
-export const STRATOCUMULUS_MEAN_DENSITY = 0.65
+export const STRATOCUMULUS_MEAN_DENSITY = 0.7
 /** @internal */
-export const CUMULUS_MEAN_DENSITY = 0.42
+export const CUMULUS_MEAN_DENSITY = 0.55
 /**
  * The longest path the light takes through a cloud to a point in it, kilometres: at a low light, it comes in through the
  * cloud's flank rather than down its column.
@@ -465,35 +513,26 @@ export const loopBound = (count: number): UniformNode<'int', number> => {
 
 /**
  * The steps towards the sun from each lit point in the volume, each `LIGHT_STEP_GROWTH` times longer than the one before
- * (geometric steps along the ray, as in lightweightvk_ai), and how far they reach, kilometres.
+ * (geometric steps along the ray, as in lightweightvk_ai). Three with these lengths light as sixteen do within 2 %, as six
+ * of 1.9 did; two and four come out too dark (docs/spike/SPIKE.md, "Clouds: the volume's light").
  *
  * @internal
  */
-export const LIGHT_STEPS = 6
+export const LIGHT_STEPS = 3
 /** @internal */
-const LIGHT_STEP_GROWTH = 1.9
+const LIGHT_STEP_GROWTH = 3.6
 
-/**
- * Past this distance from the camera, kilometres, the light march takes `FAR_LIGHT_STEPS` steps over the same reach.
- *
- * @internal
- */
-export const VOLUME_FULL_LIGHT_MARCH_KILOMETERS = 12
-/** @internal */
-export const FAR_LIGHT_STEPS = 2
 /** @internal */
 const VOLUME_LIGHT_MARCH_KILOMETERS = 2.5
 
 /**
- * Where the light march's step `index` of `steps` starts, kilometres from the lit point: the same geometric spacing at
- * any step count, so the far march's two steps end where the near march's second and sixth do.
+ * Where the light march's step `index` starts, kilometres from the lit point: geometric spacing, the same at any distance
+ * from the camera (fewer steps past 12 km drew a sharp line where the light changed).
  *
  * @internal
  */
-export const lightStepStartKilometers = (index: number, steps: number): number => {
-  const whole = LIGHT_STEP_GROWTH ** LIGHT_STEPS
-
-  return (VOLUME_LIGHT_MARCH_KILOMETERS * (whole ** (index / steps) - 1)) / (whole - 1)
+export const lightStepStartKilometers = (index: number): number => {
+  return (VOLUME_LIGHT_MARCH_KILOMETERS * (LIGHT_STEP_GROWTH ** index - 1)) / (LIGHT_STEP_GROWTH ** LIGHT_STEPS - 1)
 }
 
 /**
@@ -661,6 +700,45 @@ export const diffuseTransmittance = (opticalDepth: Node<'float'>): Node<'float'>
 }
 
 /**
+ * `diffuseTransmittance` on the CPU.
+ *
+ * @internal
+ */
+export const diffuseTransmittanceShare = (opticalDepth: number): number => 1 / (1 + opticalDepth * 0.75 * (1 - CLOUD_ASYMMETRY))
+
+/**
+ * How fast the light that diffuses through a flat deck, or cumulus around the camera, takes over with the optical depth under its top: slowly enough
+ * that the relief of its top stays.
+ *
+ * @internal
+ */
+export const DEEP_LIGHT_DEPTH_SCALE = 1 / 16
+
+/**
+ * How far from the camera cumulus still take the light that diffuses through them, kilometres: past the few hundred metres
+ * seen from inside one, it would pale the grey bases and flanks they show from outside.
+ *
+ * @internal
+ */
+export const CUMULUS_INSIDE_REACH_KILOMETERS = 0.2
+
+/**
+ * The light in every direction inside a flat deck, as a share of the light falling on its top: the two-stream solution
+ * over a dark ground, about even at the top and falling in a line, not exponentially, to half of what the deck lets through.
+ *
+ * @internal
+ */
+export const diffuseLightInside = (depthAbove: Node<'float'>, depthBelow: Node<'float'>): Node<'float'> => {
+  const through = diffuseTransmittance(depthAbove.add(depthBelow) as unknown as Node<'float'>)
+
+  return depthBelow
+    .mul(3 * (1 - CLOUD_ASYMMETRY))
+    .add(2)
+    .mul(through)
+    .div(4 * Math.PI) as unknown as Node<'float'>
+}
+
+/**
  * What a cloud hides of what is behind it, from its optical depth along the view: light through it diffusely (two-stream)
  * counts as hidden only in part, so thin cloud veils the ground instead of darkening it; thick cloud hides it all.
  *
@@ -716,6 +794,10 @@ export interface CloudViewNodes {
   scaledOffsetTop: UniformNode<'float', number>
   /** 0 to 1: the flat map and the camera's nearness to the layer fade the clouds (hidden inside it). */
   visibility: UniformNode<'float', number>
+  /** The most steps a layer of cirrus is drawn in: one from so far above that its thickness does not show. */
+  cirrusSteps: UniformNode<'float', number>
+  /** 0 to 1: the flat map's fade alone, for the rain shafts, which show right up to the base. */
+  morphVisibility: UniformNode<'float', number>
 }
 
 /** What a pixel's ray finds of the clouds (`CloudPass.build`, `CloudMarch.marchThickness`): shader variables. */

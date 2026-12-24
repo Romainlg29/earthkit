@@ -219,10 +219,11 @@
       // jsPlugins is alpha in oxlint, so eslint-plugin-jsdoc is pinned exactly.
       "files": [
         "packages/react-three-earth/src/react/{atmosphereContext,context,hooks,styleLayerEvents,useAnchorDrag,useInstance,useStableCallback,useStableValue,useStore}.ts",
-        "packages/react-three-earth/src/react/{Anchor,AnchorHtml,Atmosphere,AtmosphereParts,AttributionControl,Earth,EarthControls,EarthControlsParts,EarthProvider,GeoJsonSource,Imagery,NavigationParts,PerformanceStats,QuantizedMeshSource,RenderPipeline,Terrain,controls,createPluginStore,sources}.tsx",
-        "packages/react-three-earth/src/core/{Anchor,AnchorHtml,Atmosphere,BoxZoom,CameraController,CooperativeGestures,Earth,EarthCamera,EarthViewControls,FlatMapController,GlobeController,Imagery,KeyboardControls,LayerEvents,PerformanceMonitor,PointerCameraController,PointerInteractions,ScreenOverlay,Terrain,TouchGestures,anchorLayout,attribution,camera,cameraAnimation,cameraLimits,cameraTracking,containerPosition,events,featureQuery,geographicBounds,geographicTuple,screenClip,sources,store,viewHash}.ts",
+        "packages/react-three-earth/src/react/{Anchor,AnchorHtml,Atmosphere,AtmosphereParts,AttributionControl,Earth,EarthControls,EarthControlsParts,EarthProvider,GeoJsonSource,Imagery,NavigationParts,PerformanceStats,QuantizedMeshSource,RenderPipeline,Terrain,Tileset,controls,createPluginStore,sources}.tsx",
+        "packages/react-three-earth/src/core/{Anchor,AnchorHtml,Atmosphere,BoxZoom,CameraController,CooperativeGestures,Earth,EarthCamera,EarthViewControls,FlatMapController,GlobeController,GroundPlane,Imagery,KeyboardControls,LayerEvents,PerformanceMonitor,PointerCameraController,PointerInteractions,ScreenOverlay,Terrain,Tileset,TouchGestures,anchorLayout,attribution,camera,cameraAnimation,cameraLimits,cameraTracking,containerPosition,events,featureQuery,geographicBounds,geographicTuple,screenClip,sources,store,viewHash}.ts",
         "packages/react-three-earth/src/controls/{AttributionControl,Controls,FullscreenControl,GeolocateControl,NavigationControl,ScaleControl,ViewControl,locale,navigation,scale}.ts",
         "packages/react-three-earth/src/plugins/{PluginManager,drapedLayers,plugin,pluginWorker,renderPasses,skyLayers,styleLayerTypes,sunShadows,symbolEffects,terrainShadings}.ts",
+        "packages/react-three-earth/src/core/tileset/{EarthTilesets,SplatDecoder,TilesetMaterialsPlugin,TilesetOptions,tileFeatures}.ts",
         "packages/react-three-earth/src/view/ViewMorph.ts"
       ],
 
@@ -340,13 +341,18 @@
         "packages/scatter/src/**",
         "packages/weather/src/**",
         "packages/terrain-style/src/**",
+        "packages/tracks/src/**",
+        "packages/data-layers/src/**",
+        "packages/analysis/src/**",
+        "packages/geotiff/src/**",
         "packages/postprocessing/src/**",
         "packages/baked-atmosphere/src/**",
         "packages/draw/src/**",
         "packages/measure/src/**",
         "packages/geocoder/src/**",
         "packages/compare/src/**",
-        "packages/controls/src/**"
+        "packages/controls/src/**",
+        "packages/physics/src/**"
       ],
       "jsPlugins": [{ "name": "jsdoc-js", "specifier": "eslint-plugin-jsdoc" }],
       "rules": {
@@ -410,6 +416,7 @@
         "packages/react-three-earth/src/core/sceneNodes.ts",
         "packages/react-three-earth/src/core/screenNodes.ts",
         "packages/react-three-earth/src/core/zoom.ts",
+        "packages/react-three-earth/src/query/**",
         "packages/react-three-earth/src/tiles/EarthTilesRenderer.ts",
         "packages/react-three-earth/src/tiles/FlatMapPlugin.ts",
         "packages/react-three-earth/src/tiles/ImageOverlayPlugin.ts",

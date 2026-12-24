@@ -113,6 +113,16 @@ export const sortQueryHits = (hits: QueryHit[]): RenderedSourceFeature[] => {
   return hits.map(hit => hit.feature)
 }
 
+/** A query's geometry and tolerance in the units of one of its tiles. */
+const queryInTile = (query: RenderedFeatureQuery, tileRequest: QueryTile, tile: VectorTileLike): QueriedTile => {
+  const { zoom, z, column, y } = tileRequest
+  const scale = 2 ** z
+  const unitsPerPixel = tileUnitsPerPixel(zoom, z)
+  const inTile = query.geometry.map(point => ({ x: (point.x * scale - column) * TILE_EXTENT, y: ((1 - point.y) * scale - y) * TILE_EXTENT }))
+
+  return { tileRequest, tile, inTile, unitsPerPixel, toleranceUnits: query.tolerancePixels * unitsPerPixel }
+}
+
 /** The hits of one rendered-feature query, each feature with an id listed once per layer. */
 class RenderedHits {
   readonly hits: QueryHit[] = []
@@ -200,7 +210,9 @@ export class FeatureQueries {
     const hits = new RenderedHits(this.style, query)
 
     await this.addScreenLabelHits(hits, query, layers)
-    for (const tileRequest of query.tiles) await this.addTileHits(hits, query, tileRequest, layers)
+    for (const tileRequest of query.tiles) {
+      await (tileRequest.buildings === 'only' ? this.addBuildingHits(hits, query, tileRequest, layers) : this.addTileHits(hits, query, tileRequest, layers))
+    }
 
     return hits.hits
   }
@@ -222,8 +234,21 @@ export class FeatureQueries {
     }
   }
 
+  /** The buildings a standing tile draws under the query. A tile that can no longer be read answers nothing: the ground still does. */
+  protected async addBuildingHits(
+    hits: RenderedHits,
+    query: RenderedFeatureQuery,
+    tileRequest: QueryTile,
+    layers: readonly CompiledStyleLayer[],
+  ): Promise<void> {
+    const buildings = layers.filter(layer => layer.type === 'fill-extrusion' && layer.source === tileRequest.sourceId && hits.wants(layer.id))
+    const tile = buildings.length === 0 ? null : await this.rawTiles.getTile(tileRequest).catch(() => null)
+
+    if (tile !== null) this.addShapeLayerHits(hits, queryInTile(query, tileRequest, tile), buildings)
+  }
+
   protected async addTileHits(hits: RenderedHits, query: RenderedFeatureQuery, tileRequest: QueryTile, layers: readonly CompiledStyleLayer[]): Promise<void> {
-    const { zoom, z } = tileRequest
+    const { zoom } = tileRequest
     const labelLayers = new Map(
       layers
         .filter(layer => layer.type === 'symbol' && layer.source === tileRequest.sourceId && layer.isVisibleAtZoom(zoom) && hits.wants(layer.id))
@@ -238,25 +263,20 @@ export class FeatureQueries {
 
     if (tile === null) return
 
-    const scale = 2 ** z
-    const unitsPerPixel = tileUnitsPerPixel(zoom, z)
-    const queried: QueriedTile = {
-      tileRequest,
-      tile,
-      inTile: query.geometry.map(point => ({
-        x: (point.x * scale - tileRequest.column) * TILE_EXTENT,
-        y: ((1 - point.y) * scale - tileRequest.y) * TILE_EXTENT,
-      })),
-      unitsPerPixel,
-      toleranceUnits: query.tolerancePixels * unitsPerPixel,
-    }
+    const queried = queryInTile(query, tileRequest, tile)
 
     // Labels: the boxes the tile placed (ring tiles too: their labels reach into the region)
     if (labelLayers.size > 0) await this.addPlacedLabelHits(hits, queried, labelLayers, layers)
 
     if (tileRequest.labelsOnly) return
 
-    // Shapes: only what the tile draws, inside its square
+    const shapeLayers = tileRequest.buildings === 'none' ? layers.filter(layer => layer.type !== 'fill-extrusion') : layers
+
+    this.addShapeLayerHits(hits, queried, shapeLayers)
+  }
+
+  /** The shapes of these layers under the query, from the top layer down: only what the tile draws, inside its square. */
+  protected addShapeLayerHits(hits: RenderedHits, queried: QueriedTile, layers: readonly CompiledStyleLayer[]): void {
     const clipped = clipQueryToTile(queried.inTile)
 
     if (clipped.length === 0) return

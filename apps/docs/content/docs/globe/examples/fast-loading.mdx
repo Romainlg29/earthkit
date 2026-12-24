@@ -1,26 +1,20 @@
 ---
 title: Fast loading
-description: 'A sky from the first frame, the lookup textures baked into a file, and a hook for when the view has loaded.'
+description: 'A sky from the first frame, the lookup textures from a file, and a hook for when the view has loaded.'
 ---
 
 <Example name="fast-loading" />
 
 The atmosphere draws from lookup textures that the GPU generates on a first visit: 2 to 3 s on a desktop, longer on a
-phone. Three options shorten or hide that wait:
+phone. Three pieces shorten or hide that wait:
 
-- **`<AtmosphereStandInSky />`**, a child of `<Atmosphere>`, draws an approximate sky and haze from the first frame, computed on the CPU in a few
-  milliseconds, then fades it and the terrain's lighting into the real ones once the textures are ready (without it
-  the scene shows unhazed over the canvas's clear colour until then). This example turns the cache off so that every
-  visit shows it.
-- **`initialPrecomputedTextures`** skips generation. Export the textures once with your app's parameters (the button calls
-  `useAtmosphereInstance().exportTextures()`), serve `atmosphere.bin.gz` with the app (about 3 MB, gzipped by the export), and pass its
-  URL: `<Atmosphere initialPrecomputedTextures="/atmosphere.bin.gz" />`. A file serves only the parameters and library version it
-  was made with; otherwise the textures generate as usual, with a warning.
-- **`initialCache`**, on by default, keeps the textures in IndexedDB, so later visits skip both generation and the download.
+- **`initialPrecomputedTextures`** downloads the textures instead of generating them.
+  [`@earthkit/baked-atmosphere`](../../baked-atmosphere/index.mdx) holds the default sky, about 3 MB. It serves the default
+  parameters only: for others, call `atmosphere.exportTextures()` once and serve the file it returns.
+- **`<AtmosphereStandInSky />`** draws an approximate sky and haze from the first frame, then fades into the real ones. In
+  vanilla three.js it is on by default (`new Atmosphere({ standInSky: false })` turns it off).
+- **`initialCache`**, on by default, keeps the textures in IndexedDB for later visits. This example turns it off so that every
+  visit shows a first load.
 
-`useEarthLoaded()` turns true once the first view has loaded: tiles, imagery, shaders compiled in the background and the
-lookup textures. `useEarthLoaded({ suspend: true })` suspends instead, for a `<Suspense>` boundary of your own inside
-`<Earth>`.
-
-The playground gallery's Fast loading example puts the options side by side, with a restart
-button and the baked file loaded back from memory.
+`useEarthLoaded()` turns true once the first view has loaded: tiles, imagery, shaders and the sky. `useEarthLoaded({ suspend:
+true })` suspends instead, for a `<Suspense>` of your own inside `<Earth>`.

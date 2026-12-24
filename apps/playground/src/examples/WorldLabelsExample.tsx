@@ -4,9 +4,10 @@ import { Imagery, MapStyleSource } from '@earthkit/globe/react'
 import { useMemo, useState } from 'react'
 
 import { vectorSchema } from './data'
-import { ActionButton, ActionButtons, SelectControl } from './controls'
+import { ActionButton, ActionButtons } from './controls'
 import { ExampleShell } from './ExampleShell'
-import { flyToPlace, placesFor, type Place } from './places'
+import { placesFor, type Place } from './places'
+import { PlaceSelect } from './PlaceSelect'
 
 /** A city and the language its names are read in (`name:<language>`, falling back to the local `name`). */
 interface City extends Place {
@@ -121,17 +122,7 @@ export const WorldLabelsExample = () => {
       onEarth={setEarth}
       panel={
         <>
-          <SelectControl
-            label="City"
-            value={city.name}
-            options={CITIES.map(place => ({ value: place.name, label: place.name }))}
-            onValueChange={name => {
-              const place = CITIES.find(candidate => candidate.name === name)!
-
-              setCity(place)
-              flyToPlace(earth, place)
-            }}
-          />
+          <PlaceSelect label="City" places={CITIES} earth={earth} onPlaceChange={setCity} />
           <ActionButtons label="Writing direction">
             <ActionButton pressed={vertical} onClick={() => setVertical(value => !value)}>
               Vertical Japanese and Chinese

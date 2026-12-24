@@ -39,8 +39,8 @@ so there is no need to run the whole suite locally again and again.
 
 ```sh
 pnpm typecheck
-pnpm test:changed                       # the unit tests your branch's changes reach (pnpm test runs them all, about 10 s)
-pnpm -r --if-present validate:skills    # when you touched a skill or a public name it mentions
+pnpm test:changed                       # the unit tests your branch's changes reach (pnpm test runs them all, about 20 s)
+pnpm validate:skills && pnpm check:examples   # when you touched a skill or a public name it mentions
 pnpm build
 ```
 
@@ -78,7 +78,7 @@ Agents are welcome to open pull requests. A few extra asks:
 
 - Load [AGENTS.md](AGENTS.md) (it is also `CLAUDE.md`) before changing anything.
 - Say in the pull request that an agent wrote it, and which checks you ran and which you did not.
-- Do not invent APIs in docs or skills: `validate:skills` typechecks every example against the source.
+- Do not invent APIs in docs or skills: `check:examples` typechecks every example against the source.
 - Do not skip, disable or loosen a test to get CI green.
 
 ## License

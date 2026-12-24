@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Matrix4, Mesh, type Material, type Object3D, type Scene } from 'three'
+import { BufferAttribute, BufferGeometry, InterleavedBuffer, InterleavedBufferAttribute, Matrix4, Mesh, type Material, type Object3D, type Scene } from 'three'
 
 import type { EarthTilesRenderer } from '../../tiles/EarthTilesRenderer.js'
 import { padLayerAttributes, type ImageOverlayPlugin } from '../../tiles/ImageOverlayPlugin.js'
@@ -131,9 +131,6 @@ export class TerrainShadingWarmUps {
     if (warmUp.shaderLayers > 0) setOverlayShaderLayers(material, warmUp.shaderLayers)
 
     const geometry = warmUpGeometry(object.geometry as BufferGeometry, warmUp.shaderLayers)
-
-    if (geometry === null) return void material.dispose()
-
     const key = warmUpKey(material, geometry)
 
     if (seen.has(key)) {
@@ -165,10 +162,11 @@ export class TerrainShadingWarmUps {
 
 /**
  * Three vertices of a tile's geometry, with its attributes' layout (what the pipeline depends on): the warm-up mesh keeps
- * no reference to a tile that may unload meanwhile. Null for interleaved attributes (copying would de-interleave them).
+ * no reference to a tile that may unload meanwhile. Attributes that share an interleaved buffer share one in the copy.
  */
-const warmUpGeometry = (geometry: BufferGeometry, layerCount: number): BufferGeometry | null => {
+const warmUpGeometry = (geometry: BufferGeometry, layerCount: number): BufferGeometry => {
   const copy = new BufferGeometry()
+  const buffers = new Map<InterleavedBuffer, InterleavedBuffer>()
   let ownLayers = 0
 
   for (const [name, attribute] of Object.entries(geometry.attributes)) {
@@ -178,15 +176,29 @@ const warmUpGeometry = (geometry: BufferGeometry, layerCount: number): BufferGeo
       continue
     }
 
-    if (!(attribute instanceof BufferAttribute)) return null
-
-    copy.setAttribute(name, new BufferAttribute(attribute.array.slice(0, attribute.itemSize * 3), attribute.itemSize, attribute.normalized))
+    copy.setAttribute(name, attribute instanceof BufferAttribute ? firstVertices(attribute) : firstInterleavedVertices(attribute, buffers))
   }
 
   // The layer UVs the tiles will have once they take the layer count (`ImageOverlayPlugin.takeWantedShaderLayers`).
   padLayerAttributes(copy, Math.max(layerCount, ownLayers))
 
   return copy
+}
+
+const firstVertices = (attribute: BufferAttribute): BufferAttribute =>
+  new BufferAttribute(attribute.array.slice(0, attribute.itemSize * 3), attribute.itemSize, attribute.normalized)
+
+/** An interleaved attribute on a copy of its buffer's first vertices, made once per buffer (`buffers`). */
+const firstInterleavedVertices = (attribute: InterleavedBufferAttribute, buffers: Map<InterleavedBuffer, InterleavedBuffer>): InterleavedBufferAttribute => {
+  const source = attribute.data
+  let buffer = buffers.get(source)
+
+  if (buffer === undefined) {
+    buffer = new InterleavedBuffer(source.array.slice(0, source.stride * 3), source.stride)
+    buffers.set(source, buffer)
+  }
+
+  return new InterleavedBufferAttribute(buffer, attribute.itemSize, attribute.offset, attribute.normalized)
 }
 
 /**

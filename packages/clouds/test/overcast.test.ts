@@ -1,64 +1,37 @@
-import type { PluginContext } from '@earthkit/globe/plugin'
-import { PerspectiveCamera, Vector3 } from 'three'
-import { describe, expect, it } from 'vitest'
+import { Vector3 } from 'three'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { CIRRUS_OPTICAL_DEPTH_SHARE, CloudCoverageMap, cloudSunOcclusion, Clouds, meanClampedCoverage, weatherCoverageMean } from '../src/index.js'
+import {
+  CIRRUS_OPTICAL_DEPTH_SHARE,
+  CloudCoverageMap,
+  cloudNearFade,
+  cloudSunOcclusion,
+  Clouds,
+  meanClampedCoverage,
+  weatherCoverageMean,
+} from '../src/index.js'
+import { atmosphereUnder, compile, type FakeAtmosphere, groundCamera, install, type Registrations } from './installClouds.js'
 
-interface FakeAtmosphere {
-  sunOcclusion: number
-  overcastTopMeters: number
-  sunDirectionECEF: Vector3
-}
+const compilations = vi.hoisted(() => ({ pending: 0 }))
 
-interface Registrations {
-  passes: Map<string, number>
-  skyLayers: string[]
-}
+vi.mock('@earthkit/globe/rendering', async importOriginal => ({
+  ...(await importOriginal<object>()),
+  backgroundCompilationsPending: () => compilations.pending,
+}))
 
-const install = (
-  clouds: Clouds,
-  atmosphere: FakeAtmosphere,
-  {
-    earth = { requestFrame: () => {}, atmosphere, date: new Date(0) },
-    camera = groundCamera(),
-    registrations = { passes: new Map(), skyLayers: [] } as Registrations,
-  } = {},
-): { update: () => void; dispose: () => void } => {
-  let update = (): void => {}
-  let dispose = (): void => {}
-  const context = {
-    earth,
-    apiVersion: 1,
-    registerSunShadow: () => () => {},
-    registerSkyLayer: ({ name }: { name: string }) => {
-      registrations.skyLayers.push(name)
+describe('Clouds install', () => {
+  it('lets an effect that outlives the clouds shine through once they are gone', () => {
+    const clouds = new Clouds()
+    const { installed } = (clouds as unknown as { shading: { installed: { value: number } } }).shading
 
-      return () => registrations.skyLayers.splice(registrations.skyLayers.indexOf(name), 1)
-    },
-    trackLoading: () => {},
-    registerRenderPass: ({ name, order }: { name: string; order: number }) => {
-      registrations.passes.set(name, order)
+    expect(installed.value).toBe(0)
+    const { dispose } = install(clouds, { sunOcclusion: 0, overcastTopMeters: 0, sunDirectionECEF: new Vector3(1, 0, 0) })
 
-      return () => registrations.passes.delete(name)
-    },
-    onUpdate: (callback: (frame: { deltaSeconds: number; morph: number; camera: PerspectiveCamera }) => boolean) =>
-      void (update = () => void callback({ deltaSeconds: 0, morph: 0, camera })),
-    onDispose: (callback: () => void) => void (dispose = callback),
-  } as unknown as PluginContext
-
-  clouds.install(context)
-
-  return { update: () => update(), dispose: () => dispose() }
-}
-
-/** On the ground at the equator, under the clouds. */
-const groundCamera = (): PerspectiveCamera => {
-  const camera = new PerspectiveCamera()
-
-  camera.position.set(6_378_237, 0, 0)
-
-  return camera
-}
+    expect(installed.value).toBe(1)
+    dispose()
+    expect(installed.value).toBe(0)
+  })
+})
 
 describe('Clouds overcast', () => {
   it('hides their cover of the sky, less what thin clouds let through', () => {
@@ -69,7 +42,7 @@ describe('Clouds overcast', () => {
   })
 
   it('sets the atmosphere from the clouds while installed, and puts it back on uninstall', () => {
-    const atmosphere: FakeAtmosphere = { sunOcclusion: 0.4, overcastTopMeters: 6000, sunDirectionECEF: new Vector3(1, 0, 0) }
+    const atmosphere: FakeAtmosphere = { sunOcclusion: 0.4, overcastTopMeters: 6000, drawnCloudShare: 0.25, sunDirectionECEF: new Vector3(1, 0, 0) }
     const clouds = new Clouds({ coverage: 0.7, altitudeMeters: 1500, thicknessMeters: 2500 })
     const { update, dispose } = install(clouds, atmosphere)
 
@@ -83,12 +56,85 @@ describe('Clouds overcast', () => {
     update()
     expect(atmosphere.sunOcclusion).toBe(0.4)
     expect(atmosphere.overcastTopMeters).toBe(6000)
+    expect(atmosphere.drawnCloudShare).toBe(0.25)
     clouds.setSettings({ ...clouds.settings, overcast: true })
     update()
     expect(atmosphere.sunOcclusion).toBeCloseTo(0.2, 3)
     dispose()
     expect(atmosphere.sunOcclusion).toBe(0.4)
     expect(atmosphere.overcastTopMeters).toBe(6000)
+    expect(atmosphere.drawnCloudShare).toBe(0.25)
+  })
+})
+
+describe('the drawn share of the clouds', () => {
+  afterEach(() => void (compilations.pending = 0))
+
+  it('is none while the clouds compile, all of them once drawn, and none again after an uninstall', () => {
+    const atmosphere = atmosphereUnder()
+    const clouds = new Clouds({ coverage: 0.7, altitudeMeters: 3000, quality: 'high' })
+    const first = install(clouds, atmosphere)
+
+    first.update()
+    expect(atmosphere.sunOcclusion).toBeCloseTo(0.7, 3)
+    expect(atmosphere.drawnCloudShare).toBe(0)
+    compile(clouds)
+    // The frame's output, with the clouds in it, still compiles: the one before it shows.
+    compilations.pending = 1
+    first.update()
+    expect(atmosphere.drawnCloudShare).toBe(0)
+    compilations.pending = 0
+    first.update()
+    expect(atmosphere.drawnCloudShare).toBeCloseTo(1, 6)
+    first.dispose()
+    install(clouds, atmosphere).update()
+    expect(atmosphere.drawnCloudShare).toBe(0)
+  })
+
+  it('is none again when rain has the pass registered again, until that build shows', () => {
+    const atmosphere = atmosphereUnder()
+    const clouds = new Clouds({ coverage: 0.9, altitudeMeters: 3000, quality: 'high' })
+    const { update } = install(clouds, atmosphere)
+
+    compile(clouds)
+    update()
+    expect(atmosphere.drawnCloudShare).toBeCloseTo(1, 6)
+    clouds.setSettings({ ...clouds.settings, showerVisibilityMeters: 2000 })
+    update()
+    expect(atmosphere.drawnCloudShare).toBe(0)
+    compile(clouds)
+    update()
+    expect(atmosphere.drawnCloudShare).toBeCloseTo(1, 6)
+  })
+
+  it('follows a flat sheet as it fades near the camera, and stays whole for the volume', () => {
+    const atmosphere = atmosphereUnder()
+    const clouds = new Clouds({ coverage: 0.9, altitudeMeters: 800, quality: 'high' })
+    const { update } = install(clouds, atmosphere)
+
+    compile(clouds)
+    update()
+    expect(atmosphere.drawnCloudShare).toBeCloseTo(cloudNearFade(700), 3)
+    clouds.setSettings({ ...clouds.settings, altitudeMeters: 200 })
+    update()
+    expect(atmosphere.drawnCloudShare).toBeCloseTo(0, 6)
+    ;(clouds as unknown as { shading: { volumeRangeKilometers: { value: number } } }).shading.volumeRangeKilometers.value = 50
+    update()
+    expect(atmosphere.drawnCloudShare).toBeCloseTo(1, 6)
+  })
+
+  it('leaves the sky the cover of the layer that does not show, of two', () => {
+    const atmosphere = atmosphereUnder()
+    const faded = new Clouds({ name: 'low', coverage: 0.5, altitudeMeters: 200, quality: 'high' })
+    const drawn = new Clouds({ name: 'above', coverage: 0.6, altitudeMeters: 5000, quality: 'high' })
+    const updates = [faded, drawn].map(layer => install(layer, atmosphere).update)
+
+    compile(faded)
+    compile(drawn)
+    for (const update of updates) update()
+
+    expect(atmosphere.sunOcclusion).toBeCloseTo(0.8, 3)
+    expect(atmosphere.sunOcclusion * (1 - (atmosphere.drawnCloudShare ?? 0))).toBeCloseTo(0.5, 3)
   })
 })
 
@@ -142,7 +188,7 @@ describe('stacked cloud layers', () => {
     first.update()
     second.update()
     expect(atmosphere.sunOcclusion).toBeCloseTo(cloudSunOcclusion(1, CIRRUS_OPTICAL_DEPTH_SHARE), 3)
-    expect(atmosphere.overcastTopMeters).toBe(9000)
+    expect(atmosphere.overcastTopMeters).toBe(9800) // cirrus is drawn 800 m thick
     // Disposed in install order, the second puts back the values from before.
     first.dispose()
     second.update()
@@ -180,7 +226,7 @@ describe('stacked cloud layers, failures and order', () => {
     expect(registrations.skyLayers).toEqual(['clouds'])
   })
 
-  it('draw the layer farthest from the camera first, and reflect the lowest in front', () => {
+  it('keep their passes as the camera climbs past them (building them again stutters), and reflect the lowest in front', () => {
     const atmosphere: FakeAtmosphere = { sunOcclusion: 0, overcastTopMeters: 8000, sunDirectionECEF: new Vector3(1, 0, 0) }
     const earth = { requestFrame: () => {}, atmosphere, date: new Date(0) }
     const camera = groundCamera()
@@ -191,15 +237,15 @@ describe('stacked cloud layers, failures and order', () => {
     const lowInstalled = install(low, atmosphere, { earth, camera, registrations })
 
     expect(registrations.skyLayers).toEqual(['clouds', 'high'])
-    highInstalled.update()
-    lowInstalled.update()
-    // From the ground, the high layer runs first and the low one covers it.
-    expect(registrations.passes.get('high')!).toBeLessThan(registrations.passes.get('clouds')!)
-    // From above both, the other way.
-    camera.position.set(6_378_137 + 20_000, 0, 0)
-    highInstalled.update()
-    lowInstalled.update()
-    expect(registrations.passes.get('clouds')!).toBeLessThan(registrations.passes.get('high')!)
+    const register = vi.spyOn(registrations.passes, 'set')
+
+    for (const heightMeters of [0, 1500, 3900, 6500, 20_000, 2000]) {
+      camera.position.set(6_378_137 + heightMeters, 0, 0)
+      highInstalled.update()
+      lowInstalled.update()
+    }
+
+    expect(register).not.toHaveBeenCalled()
   })
 })
 
@@ -277,5 +323,55 @@ describe('Clouds.setSettings with the same settings', () => {
     expect(clouds.settling).toBeGreaterThan(0)
     clouds.setSettings({ coverage: 0.5 })
     expect(clouds.settings).toEqual({ coverage: 0.5 })
+  })
+})
+
+describe('rain shafts', () => {
+  it('build into the pass once, the first time it rains, and come and go by a uniform after', () => {
+    const atmosphere: FakeAtmosphere = { sunOcclusion: 0, overcastTopMeters: 0, sunDirectionECEF: new Vector3(1, 0, 0) }
+    const passes = new Map<string, number>()
+    let registered = 0
+    const set = passes.set.bind(passes)
+
+    passes.set = (name, order) => {
+      registered++
+
+      return set(name, order)
+    }
+    const clouds = new Clouds({ coverage: 0.7 })
+
+    install(clouds, atmosphere, { registrations: { passes, skyLayers: [] } })
+    expect(registered).toBe(1)
+    clouds.setSettings({ coverage: 0.7, showerVisibilityMeters: 2000 })
+    expect(registered).toBe(2)
+    clouds.setSettings({ coverage: 0.7 })
+    clouds.setSettings({ coverage: 0.7, showerVisibilityMeters: 500 })
+    expect(registered).toBe(2)
+    expect(() => clouds.setSettings({ showerVisibilityMeters: 0 })).toThrow(/showerVisibilityMeters must be 10 or more \(Infinity for no rain shafts\)/)
+  })
+})
+
+describe('rain shafts, before install and on reinstall', () => {
+  it('register once at install when the clouds rain from the start, once on reinstall, never again for rain', () => {
+    const atmosphere: FakeAtmosphere = { sunOcclusion: 0, overcastTopMeters: 0, sunDirectionECEF: new Vector3(1, 0, 0) }
+    const passes = new Map<string, number>()
+    let registered = 0
+    const set = passes.set.bind(passes)
+
+    passes.set = (name, order) => {
+      registered++
+
+      return set(name, order)
+    }
+    const clouds = new Clouds({ coverage: 0.7, showerVisibilityMeters: 2000 })
+    const { dispose } = install(clouds, atmosphere, { registrations: { passes, skyLayers: [] } })
+
+    clouds.setSettings({ coverage: 0.7, showerVisibilityMeters: 800 })
+    expect(registered).toBe(1)
+    dispose()
+    clouds.setSettings({ coverage: 0.7 })
+    install(clouds, atmosphere, { registrations: { passes, skyLayers: [] } })
+    clouds.setSettings({ coverage: 0.7, showerVisibilityMeters: 800 })
+    expect(registered).toBe(2)
   })
 })

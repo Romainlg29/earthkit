@@ -1,34 +1,6 @@
 import type { Node } from 'three/webgpu'
-import {
-  Break,
-  If,
-  Loop,
-  abs,
-  asin,
-  atan,
-  float,
-  max,
-  min,
-  mix,
-  mx_noise_float,
-  pow,
-  saturate,
-  select,
-  smoothstep,
-  texture,
-  uniform,
-  vec2,
-  vec3,
-} from 'three/tsl'
-import {
-  CIRRUS_STRETCH,
-  CLOUD_MAXIMUM_OPTICAL_DEPTH,
-  CLOUD_QUALITY_LEVELS,
-  CLOUD_VOLUME_FADE_SHARE,
-  type CloudQuality,
-  DEFAULTS,
-  RIDGE_EVENING_POWER,
-} from './cloudSettings.js'
+import { Break, If, Loop, asin, atan, float, max, min, mix, mx_noise_float, saturate, select, sin, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl'
+import { CLOUD_MAXIMUM_OPTICAL_DEPTH, CLOUD_QUALITY_LEVELS, CLOUD_VOLUME_FADE_SHARE, type CloudQuality, DEFAULTS } from './cloudSettings.js'
 import {
   CLOUD_PERSISTENCE,
   type CloudEnvelope,
@@ -41,7 +13,6 @@ import {
   SMALLEST_OCTAVE_PIXELS,
   STRATUS_COVERAGE_GAIN,
   UNRESOLVED_EDGE_WIDTH,
-  VOLUME_CLOUD_OCTAVES,
   VOLUME_COVERAGE_GAIN,
   VOLUME_EDGE_COVERAGE,
   VOLUME_LOWEST_TOP,
@@ -52,12 +23,20 @@ import {
   loopBound,
   shellCrossing,
 } from './cloudNodes.js'
+import { cirrusField } from './cirrus.js'
 import { COVERAGE_NOISE_SPREAD, weatherCoverageMean } from './shell.js'
 import { DataTexture, LinearFilter, Vector3 } from 'three'
-import { CLOUD_TYPE_HEAPING, type CloudState, typeDensityScale } from './cloudSettings.js'
-import { DOME_EDGE_HEIGHT_SHARE, DOME_RISE_GAIN, VOLUME_SMALLEST_THICKNESS_KILOMETERS, fractional, setInverseRadii } from './cloudNodes.js'
+import { CLOUD_TYPE_HEAPING, type CloudState, drawnThicknessMeters, typeDensityScale } from './cloudSettings.js'
+import {
+  DOME_EDGE_HEIGHT_SHARE,
+  DOME_RISE_GAIN,
+  VOLUME_EXTINCTION_SCALE,
+  VOLUME_SMALLEST_THICKNESS_KILOMETERS,
+  fractional,
+  setInverseRadii,
+} from './cloudNodes.js'
 import { type CloudNoiseTextures } from './cloudMarchTypes.js'
-import { heapedDensity, stratusDensity } from './cloudVolumeShape.js'
+import { type CloudPoint, heapedDensity, stratusDensity } from './cloudVolumeShape.js'
 import { VOLUME_HEAPED_MOST_COVERAGE, VOLUME_SIZE_GAIN, VOLUME_SHAPE_TILE_KILOMETERS } from './cloudNodes.js'
 import { texture3D } from 'three/tsl'
 
@@ -85,6 +64,8 @@ export interface CloudRaySpan {
   start: Node<'float'>
   end: Node<'float'>
   pixelPerKilometer: Node<'float'>
+  /** A ray no longer than this, kilometres, reads what changes slowly along it once, halfway, instead of three times. Default: never. */
+  readOnceKilometers?: number
 }
 
 /**
@@ -132,6 +113,12 @@ export class CloudShading {
   /** The clouds' fade on the way to the flat map, for their shadows (the light stays on until the map is flat). */
   readonly shadowVisibility = uniform(1)
 
+  /** 1 while the clouds are installed: an effect that reads them (`createTransmittanceAlongRay`) may outlive them. */
+  readonly installed = uniform(0)
+
+  /** The share of this layer behind clouds nearer the camera that are not drawn: those show there as the atmosphere's deck. */
+  readonly undrawnInFront = uniform(0)
+
   /** 1 while `shadows` is on: the sun shadow is read only then. */
   readonly shadowsOn = uniform(1)
 
@@ -141,6 +128,10 @@ export class CloudShading {
   readonly weatherCoverage = uniform(weatherCoverageMean(DEFAULTS.coverage))
 
   readonly maximumOpticalDepth = uniform(CLOUD_MAXIMUM_OPTICAL_DEPTH)
+  /** The rain's or snow's extinction under the thickest clouds, per kilometre: 0 for no shafts. */
+  readonly showerExtinction = uniform(0)
+  /** The layer's base above the ellipsoid, kilometres. */
+  readonly baseKilometers = uniform(DEFAULTS.altitudeMeters / 1000)
 
   readonly weatherSizeKilometers = uniform(DEFAULTS.weatherSizeMeters / 1000)
 
@@ -185,17 +176,21 @@ export class CloudShading {
   /** Sets the uniforms from resolved settings: the layer's shells, its cover and density, the clouds' sizes, type and seed. */
   applyState(state: CloudState): void {
     const baseKilometers = state.altitudeMeters / 1000
-    const thicknessKilometers = state.thicknessMeters / 1000
+    const thicknessKilometers = drawnThicknessMeters(state) / 1000
 
     setInverseRadii(this.inverseRadii.value, baseKilometers + thicknessKilometers / 2, 1)
     setInverseRadii(this.inverseSquaredRadii.value, baseKilometers + thicknessKilometers / 2, 2)
     setInverseRadii(this.inverseBaseRadii.value, baseKilometers, 1)
     setInverseRadii(this.inverseTopRadii.value, baseKilometers + thicknessKilometers, 1)
     this.thicknessKilometers.value = thicknessKilometers
+    this.baseKilometers.value = baseKilometers
+    // Koschmieder's law: a black object fades to 2 % contrast at the visibility, so the extinction is ln 50 over it.
+    this.showerExtinction.value = Number.isFinite(state.showerVisibilityMeters) ? Math.log(50) / (state.showerVisibilityMeters / 1000) : 0
     this.coverage.value = state.coverage
     this.weatherCoverage.value = weatherCoverageMean(state.coverage)
     this.maximumOpticalDepth.value = CLOUD_MAXIMUM_OPTICAL_DEPTH * typeDensityScale(state.densityScale, state.cloudType)
-    this.volumeExtinction.value = this.maximumOpticalDepth.value / Math.max(thicknessKilometers, VOLUME_SMALLEST_THICKNESS_KILOMETERS)
+    this.volumeExtinction.value =
+      (VOLUME_EXTINCTION_SCALE * this.maximumOpticalDepth.value) / Math.max(thicknessKilometers, VOLUME_SMALLEST_THICKNESS_KILOMETERS)
     this.powderMean.value = cloudPowderMean(typeDensityScale(state.densityScale, state.cloudType))
     this.weatherSizeKilometers.value = state.weatherSizeMeters / 1000
     this.cloudSizeKilometers.value = state.cloudSizeMeters / 1000
@@ -227,7 +222,7 @@ export class CloudShading {
 
   /** A field that changes slowly over the globe along a ray from `start` to `end`: read at both ends and halfway, and mixed between. */
   alongRay(
-    { cameraKilometers, direction, start, end, pixelPerKilometer }: CloudRaySpan,
+    { cameraKilometers, direction, start, end, pixelPerKilometer, readOnceKilometers }: CloudRaySpan,
     sample: (point: Node<'vec3'>, drifted: Node<'vec3'>, footprintKilometers: Node<'float'>) => Node<'float'>,
   ): (distanceKilometers: Node<'float'>) => Node<'float'> {
     const sampleAt = (distanceKilometers: Node<'float'>): Node<'float'> => {
@@ -241,14 +236,22 @@ export class CloudShading {
     const middle = float(0).toVar()
     const last = float(0).toVar()
     const halfway = start.add(end).mul(0.5).toConst()
+    const nearest = readOnceKilometers === undefined ? start : select(end.sub(start).lessThan(readOnceKilometers), halfway, start).toConst()
 
     Loop(loopBound(3), ({ i }) => {
       // A constant before the reads: their own noise loops count with an `i` of their own, which would shadow this one.
-      const distanceKilometers = select(i.equal(0), start, select(i.equal(1), halfway, end)).toConst() as unknown as Node<'float'>
+      const distanceKilometers = select(i.equal(0), nearest, select(i.equal(1), halfway, end)).toConst() as unknown as Node<'float'>
       const value = sampleAt(distanceKilometers).toConst()
 
       If(i.equal(0), () => {
         first.assign(value)
+        if (readOnceKilometers !== undefined) {
+          If(end.sub(start).lessThan(readOnceKilometers), () => {
+            middle.assign(value)
+            last.assign(value)
+            Break()
+          })
+        }
       })
         .ElseIf(i.equal(1), () => {
           middle.assign(value)
@@ -315,7 +318,7 @@ export class CloudShading {
   }
 
   /**
-   * At the `'ultra'` quality, how much the far layer counts at `distanceKilometers` from the camera: 0 within the volume,
+   * How much the far layer counts at `distanceKilometers` from the camera: 0 within the volume,
    * rising to 1 over its last `CLOUD_VOLUME_FADE_SHARE`; the volume counts the rest.
    */
   farWeight(distanceKilometers: Node<'float'>): Node<'float'> {
@@ -326,16 +329,41 @@ export class CloudShading {
   }
 
   /**
+   * How far a pixel's volume reaches, kilometres: where `farWeight` comes to its `jitter`, past
+   * which the far layer draws in that pixel. Thinning the volume with `farWeight` instead kept thick clouds opaque almost
+   * to the end of the range, a sharp line around the camera.
+   */
+  volumeEndKilometers(jitter: Node<'float'>): Node<'float'> {
+    // The inverse of the smoothstep in `farWeight`.
+    const share = float(0.5).sub(sin(asin(float(1).sub(jitter.mul(2))).div(3)))
+
+    return this.volumeRangeKilometers.mul(share.mul(CLOUD_VOLUME_FADE_SHARE).add(1 - CLOUD_VOLUME_FADE_SHARE)) as unknown as Node<'float'>
+  }
+
+  /**
    * The cloud's density at a point of the shell, 0 to 1, from two fractal noises over the globe: the weather spreads the
    * coverage (cloudy here, clear there, around `coverage` on average), and the clouds' own noise, thresholded by that
    * local coverage, shapes single clouds with cores thicker than their edges. Octaves finer than
-   * `SMALLEST_OCTAVE_PIXELS` pixels are left out, so it does not shimmer and from far away costs few noise reads.
+   * `SMALLEST_OCTAVE_PIXELS` pixels are left out, so it does not shimmer and from far away costs few noise
+   * reads. Cirrus has its own field (`cirrusField`), left out where the caller draws it itself (`mayBeCirrus` false).
    */
-  density(point: Node<'vec3'>, footprintKilometers: Node<'float'>): Node<'float'> {
+  density(point: Node<'vec3'>, footprintKilometers: Node<'float'>, mayBeCirrus = true): Node<'float'> {
     const drifted = this.driftedPoint(point)
     const { cloudOctaves } = CLOUD_QUALITY_LEVELS[this.quality()]
+    const localCoverage = this.localCoverage(point, drifted, footprintKilometers).toConst() as unknown as Node<'float'>
 
-    return this.cloudField(drifted, this.localCoverage(point, drifted, footprintKilometers), footprintKilometers, cloudOctaves)
+    // Two fields in the shader only where either may be read: each inlines several fractal noises.
+    if (!mayBeCirrus) return this.cloudField(drifted, localCoverage, footprintKilometers, cloudOctaves)
+
+    const density = float(0).toVar()
+
+    If(this.streaks.greaterThan(0.5), () => {
+      density.assign(cirrusField(this, { drifted, localCoverage, footprintKilometers }).density)
+    }).Else(() => {
+      density.assign(this.cloudField(drifted, localCoverage, footprintKilometers, cloudOctaves))
+    })
+
+    return density as unknown as Node<'float'>
   }
 
   /** How many octaves of the clouds' noise the quality draws, read when a shader is built. */
@@ -403,7 +431,8 @@ export class CloudShading {
     footprintKilometers: Node<'float'>,
     octaves: number,
   ): { density: Node<'float'>; top: Node<'float'> } {
-    const { value, threshold, shown } = this.cloudNoise(drifted, localCoverage, footprintKilometers, octaves)
+    const { value, shown } = this.cloudNoiseValue(drifted, footprintKilometers, octaves)
+    const threshold = this.coverageThreshold(localCoverage)
     // Where the clouds' octaves are too fine to draw, the noise is its mean, 0.5, and the threshold alone would cut the
     // weather's coverage into hard blobs: the edge widens instead, so far clouds thin out over the weather's partly cloudy areas.
     const edgeWidth = mix(float(UNRESOLVED_EDGE_WIDTH), float(RESOLVED_EDGE_WIDTH), shown).toConst()
@@ -424,52 +453,38 @@ export class CloudShading {
   }
 
   /**
-   * The clouds' noise at a drifted point and its threshold for `localCoverage` (`coverageThreshold`, per pixel): the
-   * clouds are where the value is over the threshold, thicker the further over.
+   * The clouds' noise at a drifted point and the share of its octaves shown there: the clouds are where the value is over
+   * `coverageThreshold`, thicker the further over.
    */
-  cloudNoise(
-    drifted: Node<'vec3'>,
-    localCoverage: Node<'float'>,
-    footprintKilometers: Node<'float'>,
-    octaves: number,
-  ): { value: Node<'float'>; threshold: Node<'float'>; shown: Node<'float'> } {
-    // Cirrus' noise squeezed north to south (along the polar axis), so its streaks run east to west away from the poles.
-    const streaked = vec3(drifted.x, drifted.y, drifted.z.mul(this.streaks.mul(CIRRUS_STRETCH - 1).add(1)))
-    // Octaves are culled between their widths east to west and north to south: fine fibres, with the shimmer of the
-    // narrowest left to the octaves' fade.
-    const streakedFootprint = footprintKilometers.mul(this.streaks.mul(Math.sqrt(CIRRUS_STRETCH) - 1).add(1))
-    const cloud = this.fractalNoise(streaked.div(this.cloudSizeKilometers).add(this.seedOffset.yzx), this.cloudSizeKilometers, streakedFootprint, {
+  cloudNoiseValue(drifted: Node<'vec3'>, footprintKilometers: Node<'float'>, octaves: number): { value: Node<'float'>; shown: Node<'float'> } {
+    return this.fractalNoise(drifted.div(this.cloudSizeKilometers).add(this.seedOffset.yzx), this.cloudSizeKilometers, footprintKilometers, {
       octaves,
       offset: 100,
       evolution: 1,
       persistence: CLOUD_PERSISTENCE,
       normalizingOctaves: CLOUD_QUALITY_LEVELS[this.quality()].cloudOctaves,
     })
-    const threshold = float(0.5)
+  }
+
+  /** The value over which the clouds' noise is a cloud, for the share of the sky covered around a point. */
+  coverageThreshold(localCoverage: Node<'float'>): Node<'float'> {
+    return float(0.5)
       .add(
         float(0.5)
           .sub(localCoverage)
           .mul(2 * COVERAGE_NOISE_SPREAD),
       )
       .toConst() as unknown as Node<'float'>
-    // Cirrus' fibres: the noise folded about its mean (ridged), so the clouds are thin strands along its crossings. Spread
-    // back over the same range so the coverage holds: the folded noise crowds near 0 (about half of it within a third of
-    // the spread, for noise within the spread two thirds of the time), which the power evens out.
-    const folded = saturate(abs(cloud.value.sub(0.5)).div(COVERAGE_NOISE_SPREAD))
-    const ridged = float(0.5 + COVERAGE_NOISE_SPREAD).sub(pow(folded, RIDGE_EVENING_POWER).mul(2 * COVERAGE_NOISE_SPREAD))
-    const value = mix(cloud.value, ridged, this.streaks) as unknown as Node<'float'>
-
-    return { value, threshold, shown: cloud.shown }
   }
 
   /**
    * The layer's clouds over a drifted point, for the volume (`CloudEnvelope`): its share of cover rises from none a little
    * outside the layer's cloud edge to all of it inside, so single clouds stray past the edge and thin out towards it, and
    * the cover averages the layer's; the tops rise from `VOLUME_LOWEST_TOP` outside the edge (two thirds of the thickness at it) to the full thickness in the cores.
+   * `noise` is `cloudNoiseValue` there over `VOLUME_CLOUD_OCTAVES`.
    */
-  volumeEnvelope(drifted: Node<'vec3'>, localCoverage: Node<'float'>, heaping: Node<'float'>, footprintKilometers: Node<'float'>): CloudEnvelope {
-    const { value, threshold } = this.cloudNoise(drifted, localCoverage, footprintKilometers, VOLUME_CLOUD_OCTAVES)
-    const margin = value.sub(threshold).div(COVERAGE_NOISE_SPREAD).toConst()
+  volumeEnvelope(drifted: Node<'vec3'>, noise: Node<'float'>, localCoverage: Node<'float'>, heaping: Node<'float'>): CloudEnvelope {
+    const margin = noise.sub(this.coverageThreshold(localCoverage)).div(COVERAGE_NOISE_SPREAD).toConst()
     // Stratus covers its area in full, with a sharper edge about the same place; from stratocumulus up, the clouds are lumps.
     const lumpiness = smoothstep(0, 0.5, heaping).toConst() as unknown as Node<'float'>
     const coverageGain = mix(float(STRATUS_COVERAGE_GAIN), float(VOLUME_COVERAGE_GAIN), lumpiness)
@@ -537,8 +552,11 @@ export class CloudShading {
     return { value: sum.div(amplitudes).mul(NOISE_GAIN).add(0.5), shown: shown.div(amplitudes) }
   }
 
-  /** The clouds' density at a point of the noise, at a height in the layer, before erosion: docs/spike/SPIKE.md, "Clouds: the volume's shape". */
-  cloudAt(textures: CloudNoiseTextures, noisePoint: Node<'vec3'>, height: Node<'float'>, envelope: CloudEnvelope): Node<'float'> {
+  /**
+   * The clouds' density at a point of the noise, at a height in the layer, before the detail noise: 0 outside, and rising
+   * past 1 (the densest, which callers saturate to) with the depth inside. docs/spike/SPIKE.md, "Clouds: the volume's shape".
+   */
+  cloudAt(textures: CloudNoiseTextures, { noisePoint, height, footprintKilometers }: CloudPoint, envelope: CloudEnvelope): Node<'float'> {
     const { lumpiness } = envelope
     const evolving = vec3(0, 0, this.evolution.mul(0.5))
     const density = float(0).toVar()
@@ -552,7 +570,11 @@ export class CloudShading {
     })
     If(lumpiness.greaterThan(0), () => {
       density.assign(
-        mix(density, heapedDensity({ textures, noisePoint, height, evolving, thicknessKilometers: this.thicknessKilometers }, envelope), lumpiness),
+        mix(
+          density,
+          heapedDensity({ textures, noisePoint, height, evolving, thicknessKilometers: this.thicknessKilometers, footprintKilometers }, envelope),
+          lumpiness,
+        ),
       )
     })
 

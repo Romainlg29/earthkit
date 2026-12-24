@@ -6,7 +6,6 @@ import {
   float,
   Fn,
   Loop,
-  fwidth,
   max,
   pow,
   sqrt,
@@ -90,13 +89,11 @@ export interface AerialPerspectivePass {
   shadowMap: SunShadowMap | null
 }
 
-/** The pixel being shaded: its ray, depth and sun disk, the light shafts' share, and the result being built. */
+/** The pixel being shaded: its ray, its depth, the light shafts' share, and the result being built. */
 export interface AerialPerspectivePixel {
   depth: Node<'float'>
   viewDirection: Node<'vec3'>
   worldDirection: Node<'vec3'>
-  celestialDirection: Node<'vec3'>
-  sunDisk: Node<'vec3'>
   viewDirectionModel: Node<'vec3'>
   sunDirectionModel: Node<'vec3'>
   luminance: Node<'vec3'>
@@ -245,18 +242,13 @@ export class AerialPerspectiveNode extends Node {
     return vec4(mix(colorNode.rgb, luminance, opacity), 1)
   }
 
-  /** The pixel's view ray in world and model axes, its depth, the sun disk on it, and the light shafts' share. */
+  /** The pixel's view ray in world and model axes, its depth, and the light shafts' share. */
   protected createPixel(pass: AerialPerspectivePass): AerialPerspectivePixel {
-    const { model, sunDirection, texturesReady, opacity, screenCamera, cameraNodes, shadowMap } = pass
+    const { sunDirection, texturesReady, opacity, screenCamera, cameraNodes, shadowMap } = pass
     const { near, far } = screenCamera
     const depth = this.depthNode.x.toConst()
     const viewDirection = screenViewDirection(uv(), screenCamera.projectionMatrixInverse).toConst()
     const worldDirection = viewToWorldDirection(viewDirection, screenCamera.worldMatrix).toConst()
-    // What the sun, the Moon and the stars are seen through: the air lifts them near the horizon.
-    const up = this.context.ellipsoidNormal(cameraNodes.positionKilometers)
-    const altitudeKilometers = cameraNodes.atmospherePosition.length().sub(model.bottomRadiusKilometers)
-    const celestialDirection = removeRefraction(worldDirection, up, altitudeKilometers).toConst()
-    const sunDisk = this.showSun ? this.sunDisk(celestialDirection) : vec3(0)
 
     // The model's frame tilts the vertical by up to 0.19° (see correctPositionForEllipsoid): directions are
     // rotated to match at the camera, so the sky's horizon meets the terrain's and the sun sets on time.
@@ -277,26 +269,42 @@ export class AerialPerspectiveNode extends Node {
       })
     }
 
-    return { depth, viewDirection, worldDirection, celestialDirection, sunDisk, viewDirectionModel, sunDirectionModel, luminance, litShare }
+    return { depth, viewDirection, worldDirection, viewDirectionModel, sunDirectionModel, luminance, litShare }
+  }
+
+  /** A view ray's direction before the air bent it (it lifts the sun, the Moon and the stars near the horizon), world axes. */
+  protected celestialDirection({ model, cameraNodes }: AerialPerspectivePass, worldDirection: Node<'vec3'>): Node<'vec3'> {
+    const up = this.context.ellipsoidNormal(cameraNodes.positionKilometers)
+    const altitudeKilometers = cameraNodes.atmospherePosition.length().sub(model.bottomRadiusKilometers)
+
+    return removeRefraction(worldDirection, up, altitudeKilometers).toConst()
   }
 
   /** The sky behind a background pixel (sun, Moon, stars, airglow, fogged), under what the scene drew without depth. */
   protected shadeBackground(pass: AerialPerspectivePass, pixel: AerialPerspectivePixel): Node<'vec3'> {
     const { model, textures, pixelAngle, cameraNodes, skyLuminanceFactor } = pass
-    const { worldDirection, celestialDirection, sunDisk, viewDirectionModel, sunDirectionModel, litShare } = pixel
+    const { worldDirection, viewDirectionModel, sunDirectionModel, litShare } = pixel
+    const celestialDirection = this.celestialDirection(pass, worldDirection)
+    const sunDisk = this.sunDisk(celestialDirection, pixelAngle)
     const { atmospherePosition: cameraPosition, directionRotation } = cameraNodes
     const sky = model.getSkyRadiance(textures, { cameraPosition, viewDirection: viewDirectionModel, sunDirection: sunDirectionModel }, true)
-    // Under an overcast (`sunOcclusion`, as seen from the camera: clear above the deck), the deck's diffuse light
-    // instead of the sky's, and no sun, Moon or stars.
+    // Under an overcast (`sunOcclusion`, as seen from the camera: clear above the deck), no sun or Moon: drawn clouds let
+    // a little light through, enough of a disc's to show.
     const seenOcclusion = this.context.getSeenOcclusion(cameraNodes).toConst()
     const openSky = float(1).sub(seenOcclusion).toConst()
     const sun = sky.transmittance.mul(model.solarRadiance).mul(this.context.sunLuminanceFactor).mul(sunDisk).mul(openSky)
+    const horizonHaze = this.context.getOvercastHorizonHaze(cameraNodes, worldDirection).toConst()
     const clearSky = sky.radiance
       .mul(litShare)
       .add(this.context.getMoonlitSkyRadiance(cameraPosition, viewDirectionModel, directionRotation, true))
       .mul(skyLuminanceFactor)
-    // The covered share shows the deck's underside (clouds drawn over it cover it anyway).
-    const skyRadiance = mix(clearSky, this.context.getOvercastRadiance(cameraNodes.positionKilometers), seenOcclusion).toConst()
+      .add(horizonHaze.rgb.mul(litShare))
+      .max(0)
+    // The covered share shows the deck's underside, unless drawn clouds cover it: the sky stays clear in their gaps.
+    const undrawnOcclusion = seenOcclusion.mul(float(1).sub(this.context.drawnCloudShare)).toConst()
+    const deck = cameraNodes.overcastRadiance ?? this.context.getOvercastRadiance(cameraNodes.positionKilometers)
+    // Near the horizon the air in front of that deck, lit by it, takes over: the terrain's haze meets the sky at the same grey.
+    const skyRadiance = mix(clearSky, deck.mul(mix(this.context.undrawnDeckBrightness, 1, horizonHaze.a)), undrawnOcclusion).toConst()
     // The Moon and the stars, seen through the air.
     const sunIrradiance = model.solarIrradianceWattsPerSquareMeterNanometer.mul(this.context.sunLuminanceFactor).toConst()
     const nightSky = this.context.nightSky
@@ -319,7 +327,10 @@ export class AerialPerspectiveNode extends Node {
     })
     const besideMoon = float(1).sub(moon.coverage)
     const behind = this.fogged(
-      skyRadiance.add(sun.mul(besideMoon)).add(moon.radiance.add(stars.mul(besideMoon)).mul(sky.transmittance).add(airglow).mul(openSky)),
+      skyRadiance
+        .add(sun.mul(besideMoon))
+        .add(moon.radiance.mul(sky.transmittance).mul(openSky))
+        .add(stars.mul(besideMoon).mul(sky.transmittance).add(airglow).mul(float(1).sub(undrawnOcclusion))),
       { cameraNodes, worldDirection, distanceKilometers: float(BACKGROUND_FOG_DISTANCE_KILOMETERS) },
     )
 
@@ -331,18 +342,21 @@ export class AerialPerspectiveNode extends Node {
    * the nearest geometry beside it, over the sky `behind`. Why: docs/spike/SPIKE.md, "Aerial perspective and the depth buffer".
    */
   protected overSky(pass: AerialPerspectivePass, pixel: AerialPerspectivePixel, behind: Node<'vec3'>): Node<'vec3'> {
-    const { colorNode } = this
     const { cameraNodes, screenCamera } = pass
     const { worldDirection, viewDirection } = pixel
-    const coverage = colorNode.a.toConst()
-    const front = colorNode.rgb.toVar()
-    const neighbourKilometers = this.nearestNeighbourKilometers(viewDirection, screenCamera.near, screenCamera.far)
+    const coverage = this.colorNode.a.toConst()
+    const front = this.colorNode.rgb.toVar()
 
-    If(coverage.greaterThan(0).and(neighbourKilometers.lessThan(NO_NEIGHBOUR_KILOMETERS)), () => {
-      const between = this.context.getAerialPerspective(cameraNodes, worldDirection, neighbourKilometers)
-      const foggedFront = this.fogged(colorNode.rgb, { cameraNodes, worldDirection, distanceKilometers: neighbourKilometers }, coverage)
+    // Empty sky, most of it, reads no depth beside it.
+    If(coverage.greaterThan(0), () => {
+      const neighbourKilometers = this.nearestNeighbourKilometers(viewDirection, screenCamera.near, screenCamera.far)
 
-      front.assign(foggedFront.mul(between.transmittance).add(between.radiance.mul(coverage)))
+      If(neighbourKilometers.lessThan(NO_NEIGHBOUR_KILOMETERS), () => {
+        const between = this.context.getAerialPerspective(cameraNodes, worldDirection, neighbourKilometers)
+
+        front.assign(this.fogged(front, { cameraNodes, worldDirection, distanceKilometers: neighbourKilometers }, coverage))
+        front.assign(front.mul(between.transmittance).add(between.radiance.mul(coverage)))
+      })
     })
 
     return front.add(behind.mul(float(1).sub(coverage)))
@@ -382,8 +396,8 @@ export class AerialPerspectiveNode extends Node {
   /** Fades the stand-in sky into the pixel while the lookup textures load. */
   protected blendStandInSky(pass: AerialPerspectivePass, pixel: AerialPerspectivePixel, standInSky: StandInSky): void {
     const { colorNode } = this
-    const { model, opacity, screenCamera, cameraNodes, skyLuminanceFactor } = pass
-    const { depth, viewDirection, sunDisk, viewDirectionModel, sunDirectionModel, luminance } = pixel
+    const { model, opacity, screenCamera, cameraNodes, skyLuminanceFactor, pixelAngle } = pass
+    const { depth, viewDirection, worldDirection, viewDirectionModel, sunDirectionModel, luminance } = pixel
     const cameraPosition = cameraNodes.atmospherePosition
 
     If(standInSky.share.greaterThan(0).and(opacity.greaterThan(0)), () => {
@@ -391,6 +405,7 @@ export class AerialPerspectiveNode extends Node {
       const standIn = vec3(0).toVar()
 
       If(isBackgroundDepth(depth), () => {
+        const sunDisk = this.sunDisk(this.celestialDirection(pass, worldDirection), pixelAngle)
         const sun = standInSky.sunTransmittance.mul(model.solarRadiance).mul(this.context.sunLuminanceFactor).mul(sunDisk)
 
         // Premultiplied geometry that writes no depth goes over the sky, as above.
@@ -542,22 +557,39 @@ export class AerialPerspectiveNode extends Node {
   /**
    * The sun's disk: 0 outside, inside its brightness relative to the disk's average, darker and redder towards the edge
    * (limb darkening: I(μ) = μ^α, α from Hestroffer and Magnan 1998 at each channel's wavelength, scaled by (α + 2) / 2 so
-   * that the disk's light is unchanged), with a one-pixel soft edge. Uses derivatives: call in uniform control flow.
+   * that the disk's light is unchanged), with a one-pixel soft edge. Uses no derivatives: may be called in a branch.
    *
-   * @param celestialDirection The view ray's true direction (`removeRefraction`), world axes.
+   * @param celestialDirection The view ray's true direction (`celestialDirection`), world axes.
+   * @param pixelAngle The angle a pixel covers, for the edge.
    */
-  protected sunDisk(celestialDirection: Node<'vec3'>): Node<'vec3'> {
+  protected sunDisk(celestialDirection: Node<'vec3'>, pixelAngle: Node<'float'>): Node<'vec3'> {
+    if (!this.showSun) return vec3(0)
+
     const angularRadius = this.context.parameters.sunAngularRadiusRadians
     const threshold = 1 - Math.cos(angularRadius)
-    const distanceFromCenter = float(1).sub(celestialDirection.dot(this.context.sunDirection)).toConst()
-    const edgeWidth = fwidth(distanceFromCenter)
-    const mask = float(1).sub(smoothstep(float(threshold).sub(edgeWidth), edgeWidth.add(threshold), distanceFromCenter))
-    // μ, the cosine of the angle at the sun's surface: 1 at the centre, 0 at the edge (1 - cos θ grows as θ²).
-    // Measured against the outer edge of the soft blend, so that the blend's outer half still carries light.
-    const mu = sqrt(max(float(1).sub(distanceFromCenter.div(edgeWidth.add(threshold))), 0))
     const exponents = limbDarkeningExponents(this.context.parameters.wavelengthsNanometers)
-    const limb = vec3(pow(mu, exponents.x), pow(mu, exponents.y), pow(mu, exponents.z)).mul(exponents.add(2).mul(0.5))
 
-    return limb.mul(mask)
+    return Fn(() => {
+      const disk = vec3(0).toVar()
+      // 1 - cos θ from the two directions' difference: a dot product near 1 keeps only 7 bits of it in 32-bit floats.
+      const difference = celestialDirection.sub(this.context.sunDirection).toConst()
+      const distanceFromCenter = difference.dot(difference).mul(0.5).toConst()
+      // What a pixel covers of it at the edge, averaged over the edge's directions (4 / π).
+      const edgeWidth = pixelAngle.mul((Math.sin(angularRadius) * 4) / Math.PI).toConst()
+      const outerEdge = edgeWidth.add(threshold).toConst()
+
+      // The powers only on the disk: a few pixels of the sky.
+      If(distanceFromCenter.lessThan(outerEdge), () => {
+        const mask = float(1).sub(smoothstep(float(threshold).sub(edgeWidth), outerEdge, distanceFromCenter))
+        // μ, the cosine of the angle at the sun's surface: 1 at the centre, 0 at the edge (1 - cos θ grows as θ²).
+        // Measured against the outer edge of the soft blend, so that the blend's outer half still carries light.
+        const mu = sqrt(max(float(1).sub(distanceFromCenter.div(outerEdge)), 0)).toConst()
+        const limb = vec3(pow(mu, exponents.x), pow(mu, exponents.y), pow(mu, exponents.z)).mul(exponents.add(2).mul(0.5))
+
+        disk.assign(limb.mul(mask))
+      })
+
+      return disk
+    })() as Node<'vec3'>
   }
 }

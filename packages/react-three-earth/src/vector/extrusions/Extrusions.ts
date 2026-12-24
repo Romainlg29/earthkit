@@ -5,6 +5,7 @@ import { screenClipPlane, setScreenClipMask } from '../../core/screenClip.js'
 import type { FlatMorphHost } from '../../tiles/FlatMapPlugin.js'
 import type { ViewMorph } from '../../view/ViewMorph.js'
 import { computeViewTilePyramid, tileRowToLatitude } from '../CameraTilePyramid.js'
+import { holdTile, refreshTiles, releaseLeases, tilesOverlap, type LeasedTilesOwner } from '../leasedTiles.js'
 import type { Lease } from '../RefCountedCache.js'
 import type { SymbolFrame } from '../symbols/ScreenSymbols.js'
 import type { ExtrusionMesh, MapStyleSummary, TileBucket, TileRequest } from '../worker/types.js'
@@ -16,25 +17,31 @@ import {
   createExtrusionTile,
   ELEVATION_REFRESH_MILLISECONDS,
   ELEVATION_RETRY_MILLISECONDS,
-  ELEVATION_TOLERANCE_METERS,
   extrusionTileKey,
   fillUnknownGridPoints,
+  growShadow,
   initializeGrid,
   isReady,
+  liftBuildings,
   MINIMUM_ELEVATION_METERS,
-  overlaps,
   PYRAMID_INTERVAL_MILLISECONDS,
+  type ExtrusionsInspection,
   type ExtrusionTile,
 } from './extrusionTiles.js'
+import { BuildingWindows } from './BuildingWindows.js'
 
-export { buildingElevations, extrusionTileKey, fillUnknownGridPoints } from './extrusionTiles.js'
+export { buildingElevations, extrusionTileKey, fillUnknownGridPoints, type ExtrusionsInspection } from './extrusionTiles.js'
 
 const UNCLIPPED_PLANE = screenClipPlane(null)
+/** Buildings this far out of view are kept: a tower's shadow falls into it. */
+const SHADOW_MARGIN_METERS = 300
 
 /** What 3D extrusions need from the earth in a frame: the same as labels facing the viewer. */
 export interface ExtrusionFrame extends SymbolFrame {
   /** Changes whenever the terrain's drawn tiles change (`Terrain.visibleTilesVersion`): the ground is read again then. */
   terrainVersion: number
+  /** Towards the sun in ECEF, or null without an atmosphere (no night then). */
+  sunDirection: Vector3 | null
 }
 
 /** What `Extrusions` needs from its map style overlay. */
@@ -50,18 +57,6 @@ export interface ExtrusionsHost {
   acquireExtrusionTile(request: TileRequest): Lease<{ bucket: TileBucket }>
 }
 
-export interface ExtrusionsInspection {
-  /** Building tiles the camera asks for, and those drawn (ready ones, plus older ones standing in for tiles still loading). */
-  tilesRequested: number
-  tilesDrawn: number
-  /** Buildings in drawn tiles. */
-  buildings: number
-  /** Terrain height reads still to do: for buildings not yet shown, and for buildings re-reading the ground since the terrain changed (finer tiles, exaggeration). */
-  elevationsPending: number
-  /** Main-thread time of the last frame's update (choosing tiles, reading terrain, heights), in milliseconds. */
-  updateMilliseconds: number
-}
-
 /**
  * `fill-extrusion` layers as real 3D buildings (MapLibre's 3D buildings), for a map style source. Building tiles come
  * from the camera (`computeViewTilePyramid`), never overlapping; each building stands on the lowest terrain under its
@@ -75,7 +70,18 @@ export class Extrusions implements FlatMorphHost {
   protected readonly compilationGroup = new BackgroundCompilationGroup()
   protected readonly host: ExtrusionsHost
   protected readonly tiles = new Map<string, ExtrusionTile>()
+  /** What `leasedTiles.ts` holds and refreshes the tiles with. */
+  protected readonly leased: LeasedTilesOwner<ExtrusionTile> = {
+    tiles: this.tiles,
+    acquire: request => this.host.acquireExtrusionTile(request),
+    place: (tile, bucket) => this.setTileExtrusions(tile, bucket?.extrusions ?? null),
+    content: 'buildings',
+    advice: 'the tile decodes',
+  }
+
   protected readonly materials: ExtrusionMaterials
+  /** The lights in the buildings' windows at night (`MapStyleSource.windowLights`). */
+  readonly windows = new BuildingWindows(() => this.requestFrame?.())
   protected requestedKeys = new Set<string>()
   protected lastPyramidMilliseconds = -Infinity
   protected pyramidDue = true
@@ -123,13 +129,21 @@ export class Extrusions implements FlatMorphHost {
 
   /** True while building tiles the camera asks for are still being processed, or wait for the terrain under them (first read or a re-read after the terrain changed). */
   get loading(): boolean {
-    // Buildings reading the ground again since the terrain changed are still settling.
+    if (this.readingGround) return true
+
+    for (const key of this.requestedKeys) if (this.tiles.get(key)?.loaded !== true) return true
+
+    return false
+  }
+
+  /** True while buildings wait for their first ground, or for a new read of it since the terrain changed: each frame reads some. */
+  protected get readingGround(): boolean {
     if (this.refreshPending) return true
 
     for (const key of this.requestedKeys) {
       const tile = this.tiles.get(key)
 
-      if (tile === undefined || !tile.loaded || (tile.extrusions !== null && !tile.ready)) return true
+      if (tile !== undefined && tile.loaded && tile.extrusions !== null && !tile.ready) return true
     }
 
     return false
@@ -167,6 +181,8 @@ export class Extrusions implements FlatMorphHost {
     this.readElevations(frame)
     this.chooseDrawnTiles()
     this.setDrawState(frame.zoom)
+    this.windows.update(this.materials, this.tiles.values(), frame.sunDirection)
+
     const plane = this.host.screenClipPlane ?? UNCLIPPED_PLANE
 
     setScreenClipMask(this.materials.opaque, plane)
@@ -174,9 +190,13 @@ export class Extrusions implements FlatMorphHost {
     setScreenClipMask(this.materials.depth, plane)
     this.statistics.updateMilliseconds = performance.now() - start
 
-    // Buildings waiting for their first ground, or to read it again since the terrain changed (both `loading`), ask for
-    // frames; retries of points with no terrain under them ride on frames drawn anyway.
-    return this.pyramidDue || this.loading
+    // A tile still downloading, or waiting to be asked for again, asks for its frame when it arrives.
+    return this.pyramidDue || this.readingGround
+  }
+
+  /** The building tiles held, drawn or not, for feature queries. */
+  get heldTiles(): Iterable<ExtrusionTile> {
+    return this.tiles.values()
   }
 
   /** The style loaded or its sources changed: asks for a frame, which picks tiles again. */
@@ -187,29 +207,7 @@ export class Extrusions implements FlatMorphHost {
 
   /** Processes again the held tiles `matches` selects (their style, data or feature-state changed). Each keeps drawing until the new one arrives. */
   refresh(matches: (request: TileRequest) => boolean): void {
-    for (const tile of this.tiles.values()) {
-      if (!matches(tile.request)) continue
-
-      tile.refresh?.release()
-      const refresh = this.host.acquireExtrusionTile(tile.request)
-
-      tile.refresh = refresh
-      refresh.promise.then(
-        ({ bucket }) => {
-          if (tile.refresh !== refresh || this.tiles.get(tile.key) !== tile) return
-
-          tile.lease.release()
-          tile.lease = refresh
-          tile.refresh = null
-          this.setTileExtrusions(tile, bucket.extrusions ?? null)
-        },
-        () => {
-          if (tile.refresh === refresh) tile.refresh = null
-
-          refresh.release()
-        },
-      )
-    }
+    refreshTiles(this.leased, matches)
   }
 
   dispose(): void {
@@ -239,6 +237,7 @@ export class Extrusions implements FlatMorphHost {
         view: frame.view,
         maximumZoom: this.host.maximumZoom,
         groundHeightMeters: frame.centerHeightMeters,
+        marginMeters: SHADOW_MARGIN_METERS,
       })
 
       for (const source of summary.sources) {
@@ -262,25 +261,7 @@ export class Extrusions implements FlatMorphHost {
   }
 
   protected addTile(key: string, request: TileRequest): void {
-    const lease = this.host.acquireExtrusionTile(request)
-    const tile = createExtrusionTile(key, request, lease)
-
-    this.tiles.set(key, tile)
-    lease.promise.then(
-      ({ bucket }) => {
-        if (this.tiles.get(key) !== tile || tile.lease !== lease) return
-
-        this.setTileExtrusions(tile, bucket.extrusions ?? null)
-      },
-      error => {
-        if (this.tiles.get(key) !== tile || tile.lease !== lease || (error as Error | undefined)?.name === 'AbortError') return
-
-        console.warn(
-          `MapStyleSource: buildings of tile ${request.z}/${request.x}/${request.y} could not be processed (${(error as Error).message}). Check that the tile decodes; it is retried when it comes back into view.`,
-        )
-        this.setTileExtrusions(tile, null)
-      },
-    )
+    holdTile(this.leased, createExtrusionTile(key, request, this.host.acquireExtrusionTile(request)))
   }
 
   /** Puts a tile's (new) buildings in place. A refresh keeps the terrain grid already read: the ground has not moved. */
@@ -361,17 +342,18 @@ export class Extrusions implements FlatMorphHost {
   }
 
   /**
-   * Whether a read tile's grid is read again now: in full once the terrain changed, or its unknown points (a retry).
+   * Whether a read tile's grid is read again now that the terrain changed: in full, or first its unknown points (a retry).
    *
    * @hot
    */
   protected startsGridPass(tile: ExtrusionTile, frame: ExtrusionFrame): boolean {
-    // Retries of unknown points (every 500 ms) never put off the full refresh, once the terrain has changed.
-    const terrainChanged = tile.gridTerrainVersion !== frame.terrainVersion
+    // The same drawn tiles give the same heights, and leave the same points unknown.
+    if (tile.gridTerrainVersion === frame.terrainVersion) return false
 
-    if (terrainChanged) this.refreshPending = true
+    this.refreshPending = true
 
-    if (terrainChanged && frame.timeMilliseconds - tile.gridRefreshedAt >= ELEVATION_REFRESH_MILLISECONDS) tile.gridRetry = false
+    // Retries of unknown points (every 500 ms) never put off the full refresh.
+    if (frame.timeMilliseconds - tile.gridRefreshedAt >= ELEVATION_REFRESH_MILLISECONDS) tile.gridRetry = false
     else if (frame.timeMilliseconds - tile.gridReadAt >= ELEVATION_RETRY_MILLISECONDS && tile.gridUnknown > 0) tile.gridRetry = true
     else return false
 
@@ -452,24 +434,8 @@ export class Extrusions implements FlatMorphHost {
 
     const grid = fillUnknownGridPoints(tile.grid, tile.gridCells) ?? new Float64Array(tile.grid.length)
     const elevations = buildingElevations(grid, tile.gridCells, extrusions.buildingBounds)
-    const array = attributes.elevation.array as Float32Array
-    const starts = extrusions.buildingVertexStarts
-    let changed = force
 
-    for (let building = 0; building < elevations.length; building++) {
-      const elevation = elevations[building]!
-      const first = starts[building]!
-
-      if (!changed && Math.abs(array[first]! - elevation) < ELEVATION_TOLERANCE_METERS) continue
-
-      changed = true
-      array.fill(elevation, first, starts[building + 1]!)
-    }
-
-    if (changed) {
-      attributes.elevation.needsUpdate = true
-      this.requestFrame?.()
-    }
+    if (liftBuildings(tile, elevations, force)) this.requestFrame?.()
   }
 
   /**
@@ -492,7 +458,7 @@ export class Extrusions implements FlatMorphHost {
 
     for (const [key, tile] of this.tiles) {
       const drawn = this.requestedKeys.has(key)
-        ? isReady(tile) && !kept.some(other => other.request.sourceId === tile.request.sourceId && overlaps(tile, other))
+        ? isReady(tile) && !kept.some(other => other.request.sourceId === tile.request.sourceId && tilesOverlap(tile, other))
         : true
 
       tile.drawn = drawn
@@ -515,7 +481,7 @@ export class Extrusions implements FlatMorphHost {
     for (const [key, tile] of this.tiles) {
       if (this.requestedKeys.has(key)) continue
 
-      const keep = isReady(tile) && tile.drawn && waiting.some(other => other.request.sourceId === tile.request.sourceId && overlaps(tile, other))
+      const keep = isReady(tile) && tile.drawn && waiting.some(other => other.request.sourceId === tile.request.sourceId && tilesOverlap(tile, other))
 
       if (keep) {
         kept.push(tile)
@@ -536,17 +502,23 @@ export class Extrusions implements FlatMorphHost {
    */
   protected setDrawState(cameraZoom: number): void {
     const layerOpacity = this.host.opacity
+    // The bounds are those on the globe, not on the flat map or on the way to it. Until the first draw nothing is left
+    // out: it compiles the shader, and `waitingForFirstCompile` would wait for good for tiles that are out of view.
+    const culled = this.compilationGroup.drawn && (this.view === null || this.view.morph === 0)
 
     for (const tile of this.tiles.values()) {
       if (!tile.drawn || tile.group === null) continue
 
       const factor = Math.min(1, Math.max(0, cameraZoom - tile.request.zoom))
 
+      growShadow(tile, factor)
+
       for (const layer of tile.layers) {
         const opacity = (layer.opacity + (layer.nextZoomOpacity - layer.opacity) * factor) * layerOpacity
         const translucent = opacity < 1
 
         layer.color.material = translucent ? this.materials.translucent : this.materials.opaque
+        layer.color.frustumCulled = layer.depth.frustumCulled = culled
         layer.color.visible = opacity > 0
         layer.depth.visible = translucent && opacity > 0
         const colorData = layer.color.userData as ExtrusionMeshUserData
@@ -577,9 +549,7 @@ export class Extrusions implements FlatMorphHost {
   }
 
   protected releaseTile(tile: ExtrusionTile): void {
-    tile.lease.release()
-    tile.refresh?.release()
-    tile.refresh = null
+    releaseLeases(tile)
     this.disposeMeshes(tile)
   }
 }

@@ -1,8 +1,9 @@
 import { Atmosphere } from '@earthkit/globe'
-import { AtmosphereParameters } from '@earthkit/globe/atmosphere'
+import { AtmosphereParameters, getMieDensity, getRayleighDensity } from '@earthkit/globe/atmosphere'
 import { useEffect } from 'react'
-import { DataUtils, HalfFloatType, PerspectiveCamera, Scene, type Texture } from 'three'
-import { WebGPURenderer, type RenderTarget } from 'three/webgpu'
+import { DataUtils, FloatType, HalfFloatType, PerspectiveCamera, RenderTarget, Scene, type Texture } from 'three'
+import { float, Fn, screenCoordinate, vec4 } from 'three/tsl'
+import { NodeMaterial, QuadMesh, WebGPURenderer } from 'three/webgpu'
 
 /** Per-channel sums, non-finite count and a few texels of one lookup texture: compared across versions. */
 interface TextureFingerprint {
@@ -23,6 +24,8 @@ export interface AtmosphereTestResult {
   /** Frame intervals before generation started, for the baseline. */
   idleFrameIntervalsMilliseconds: number[]
   textures: Record<'transmittance' | 'irradiance' | 'scattering', TextureFingerprint>
+  /** The largest difference, over near-level rays, between the shaders' transmittance over a short path and its integral. */
+  shortPathError: number
 }
 
 declare global {
@@ -78,6 +81,73 @@ const fingerprint = async (renderer: WebGPURenderer, texture: Texture): Promise<
   return { sums, nonFinite, samples }
 }
 
+const SHORT_PATHS_KILOMETERS = [0.02, 0.2]
+const SHORT_PATH_ALTITUDE_KILOMETERS = 0.67
+/** Elevations from -3.2° to 3.1°, a tenth of a degree apart. */
+const SHORT_PATH_RAYS = 64
+const elevationSine = (ray: number): number => Math.sin((((ray - SHORT_PATH_RAYS / 2) / 10) * Math.PI) / 180)
+
+/** Transmittance over a path, integrated on the CPU. The ozone, tens of kilometres up, is left out. */
+const integrateShortPath = (parameters: AtmosphereParameters, viewZenithCosine: number, distanceKilometers: number): number[] => {
+  const steps = 100
+  const bottom = parameters.bottomRadiusMeters / 1000
+  const radius = bottom + SHORT_PATH_ALTITUDE_KILOMETERS
+  let rayleigh = 0
+  let mie = 0
+
+  for (let step = 0; step < steps; step++) {
+    const along = ((step + 0.5) / steps) * distanceKilometers
+    const altitudeMeters = (Math.sqrt(along * along + 2 * radius * viewZenithCosine * along + radius * radius) - bottom) * 1000
+
+    rayleigh += getRayleighDensity(parameters, altitudeMeters) / steps
+    mie += getMieDensity(parameters, altitudeMeters) / steps
+  }
+
+  return (['x', 'y', 'z'] as const).map(channel =>
+    Math.exp(-(parameters.rayleighScatteringPerMeter[channel] * rayleigh + parameters.mieExtinctionPerMeter[channel] * mie) * distanceKilometers * 1000),
+  )
+}
+
+/** Reads `AtmosphereModel.getTransmittance` over short near-level paths, and compares it with the integral. */
+const measureShortPaths = async (renderer: WebGPURenderer, { context, parameters }: Atmosphere): Promise<number> => {
+  const { model, textures } = context
+  let largest = 0
+
+  for (const distanceKilometers of SHORT_PATHS_KILOMETERS) {
+    const target = new RenderTarget(SHORT_PATH_RAYS, 1, { type: FloatType, depthBuffer: false })
+    const material = new NodeMaterial()
+
+    material.fragmentNode = Fn(() => {
+      const radius = float(model.bottomRadiusKilometers + SHORT_PATH_ALTITUDE_KILOMETERS)
+      const viewZenithCosine = screenCoordinate.x
+        .floor()
+        .sub(SHORT_PATH_RAYS / 2)
+        .div(10)
+        .radians()
+        .sin()
+        .toConst()
+      const rayIntersectsGround = model.rayIntersectsGround(radius, viewZenithCosine)
+
+      return vec4(model.getTransmittance(textures.transmittance, { radius, viewZenithCosine, distance: float(distanceKilometers), rayIntersectsGround }), 1)
+    })()
+    renderer.setRenderTarget(target)
+    new QuadMesh(material).render(renderer)
+    renderer.setRenderTarget(null)
+    const pixels = (await renderer.readRenderTargetPixelsAsync(target, 0, 0, SHORT_PATH_RAYS, 1)) as Float32Array
+
+    for (let ray = 0; ray < SHORT_PATH_RAYS; ray++) {
+      const expected = integrateShortPath(parameters, elevationSine(ray), distanceKilometers)
+
+      for (let channel = 0; channel < 3; channel++) largest = Math.max(largest, Math.abs(pixels[ray * 4 + channel]! - expected[channel]!))
+    }
+
+    material.dispose()
+    target.dispose()
+  }
+
+  return largest
+}
+
 const run = async (): Promise<AtmosphereTestResult> => {
   const params = new URLSearchParams(location.search)
   const renderer = new WebGPURenderer({ forceWebGL: params.has('webgl'), reversedDepthBuffer: true })
@@ -106,7 +176,11 @@ const run = async (): Promise<AtmosphereTestResult> => {
   const idle = intervals.splice(0)
 
   // `?approximated` precomputes the multiple scattering with Hillaire's table instead of the iterated orders.
-  const parameters = AtmosphereParameters.create({ multipleScattering: params.has('approximated') ? 'approximated' : 'iterated' })
+  const multipleScattering = params.has('approximated') ? 'approximated' : 'iterated'
+  // `?visibility=4000`: haze, metres.
+  const visibilityMeters = Number(params.get('visibility') ?? 0)
+  const parameters =
+    visibilityMeters > 0 ? AtmosphereParameters.fromVisibility(visibilityMeters, { multipleScattering }) : AtmosphereParameters.create({ multipleScattering })
   const atmosphere = new Atmosphere({ parameters, cache: params.has('cache') })
 
   atmosphere.install(renderer)
@@ -130,6 +204,7 @@ const run = async (): Promise<AtmosphereTestResult> => {
       irradiance: await fingerprint(renderer, textures.irradiance),
       scattering: await fingerprint(renderer, textures.scattering),
     },
+    shortPathError: await measureShortPaths(renderer, atmosphere),
   }
 }
 

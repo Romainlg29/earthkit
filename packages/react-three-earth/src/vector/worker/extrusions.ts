@@ -27,6 +27,8 @@ export interface ExtrusionStyle {
   color: Rgba
   /** `fill-extrusion-vertical-gradient`: walls darken towards their foot. */
   verticalGradient: boolean
+  /** False: the roof alone. Default: true. */
+  walls?: boolean
 }
 
 /** Normal components are stored as signed bytes. */
@@ -143,7 +145,7 @@ export class ExtrusionBuilder {
     for (const rings of clipped) {
       this.preparePoints(rings, style.baseMeters, style.heightMeters)
       this.addRoof(rings)
-      this.addWalls(rings)
+      if (style.walls !== false) this.addWalls(rings)
     }
 
     return true
@@ -227,7 +229,7 @@ export class ExtrusionBuilder {
 
     const dx = end.x - start.x
     const dy = end.y - start.y
-    const length = Math.hypot(dx, dy)
+    const length = Math.sqrt(dx * dx + dy * dy)
 
     if (length === 0) return
 

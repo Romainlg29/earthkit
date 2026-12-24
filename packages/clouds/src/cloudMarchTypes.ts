@@ -10,11 +10,11 @@ import type { cloudNoiseTextures } from './noise.js'
  */
 export interface CloudThicknessRay {
   direction: Node<'vec3'>
-  /** Where the march may start, kilometres (past the volume at the ultra quality), and where the scene stops it. */
+  /** Where the march may start, kilometres (past the volume), and where the scene stops it. */
   startKilometers: Node<'float'>
   sceneKilometers: Node<'float'>
-  /** At the ultra quality, the pixel's share of the fade band the far layer has taken over; null below. */
-  farJitter: Node<'float'> | null
+  /** The pixel's share of the fade band the far layer has taken over. */
+  farJitter: Node<'float'>
   pixelPerKilometer: Node<'float'>
   /** How many pixels the thickness spans along the ray, and the most steps through it. */
   thicknessPixels: Node<'float'>
@@ -36,6 +36,16 @@ export interface CloudVolumeRay {
   maximumSteps: number
   /** The pixel's share of a step, moved each frame. */
   jitter: Node<'float'>
+}
+
+/**
+ * A cloud's density once the detail noise has eaten into it, 0 to 1, and how its creases are lit (`LitVolumeColumn`).
+ *
+ * @internal
+ */
+export interface ErodedDensity {
+  density: Node<'float'>
+  creases: Node<'float'>
 }
 
 /**
@@ -96,25 +106,52 @@ export interface VolumeMarch {
   textures: CloudNoiseTextures
   coverageAlong: (distanceKilometers: Node<'float'>) => Node<'float'>
   heapingAlong: (distanceKilometers: Node<'float'>) => Node<'float'>
+  noiseAlong: (distanceKilometers: Node<'float'>, footprintKilometers: Node<'float'>) => Node<'float'>
   up: Node<'vec3'>
   lights: VolumeLights
   start: Node<'float'>
   length: Node<'float'>
   steps: Node<'float'>
   shareStep: Node<'float'>
-  nearShare: number
+  nearShare: Node<'float'>
   sunDrifted: Node<'vec3'>
   sunRise: Node<'float'>
   transmittance: Node<'float'>
   radiance: Node<'vec3'>
   weightedDistance: Node<'float'>
+  /** `CloudVolume.seenKilometers`. */
+  seenKilometers: Node<'float'>
   weights: Node<'float'>
   index: Node<'float'>
   share: Node<'float'>
   stride: Node<'float'>
   advance: Node<'float'>
   clearSteps: Node<'float'>
+  part: Node<'float'>
+  emptyParts: Node<'float'>
+  partsLeft: Node<'float'>
 }
+
+/**
+ * What `CloudMarch.volumeSample` reads of a march, whichever steps it takes.
+ *
+ * @internal
+ */
+export type VolumeSampling = Pick<
+  VolumeMarch,
+  | 'cameraKilometers'
+  | 'coverageAlong'
+  | 'direction'
+  | 'heapingAlong'
+  | 'length'
+  | 'nearShare'
+  | 'noiseAlong'
+  | 'part'
+  | 'pixelPerKilometer'
+  | 'share'
+  | 'shareStep'
+  | 'start'
+>
 
 /**
  * A step of the volumetric march: where it is, and the layer's clouds there.
@@ -139,4 +176,9 @@ export interface VolumeSample {
 export interface VolumeColumn extends VolumeSample {
   columnExtinction: Node<'float'>
   noisePoint: Node<'vec3'>
+}
+
+/** A step to light: `creases` scales its light: under 1 between the bumps the detail noise cuts, over 1 on them. @internal */
+export interface LitVolumeColumn extends VolumeColumn {
+  creases: Node<'float'>
 }

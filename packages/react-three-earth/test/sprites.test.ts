@@ -158,6 +158,18 @@ describe('ImageAtlas', () => {
     expect(atlas.height).toBeGreaterThanOrEqual(202 + 10)
     expect(atlas.takeUpdate()!.height).toBe(atlas.height)
   })
+
+  it('gives back the whole slot a smaller image reused, so images that change size do not fill the atlas', () => {
+    const atlas = new ImageAtlas()
+    const large = atlas.add('a', solid(100, 100, [255, 0, 0, 255]))!
+
+    for (let round = 0; round < 200; round++) {
+      expect(atlas.add('a', solid(20, 20, [0, 255, 0, 255]))).toMatchObject({ x: large.x, y: large.y, width: 20 })
+      expect(atlas.add('a', solid(100, 100, [255, 0, 0, 255]))).toEqual(large)
+    }
+
+    expect(atlas.height).toBeLessThanOrEqual(128)
+  })
 })
 
 describe('ShapeBuilder patterns, planes and line lengths', () => {

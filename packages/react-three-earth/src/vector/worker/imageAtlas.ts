@@ -1,10 +1,8 @@
+import { ATLAS_MAXIMUM_HEIGHT, ATLAS_WIDTH, ShelfPacker } from './ShelfPacker.js'
 import type { ImageAtlasEntryUpdate, ImageAtlasUpdate, StyleImage } from './types.js'
 
 /** Wrapped copy of each image's edges around it, so linear filtering of a repeated pattern never reads a neighbour. */
 export const IMAGE_ATLAS_PADDING = 1
-
-const ATLAS_WIDTH = 1024
-const ATLAS_MAXIMUM_HEIGHT = 4096
 
 /** Where an image sits in the atlas: the top-left of its pixels (inside the padding), in atlas pixels. */
 export interface AtlasImageRectangle {
@@ -14,11 +12,18 @@ export interface AtlasImageRectangle {
   height: number
 }
 
-interface Slot {
-  /** Top-left of the padded slot. */
+/** A place in the atlas: free, or holding an image of its size or smaller. */
+interface FreeSlot {
+  /** Top-left. */
   x: number
   y: number
-  /** Padded size. */
+  /** What was allocated: a smaller image that reuses the slot gives all of it back. */
+  slotWidth: number
+  slotHeight: number
+}
+
+interface Slot extends FreeSlot {
+  /** The image's padded size. */
   width: number
   height: number
 }
@@ -32,15 +37,14 @@ interface Slot {
  * Images are padded with a wrapped copy of their opposite edges, right for patterns, which repeat; icons are
  * packed apart (`StyleImages.getIcon`) with a transparent padding, so their edges fade out.
  */
-export class ImageAtlas {
-  width = ATLAS_WIDTH
-  height = 64
-  protected readonly shelves: Array<{ y: number; height: number; x: number }> = []
+export class ImageAtlas extends ShelfPacker {
   protected readonly slots = new Map<string, Slot>()
-  protected readonly freeSlots: Slot[] = []
+  protected readonly freeSlots: FreeSlot[] = []
   protected readonly updates: ImageAtlasEntryUpdate[] = []
-  protected sizeChanged = true
-  protected warnedFull = false
+
+  constructor() {
+    super(64)
+  }
 
   /** The image's place, or null if it is not packed. */
   get(id: string): AtlasImageRectangle | null {
@@ -71,7 +75,7 @@ export class ImageAtlas {
     }
 
     if (slot === undefined) {
-      const allocated = this.takeFreeSlot(width, height) ?? this.allocate(width, height)
+      const allocated = this.takeFreeSlot(width, height) ?? this.allocateSlot(width, height)
 
       if (allocated === null) {
         if (width > ATLAS_WIDTH || height > ATLAS_MAXIMUM_HEIGHT) {
@@ -88,7 +92,7 @@ export class ImageAtlas {
         return null
       }
 
-      slot = allocated
+      slot = { ...allocated, width, height }
       this.slots.set(id, slot)
     }
 
@@ -118,55 +122,27 @@ export class ImageAtlas {
     return update
   }
 
+  protected allocateSlot(width: number, height: number): FreeSlot | null {
+    const position = this.allocate(width, height)
+
+    return position === null ? null : { ...position, slotWidth: width, slotHeight: height }
+  }
+
   /** The smallest freed slot the image fits in; the slot keeps its size (the rest stays unused). */
-  protected takeFreeSlot(width: number, height: number): Slot | null {
+  protected takeFreeSlot(width: number, height: number): FreeSlot | null {
     let best = -1
 
     for (let index = 0; index < this.freeSlots.length; index++) {
       const slot = this.freeSlots[index]!
 
-      if (slot.width < width || slot.height < height) continue
+      if (slot.slotWidth < width || slot.slotHeight < height) continue
 
-      if (best === -1 || slot.width * slot.height < this.freeSlots[best]!.width * this.freeSlots[best]!.height) best = index
+      if (best === -1 || slot.slotWidth * slot.slotHeight < this.freeSlots[best]!.slotWidth * this.freeSlots[best]!.slotHeight) best = index
     }
 
     if (best === -1) return null
 
-    const [slot] = this.freeSlots.splice(best, 1)
-
-    return { x: slot!.x, y: slot!.y, width, height }
-  }
-
-  protected allocate(width: number, height: number): Slot | null {
-    if (width > this.width) return null
-
-    let best: (typeof this.shelves)[number] | undefined
-
-    for (const shelf of this.shelves) {
-      const fits = shelf.height >= height && shelf.height <= height * 1.5 && this.width - shelf.x >= width
-
-      if (fits && (best === undefined || shelf.height < best.height)) best = shelf
-    }
-
-    if (best === undefined) {
-      const top = this.shelves.reduce((bottom, shelf) => Math.max(bottom, shelf.y + shelf.height), 0)
-
-      while (top + height > this.height) {
-        if (this.height * 2 > ATLAS_MAXIMUM_HEIGHT) return null
-
-        this.height *= 2
-        this.sizeChanged = true
-      }
-
-      best = { y: top, height, x: 0 }
-      this.shelves.push(best)
-    }
-
-    const slot = { x: best.x, y: best.y, width, height }
-
-    best.x += width
-
-    return slot
+    return this.freeSlots.splice(best, 1)[0]!
   }
 }
 

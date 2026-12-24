@@ -21,6 +21,7 @@ export interface PackageOption {
 const GROUPS: { title: string; slugs: string[] }[] = [
   { title: 'Engine', slugs: ['globe', 'baked-atmosphere'] },
   { title: 'Tools', slugs: ['draw', 'measure', 'geocoder', 'compare', 'controls'] },
+  { title: 'Data and analysis', slugs: ['tracks', 'data-layers', 'analysis', 'geotiff'] },
   { title: 'Scenery and effects', slugs: ['terrain-style', 'water', 'boats', 'clouds', 'scatter', 'weather', 'postprocessing'] },
 ]
 

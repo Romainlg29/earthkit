@@ -1,5 +1,6 @@
 import { GLYPH_BUFFER, GLYPH_EDGE, type AtlasGlyph } from './glyphs.js'
 import type { ShapedText, TextAnchor } from './labelTypes.js'
+import { segmentLength } from './lineGeometry.js'
 import type { Point } from './ShapeBuilder.js'
 import type { Rgba } from './styleLayers.js'
 import type { TextMesh } from './types.js'
@@ -134,7 +135,7 @@ class Polyline {
       const start = points[index - 1]!
       const end = points[index]!
 
-      this.distances.push(this.distances[index - 1]! + Math.hypot(end.x - start.x, end.y - start.y))
+      this.distances.push(this.distances[index - 1]! + segmentLength(start, end))
     }
   }
 

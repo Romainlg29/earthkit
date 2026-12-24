@@ -79,6 +79,18 @@ describe('resolveWeatherState', () => {
 })
 
 describe('cloudSettingsForWeather', () => {
+  it('hangs rain shafts under the low clouds only while it rains or snows, denser in snow', () => {
+    const dry = cloudSettingsForWeather(resolveWeatherState({ preset: 'overcast' }))
+    const rain = cloudSettingsForWeather(resolveWeatherState({ preset: 'overcast', precipitation: 'rain', precipitationMillimetersPerHour: 10 }))
+    const snow = cloudSettingsForWeather(resolveWeatherState({ preset: 'overcast', precipitation: 'snow', precipitationMillimetersPerHour: 10 }))
+
+    expect(dry.showerVisibilityMeters).toBe(Infinity)
+    // 0.25 · 10^0.63 ≈ 1.07 per km: about 3.7 km.
+    expect(rain.showerVisibilityMeters).toBeCloseTo(3660, -2)
+    expect(snow.showerVisibilityMeters).toBeLessThan(rain.showerVisibilityMeters)
+    expect(cloudSettingsForWeather(resolveWeatherState({ preset: 'storm' }), 1).showerVisibilityMeters).toBe(Infinity)
+  })
+
   it('carries the clouds with the eastward part of the wind at their height', () => {
     const westerly = cloudSettingsForWeather(resolveWeatherState({ windSpeedMetersPerSecond: 10, windDirectionDegrees: 270 }))
 

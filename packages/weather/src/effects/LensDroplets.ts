@@ -1,34 +1,14 @@
-import { getHeightAboveEllipsoidMeters } from '@earthkit/globe/nodes'
+import { getEastNorthUpAxes, getHeightAboveEllipsoidMeters } from '@earthkit/globe/nodes'
 import { type PluginContext, type PluginFrame, type RenderPassInputs } from '@earthkit/globe/plugin'
 import { ScreenEffect, type ScreenEffectInspection, type ScreenEffectOptions } from '@earthkit/postprocessing'
-import { Vector3 } from 'three'
-import {
-  clamp,
-  dot,
-  float,
-  floor,
-  Fn,
-  fract,
-  hash,
-  If,
-  max,
-  mix,
-  rtt,
-  screenSize,
-  screenUV,
-  smoothstep,
-  sqrt,
-  time,
-  uint,
-  uniform,
-  vec2,
-  vec4,
-} from 'three/tsl'
+import { LinearMipmapLinearFilter, Vector2, Vector3, type Camera } from 'three'
+import { float, Fn, If, rtt, uniform, vec4 } from 'three/tsl'
 import type { Node } from 'three/webgpu'
 
 import { resolveLensDropletsSettings, type LensDropletsSettings } from '../lensDroplets.js'
 import { withoutUndefined } from '../precipitation.js'
 import { shareBelowCeiling } from './ceiling.js'
+import { createLensDropletsNode } from './lensDropletsNodes.js'
 
 /** What `new LensDroplets(...)` takes: the settings (`LensDropletsSettings`) and the pass's `name`, `order` and `active`. */
 export interface LensDropletsOptions extends ScreenEffectOptions, LensDropletsSettings {}
@@ -41,101 +21,20 @@ export interface LensDropletsInspection extends ScreenEffectInspection {
 
 /** The render pass's order in the `radiance` stage: last, after bloom (0), as the drops sit on the lens. */
 export const LENS_DROPLETS_PASS_ORDER = 50
-/** The drops' sizes, as shares of `radius`: a few large ones over many small ones. */
-const DROP_LAYERS = [1, 0.55, 0.3]
-/** How long a drop lasts on the lens before it runs off, seconds, at most. */
-const DROP_LIFE_SECONDS = 9
-/**
- * How a drop maps what is behind it: a point at a share `r` of its radius from the centre shows the scene from the opposite
- * side, `REFRACTION + REFRACTION_AT_RIM·(1 - sqrt(1 - r²))` of the radius away. Upside down all over, bending most at the rim.
- */
-const REFRACTION = 0.5
-const REFRACTION_AT_RIM = 0.3
+/** How fast the drops that run go on an upright lens, on average, heights of the screen per second. */
+const RUN_SPEED = 0.12
 /** How long the lens stays dry, seconds, before the pass is dropped: a camera hovering at the ceiling does not rebuild every frame. */
 const DRY_SECONDS_BEFORE_DROP = 1
 
 const scratchPosition = new Vector3()
-
-type DropLayerInputs = {
-  point: Node<'vec2'>
-  share: number
-  layer: number
-  radius: Node<'float'>
-  wetness: Node<'float'>
-  offset: Node<'vec2'>
-  rim: Node<'float'>
-  covered: Node<'float'>
-}
-
-/** One layer of drops: the one drop of this layer under the pixel, if any, written into `offset`, `rim` and `covered`. */
-const accumulateDropLayer = ({ point, share, layer, radius: baseRadius, wetness, offset, rim, covered }: DropLayerInputs): void => {
-  const radius = baseRadius.mul(share)
-  // A cell three radii across holds at most one drop.
-  const cellSize = radius.mul(3)
-  const cell = floor(point.div(cellSize)).toConst()
-  const seed = cell.x
-    .add(4096)
-    .toUint()
-    .mul(uint(73856093))
-    .bitXor(cell.y.add(4096).toUint().mul(uint(19349663)))
-    .bitXor(uint((layer + 1) * 83492791))
-    .toConst()
-  // Each drop lives for a while, then the place stays dry for a while: its own phase and length.
-  const lifeSeconds = hash(seed.add(uint(3)))
-    .mul(DROP_LIFE_SECONDS * 0.6)
-    .add(DROP_LIFE_SECONDS * 0.4)
-  const cycles = time.div(lifeSeconds).add(hash(seed.add(uint(4))))
-  const age = fract(cycles)
-  // Each life lands somewhere else in the cell, or not at all.
-  const lifeSeed = seed.bitXor(floor(cycles).toUint().mul(uint(2654435761))).toConst()
-  // Centred so the largest drop (a third of the cell across) never overhangs its cell.
-  const centre = cell
-    .add(
-      vec2(hash(lifeSeed.add(uint(1))), hash(lifeSeed.add(uint(2))))
-        .mul(0.32)
-        .add(0.34),
-    )
-    .mul(cellSize)
-  const present = hash(lifeSeed).lessThan(wetness)
-  // Grows fast, lingers, evaporates.
-  const life = smoothstep(0, 0.05, age).mul(smoothstep(0.7, 1, age).oneMinus())
-  const size = radius.mul(life).mul(
-    hash(seed.add(uint(5)))
-      .mul(0.4)
-      .add(0.6),
-  )
-  const fromCentre = point.sub(centre).div(max(size, 1e-5)).toConst()
-  const distance = fromCentre.length()
-  const inside = present.and(distance.lessThan(1)).and(life.greaterThan(0))
-
-  If(inside, () => {
-    // A spherical cap: steeper towards the rim, where it bends the light most.
-    const height = sqrt(max(float(1).sub(dot(fromCentre, fromCentre)), 0))
-    const coverage = smoothstep(0.92, 1, distance).oneMinus()
-
-    // A drop on another hides what it covers, but its soft edge never cuts into the one beneath.
-    If(coverage.greaterThan(covered), () => {
-      offset.assign(
-        fromCentre
-          .mul(size)
-          .mul(
-            height
-              .oneMinus()
-              .mul(REFRACTION_AT_RIM)
-              .add(1 + REFRACTION),
-          )
-          .negate(),
-      )
-      rim.assign(smoothstep(0.75, 1, distance))
-      covered.assign(coverage)
-    })
-  })
-}
+const scratchEast = new Vector3()
+const scratchNorth = new Vector3()
+const scratchDown = new Vector3()
 
 /**
- * Raindrops on the camera's lens, as a screen effect at the end of the `radiance` stage: round drops that bend the picture
- * behind them (upside down, as a drop does), with a dark rim, coming and going over a few seconds. It renders the stage to
- * a half-float target to read it at the drops' offsets. It fades on the flat map and above `ceilingMeters`, and stands its
+ * Raindrops on the camera's lens, as a screen effect at the end of the `radiance` stage: uneven drops and beads that
+ * show the scene upside down and tiny, as real drops do, and a few that run down, wiping others off and leaving a trail. It
+ * renders the stage to a half-float target with mip levels to read it through the drops. It fades on the flat map and above `ceilingMeters`, and stands its
  * pass by while the lens stays dry there or at an amount of 0 (no texture rendered then).
  *
  * @example
@@ -149,6 +48,10 @@ export class LensDroplets extends ScreenEffect {
   protected readonly radius = uniform(0)
   /** The amount after the flat map's and the ceiling's fades. */
   protected readonly wetness = uniform(0)
+  /** Which way gravity pulls on the screen, y down, of length 1. */
+  protected readonly down = uniform(new Vector2(0, 1))
+  /** How far the running drops have run, heights of the screen. */
+  protected readonly travel = uniform(0)
   /** Seconds the lens has been dry (above the ceiling or on the flat map); past `DRY_SECONDS_BEFORE_DROP` the pass goes. */
   protected secondsDry = 0
   /** The stage rendered to a texture by the last build: rendered only while the drops draw (`syncPass`). */
@@ -215,6 +118,8 @@ export class LensDroplets extends ScreenEffect {
     const heightMeters = getHeightAboveEllipsoidMeters(scratchPosition.setFromMatrixPosition(camera.matrixWorld))
 
     this.wetness.value = this.amount.value * (1 - morph) * shareBelowCeiling(heightMeters, this.settingsValue.ceilingMeters)
+    if (this.wetness.value > 0) this.runDrops(camera, deltaSeconds)
+
     const wasDropped = this.secondsDry >= DRY_SECONDS_BEFORE_DROP
 
     this.secondsDry = this.wetness.value > 0 ? 0 : this.secondsDry + Math.min(Math.max(deltaSeconds, 0), 0.25)
@@ -224,9 +129,41 @@ export class LensDroplets extends ScreenEffect {
     return this.isDrawing && (this.wetness.value > 0 || !wasDropped)
   }
 
+  /** Runs the drops down the screen: as fast as gravity pulls along the lens, so not at all looking straight down. @hot */
+  protected runDrops(camera: Camera, deltaSeconds: number): void {
+    getEastNorthUpAxes(scratchPosition, scratchEast, scratchNorth, scratchDown)
+    scratchDown.negate().transformDirection(camera.matrixWorldInverse)
+    const alongLens = Math.sqrt(scratchDown.x * scratchDown.x + scratchDown.y * scratchDown.y)
+
+    // Looking straight up or down the direction is noise: it stays as it was.
+    if (alongLens > 0.05) this.down.value.set(scratchDown.x / alongLens, -scratchDown.y / alongLens)
+
+    this.travel.value += Math.min(Math.max(deltaSeconds, 0), 0.25) * RUN_SPEED * alongLens
+  }
+
+  /**
+   * The drops read the stage from its texture: its colour is evaluated only while they stand by. The base class evaluates
+   * it in both cases, which ran the sky, haze and clouds twice a pixel while the drops drew.
+   */
+  protected override buildWithStandby(inputs: RenderPassInputs): Node {
+    const drops = this.build(inputs) as Node<'vec4'>
+
+    return Fn(() => {
+      const result = vec4(0).toVar()
+
+      If(this.drawing.greaterThan(0.5), () => {
+        result.assign(drops)
+      }).Else(() => {
+        result.assign(vec4(inputs.color))
+      })
+
+      return result
+    })() as unknown as Node
+  }
+
   protected build({ color, disposeOnRebuild }: RenderPassInputs): Node {
-    // The stage as a texture, read at the drops' offsets.
-    const scene = rtt(color)
+    // The stage as a texture: a drop shows most of it in a few pixels, read from its mip levels.
+    const scene = rtt(color, null, null, { depthBuffer: false, generateMipmaps: true, minFilter: LinearMipmapLinearFilter })
 
     disposeOnRebuild(scene)
     // Rendered once now (compiling its shader with the rebuild, not when the drops first show), then only while they draw.
@@ -235,26 +172,14 @@ export class LensDroplets extends ScreenEffect {
     this.sceneTexture = scene
 
     return Fn(() => {
-      const result = vec4(scene).toVar()
+      // At its full size: without a level the GPU would work one out and blend two.
+      const result = vec4(scene.level(float(0))).toVar()
 
       If(this.wetness.greaterThan(0), () => {
-        const aspect = screenSize.x.div(screenSize.y)
-        // Square cells over the screen, in heights of the screen.
-        const point = vec2(screenUV.x.mul(aspect), screenUV.y).toConst()
-        const offset = vec2(0).toVar()
-        const rim = float(0).toVar()
-        const covered = float(0).toVar()
+        const { wetness, radius, down, travel } = this
+        const sampleScene = (uv: Node<'vec2'>, level: Node<'float'>): Node<'vec3'> => scene.sample(uv).level(level).rgb
 
-        DROP_LAYERS.forEach((share, layer) => {
-          accumulateDropLayer({ point, share, layer, radius: this.radius, wetness: this.wetness, offset, rim, covered })
-        })
-        If(covered.greaterThan(0), () => {
-          const sampled = scene.sample(clamp(screenUV.add(vec2(offset.x.div(aspect), offset.y)), 0, 1)).rgb
-          // The rim catches less light; the drop's body shows the scene a touch dimmer, as through water.
-          const through = sampled.mul(mix(float(0.92), float(0.45), rim))
-
-          result.assign(vec4(mix(result.rgb, through, covered), result.a))
-        })
+        result.rgb.assign(createLensDropletsNode({ color: result.rgb, sampleScene, wetness, radius, down, travel }))
       })
 
       return result

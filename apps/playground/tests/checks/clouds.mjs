@@ -4,7 +4,7 @@ import { OUT, analyse, open, results } from './harness.mjs'
 
 // No wind, so nothing moves between the screenshots that are compared. Not waiting for idle: tiles near the horizon
 // under the clouds can keep streaming for minutes on a CPU rasteriser.
-const ready = page =>
+export const ready = page =>
   page.waitForFunction(
     () => {
       const inspection = window.earth?.inspect()
@@ -23,16 +23,30 @@ const setCoverage = (page, coverage) =>
   page.evaluate(coverage => window.clouds.setSettings({ ...window.clouds.settings, windMetersPerSecond: 0, coverage }), coverage)
 const setInstalled = (page, installed) =>
   page.evaluate(installed => (installed ? window.earth.addPlugin(window.clouds) : window.earth.removePlugin(window.clouds)), installed)
+
+// The clouds are rebuilt over about 32 frames after a change, which can take longer than a fixed wait on WebGL 2.
+export const cloudsSettled = (page, frames = 40) =>
+  page.evaluate(
+    frames =>
+      new Promise(resolve => {
+        const next = () => (frames-- > 0 ? requestAnimationFrame(next) : resolve())
+
+        next()
+      }),
+    frames,
+  )
 // The share of pixels in a box whose luminance moved over 20 levels from the base screenshot (`base: true` keeps
-// this one as the base): what the clouds changed, whatever the ground and haze look like.
+// this one as the base): what the clouds changed, whatever the ground and haze look like. With `brighterThan`, the share
+// over that luminance instead, for white clouds over pale ground.
 const changedShareIn =
   name =>
-  async (page, label, { base = false, top = 0, bottom = 600, left = 0, right = 800 } = {}) => {
+  async (page, label, { base = false, top = 0, bottom = 600, left = 0, right = 800, brighterThan = null } = {}) => {
     // Adding or removing the plugin rebuilds the frame's composite, which compiles in the background (the previous one
     // stays on screen meanwhile): wait until it shows.
     await page.waitForTimeout(100)
     await page.waitForFunction(() => window.earth.inspect().shadersCompiling === 0, null, { timeout: 300_000, polling: 250 })
     await page.waitForTimeout(1500)
+    await cloudsSettled(page)
     const png = await page.screenshot()
 
     writeFileSync(new URL(`clouds-${name}-${label}.png`, OUT), png)
@@ -47,7 +61,7 @@ const changedShareIn =
     for (let y = ${top}; y < ${bottom}; y += 2) for (let x = ${left}; x < ${right}; x += 2) {
       const i = (y * width + x) * 4
       count++
-      if (Math.abs(luminance(px, i) - luminance(window.cloudsBase, i)) > 20) changed++
+      if (${brighterThan} !== null ? luminance(px, i) > ${brighterThan} : Math.abs(luminance(px, i) - luminance(window.cloudsBase, i)) > 20) changed++
     }
     return +(changed / count).toFixed(3)
   `,
@@ -90,6 +104,26 @@ const cloudsUnder = async (query, changedShare) => {
   return { under, sky }
 }
 
+// From orbit, what the ground's depth cut out of the clouds: holes that moved from frame to frame, and holes that stayed.
+const holesFromOrbit = async (page, changedShare) => {
+  // Drawn again one frame further round the eight ray offsets each time: the clouds stay the same.
+  const settled = []
+
+  for (let frame = 0; frame < 4; frame++) {
+    await page.evaluate(() => window.earth.requestFrame())
+    settled.push(await changedShare(page, `orbit-settled-${frame}`))
+  }
+
+  // Overcast, towards the limb, where the ground is seen at a slant and once cut the clouds away in blocks.
+  await setCoverage(page, 1)
+  const overcast = {
+    north: await changedShare(page, 'orbit-overcast', { left: 330, right: 470, top: 125, bottom: 165, brighterThan: 200 }),
+    south: await changedShare(page, 'orbit-overcast', { left: 330, right: 470, top: 435, bottom: 475, brighterThan: 200 }),
+  }
+
+  return { settled, overcast }
+}
+
 const cloudsInOrbit = async (query, changedShare) => {
   const orbit = await open(`/?fixtures&example=clouds&date=2026-06-21T13:00:00Z&cloudQuality=high${query}`)
 
@@ -104,6 +138,8 @@ const cloudsInOrbit = async (query, changedShare) => {
     await setCoverage(orbit.page, coverage)
     shares.set(coverage, await changedShare(orbit.page, `orbit-${coverage}`))
   }
+
+  const { settled, overcast } = await holesFromOrbit(orbit.page, changedShare)
 
   // A coverage map overcast west of the view's central meridian (-30°) and clear east of it: clouds on the left half.
   await orbit.page.evaluate(() => {
@@ -146,7 +182,10 @@ const cloudsInOrbit = async (query, changedShare) => {
   await orbit.page.evaluate(() => window.clouds.setCoverageMap(null))
   await orbit.page.evaluate(() => window.earth.setView('2d', { durationSeconds: 0 }))
   await orbit.page.waitForTimeout(500)
-  await ready(orbit.page)
+  // The flat map is all ground: a tile sharpening between the two pictures would count as cloud. The terrain only knows
+  // it has tiles to load once a frame has drawn the new view.
+  await cloudsSettled(orbit.page, 3)
+  await orbit.page.waitForFunction(() => !window.earth.terrain.loading, null, { timeout: 480_000, polling: 500 })
   await setInstalled(orbit.page, false)
   await changedShare(orbit.page, 'flat-none', { base: true })
   await setInstalled(orbit.page, true)
@@ -155,7 +194,7 @@ const cloudsInOrbit = async (query, changedShare) => {
 
   await orbit.page.close()
 
-  return { orbit, shares, map, flat, flatView }
+  return { orbit, shares, settled, overcast, map, flat, flatView }
 }
 
 /**
@@ -165,7 +204,7 @@ const cloudsInOrbit = async (query, changedShare) => {
  */
 export const cloudLayer = async (name, query) => {
   const changedShare = changedShareIn(name)
-  const { orbit, shares, map, flat, flatView } = await cloudsInOrbit(query, changedShare)
+  const { orbit, shares, settled, overcast, map, flat, flatView } = await cloudsInOrbit(query, changedShare)
 
   // Under the clouds, looking at the horizon: their bases change the sky over a clear one.
   const { under, sky } = await cloudsUnder(query, changedShare)
@@ -226,7 +265,7 @@ export const cloudLayer = async (name, query) => {
     await ground.page.close()
   }
 
-  results.push({ check: `clouds, ${name}`, shares: Object.fromEntries(shares), map, flat, flatView, sky, thick, shadow, errors })
+  results.push({ check: `clouds, ${name}`, shares: Object.fromEntries(shares), settled, overcast, map, flat, flatView, sky, thick, shadow, errors })
 }
 
 // The passes that draw: a screen effect standing by stays registered, drawing nothing.
@@ -266,7 +305,7 @@ const changedPrecipitationShare = async (page, name, label, { base = false } = {
     for (let y = 0; y < height * 0.3; y++) for (let x = 0; x < width * 0.9; x++) {
       const i = (y * width + x) * 4
       count++
-      if (Math.abs(luminance(px, i) - luminance(window.precipitationBase, i)) > 2) changed++
+      if (Math.abs(luminance(px, i) - luminance(window.precipitationBase, i)) > 0.5) changed++
     }
     return +(changed / count).toFixed(4)
   `,
@@ -277,8 +316,8 @@ const changedPrecipitationShare = async (page, name, label, { base = false } = {
  * `@earthkit/weather`'s rain and snow (`?example=weather`, no cloud layer so it settles fast): a dry weather draws no
  * pass (they stand by, registered once); rain draws one fused radiance pass whose streaks change the picture; snow keeps the same pass (uniforms only); a
  * downpour with lightning draws the flashes and the drops on the lens; a dry weather again stops them all. The passes
- * registered never change from the first frame: starting the rain compiles nothing. Shares are of sky pixels whose luminance moved over 2 levels from the dry picture
- * (the sea's waves move between any two pictures), against the noise of a second dry picture.
+ * registered never change from the first frame: starting the rain compiles nothing. Shares are of sky pixels whose luminance moved over half a level from the dry picture
+ * (snow barely stands out from an overcast sky; the sea's waves move between any two pictures), against the noise of a second dry picture.
  */
 export const precipitation = async (name, query) => {
   const { page, errors } = await open(`/?fixtures&example=weather&details=0&weather=overcast&cloudLayer=0&date=2026-06-21T13:00:00Z${query}`)
@@ -317,16 +356,29 @@ export const precipitation = async (name, query) => {
   await setWeather({ preset: 'overcast', cloudAltitudeMeters: 3000, precipitation: 'snow', precipitationMillimetersPerHour: 3 })
   result.snow = await changedShare('snow')
   result.snowKeptPass = await page.evaluate(() => window.earth.renderPasses.get('precipitation') === window.precipitationPass)
-  // A downpour with lightning: the lens gets wet, and the flashes come (60 a minute, so several within seconds).
+  // A downpour with lightning: the lens gets wet, and the flashes come (60 a minute, so several within seconds), each a bolt.
   await setWeather({ preset: 'overcast', cloudAltitudeMeters: 3000, precipitation: 'rain', precipitationMillimetersPerHour: 30, lightningFlashesPerMinute: 60 })
   result.storm = await changedShare('storm')
-  await page.waitForTimeout(4000)
+  // Once the weather has set the lightning (which resets what it does not follow), so the share holds.
+  await page.evaluate(() => [...window.earth.plugins].find(plugin => 'bolt' in plugin)?.setSettings({ boltShare: 1 }))
+  result.stormFlashesBefore = await page.evaluate(() => {
+    const { flashes, bolts } = window.earth.inspect().plugins.lightning?.details ?? {}
+
+    return { flashes, bolts }
+  })
+  // Two more flashes, however slowly the page draws (two seconds at 60 a minute, on average).
+  await page.waitForFunction(before => window.earth.inspect().plugins.lightning?.details.flashes >= before + 2, result.stormFlashesBefore.flashes ?? 0, {
+    timeout: 120_000,
+    polling: 250,
+  })
   result.stormPasses = await passes(page)
   result.stormRegistered = await registered(page)
   result.stormPlugins = await page.evaluate(() => {
     const { lightning, 'lens-droplets': lens } = window.earth.inspect().plugins
 
-    return { flashes: lightning?.details.flashes, wetness: lens?.details.wetness }
+    const boltShare = [...window.earth.plugins].find(plugin => 'bolt' in plugin)?.settings.boltShare
+
+    return { flashes: lightning?.details.flashes, bolts: lightning?.details.bolts, boltShare, wetness: lens?.details.wetness }
   })
   await setWeather({ preset: 'overcast', cloudAltitudeMeters: 3000 })
   result.dryAgain = await changedShare('dry-after')

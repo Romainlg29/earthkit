@@ -4,9 +4,8 @@
 ![status: beta](https://img.shields.io/badge/status-beta-yellow)
 [![docs](https://img.shields.io/badge/docs-earthkit-blue)](https://romainlg29.github.io/earthkit/)
 
-> **Beta:** APIs, defaults and behaviour may still change between `0.1.0-beta.*` releases without a deprecation period.
-> Pin an exact version and read the [release notes](https://github.com/Romainlg29/earthkit/releases) before upgrading. [Docs](https://romainlg29.github.io/earthkit/) · [Playground](https://romainlg29.github.io/earthkit/playground/) ·
-> [Report an issue](https://github.com/Romainlg29/earthkit/issues)
+[Docs](https://romainlg29.github.io/earthkit/docs/draw/) · [Playground](https://romainlg29.github.io/earthkit/playground/) · Beta: APIs can change between releases, so pin an
+exact version and keep every `@earthkit/*` package on the same one.
 
 Headless drawing and editing for [`@earthkit/globe`](https://github.com/Romainlg29/earthkit): points, line
 strings, polygons and shapes on the globe and the flat map, as GeoJSON. It is a plugin built only on the library's
@@ -44,15 +43,7 @@ Vanilla three.js: `earth.addPlugin(new Draw())`.
 
 ## Agent skills
 
-The package ships skills for coding agents in `skills/`:
-
-| Skill | Use when |
-| --- | --- |
-| `@earthkit/draw#draw-features` | an app lets users draw points, lines, polygons and shapes on the map |
-| `@earthkit/draw#edit-shapes` | users must reshape what they drew: vertices, push and pull, extrude |
-| `@earthkit/draw#edit-geojson-sources` | users must edit GeoJSON already on the map (an imported file) in place, with no second copy |
-
-Load one with `npx @tanstack/intent@latest load @earthkit/draw#draw-features`.
+`draw-features`, `edit-geojson-sources`, `edit-shapes`, in `skills/`: the setup, patterns and common mistakes, for coding agents and people.
 
 ## License
 

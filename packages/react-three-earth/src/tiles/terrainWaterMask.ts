@@ -1,5 +1,5 @@
 import type { Tile } from '3d-tiles-renderer'
-import { DataTexture, LinearFilter, Mesh, RedFormat, Texture, UnsignedByteType, Vector2, type Object3D } from 'three'
+import { DataTexture, LinearFilter, Mesh, RedFormat, UnsignedByteType, Vector2, type Object3D, type Texture } from 'three'
 import { clamp, float, fwidth, max, select, texture, uniform, uv, vec2 } from 'three/tsl'
 import type { Node } from 'three/webgpu'
 
@@ -20,6 +20,8 @@ export interface TerrainWaterMaskState {
   readonly uvOffset: Vector2
   /** Elevation mode: heights at or below it are water, metres. */
   readonly seaLevelMeters: number
+  /** False for a mask that is land all over: the tile shows no water. True when unknown. */
+  readonly mayHoldWater: boolean
 }
 
 const WATER_MASK_STATE = Symbol('WATER_MASK_STATE')
@@ -35,7 +37,21 @@ export const getTerrainWaterMaskState = (object: Object3D): TerrainWaterMaskStat
   return (object as WaterMaskMesh)[WATER_MASK_STATE]
 }
 
-const emptyTexture = new Texture()
+/** A mask as the node samples it. */
+const createMask = (water: Uint8Array<ArrayBuffer>, width: number): DataTexture => {
+  const mask = new DataTexture(water, width, width, RedFormat, UnsignedByteType)
+
+  mask.minFilter = LinearFilter
+  mask.magFilter = LinearFilter
+  mask.generateMipmaps = false
+  mask.flipY = false
+  mask.needsUpdate = true
+
+  return mask
+}
+
+// The tiles' masks' format: three writes a texture's channel count into the shader, so another compiles the terrain twice.
+const emptyTexture = createMask(new Uint8Array(1), 1)
 const zero = new Vector2(0, 0)
 const one = new Vector2(1, 1)
 
@@ -214,7 +230,7 @@ export class TerrainWaterMaskPlugin {
 
       this.ownedTextures.set(tile, texture)
 
-      return { mode: WaterMaskMode.Texture, texture, uvScale: one.clone(), uvOffset: zero.clone(), seaLevelMeters: 0 }
+      return { mode: WaterMaskMode.Texture, texture, uvScale: one.clone(), uvOffset: zero.clone(), seaLevelMeters: 0, mayHoldWater: hasWater(texture) }
     }
 
     // A tile the imagery split from its parent (`ImageOverlayPlugin`): same mesh, cut up, its `uv` still the parent's.
@@ -227,9 +243,37 @@ export class TerrainWaterMaskPlugin {
 
   protected fallbackState(): TerrainWaterMaskState {
     return this.seaLevelMeters === null
-      ? { mode: WaterMaskMode.None, texture: null, uvScale: one.clone(), uvOffset: zero.clone(), seaLevelMeters: 0 }
-      : { mode: WaterMaskMode.Elevation, texture: null, uvScale: one.clone(), uvOffset: zero.clone(), seaLevelMeters: this.seaLevelMeters }
+      ? { mode: WaterMaskMode.None, texture: null, uvScale: one.clone(), uvOffset: zero.clone(), seaLevelMeters: 0, mayHoldWater: false }
+      : { mode: WaterMaskMode.Elevation, texture: null, uvScale: one.clone(), uvOffset: zero.clone(), seaLevelMeters: this.seaLevelMeters, mayHoldWater: true }
   }
+}
+
+const hasWater = (mask: DataTexture): boolean => (mask.image.data as Uint8Array).some(value => value > 0)
+
+/** A tile's region (radians, then its lowest and highest metres), as the terrain plugins fit it to its heights. */
+type RegionVolume = { boundingVolume?: { region?: number[] }; engineData?: { scene?: Object3D | null } }
+
+/**
+ * Whether a loaded terrain tile may show water, as `terrainWaterMask` would read it: a mask with some, or ground that
+ * reaches down to the sea level.
+ *
+ * @internal
+ */
+export const mayTileHoldWater = (tile: object): boolean => {
+  const { boundingVolume, engineData } = tile as RegionVolume
+  const lowestMeters = boundingVolume?.region?.[4] ?? -Infinity
+  let holds = false
+
+  engineData?.scene?.traverse(object => {
+    const state = getTerrainWaterMaskState(object)
+
+    if (state === undefined || !state.mayHoldWater) return
+
+    // The node's slack: a quarter metre over the sea level, and about a pixel of antialiasing beyond.
+    if (state.mode !== WaterMaskMode.Elevation || lowestMeters <= state.seaLevelMeters + 1) holds = true
+  })
+
+  return holds
 }
 
 const tileUri = (tile: Tile): string | undefined => {
@@ -272,13 +316,5 @@ export const toMaskTexture = (map: { image: { data: Uint8Array; width: number } 
 
   for (let index = 0; index < water.length; index++) water[index] = 255 - data[index * 2]!
 
-  const result = new DataTexture(water, width, width, RedFormat, UnsignedByteType)
-
-  result.minFilter = LinearFilter
-  result.magFilter = LinearFilter
-  result.generateMipmaps = false
-  result.flipY = false
-  result.needsUpdate = true
-
-  return result
+  return createMask(water, width)
 }

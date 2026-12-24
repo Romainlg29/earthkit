@@ -3,7 +3,8 @@ import { MeshBasicNodeMaterial, type WebGPURenderer } from 'three/webgpu'
 import { describe, expect, it, vi } from 'vitest'
 
 import { QuantizedMeshSource } from '../src/core/sources.js'
-import { Terrain, TERRAIN_LAYER } from '../src/core/Terrain.js'
+import { Terrain } from '../src/core/Terrain.js'
+import { TERRAIN_LAYER } from '../src/core/terrainSupport.js'
 
 describe('Terrain.renderTiles, drawing tiles alone', () => {
   it('draws the tiles alone with the material given, without walking or changing the app scene, then puts the renderer back', () => {

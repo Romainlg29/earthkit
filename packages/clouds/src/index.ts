@@ -5,6 +5,9 @@ export {
   CLOUD_SLOWEST_FRAME_SECONDS,
   CIRRUS_OPTICAL_DEPTH_SHARE,
   CLOUD_TYPES,
+  CLOUD_GIVE_UP_FRAME_SECONDS,
+  CLOUD_LOW_RESOLUTION_SCALES,
+  CLOUD_ULTRA_RESOLUTION_SCALES,
   CLOUD_VOLUME_FADE_SHARE,
   CLOUD_VOLUME_RANGE_METERS,
   cloudDriftMeters,
@@ -21,6 +24,7 @@ export {
   type CloudType,
 } from './cloudSettings.js'
 export { Clouds } from './Clouds.js'
+export { type CloudTransmittanceAlongRay, type CloudTransmittanceOptions } from './cloudTransmittance.js'
 export { type CloudViewNodes } from './cloudNodes.js'
 export {
   CLOUD_ASYMMETRY,

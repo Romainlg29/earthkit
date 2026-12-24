@@ -1,0 +1,15 @@
+{
+  "title": "Physics",
+  "description": "@earthkit/physics: solid ground for a physics engine",
+  "icon": "Box",
+  "root": true,
+  "pages": [
+    "index",
+    "---[BookOpen]Guides---",
+    "...guides",
+    "---[Play]Examples---",
+    "...examples",
+    "---[Braces]Reference---",
+    "...reference"
+  ]
+}

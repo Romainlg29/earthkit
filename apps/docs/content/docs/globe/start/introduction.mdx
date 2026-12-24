@@ -25,16 +25,25 @@ markers and a physically based atmosphere, on WebGPU with three's WebGL 2 fallba
 
 | Package | What it adds |
 | --- | --- |
-| `@earthkit/globe` | The engine: terrain, imagery, map styles, buildings, labels, markers, atmosphere, camera and controls. |
+| `@earthkit/globe` | The engine: terrain, imagery, 3D Tiles, map styles, buildings, labels, markers, atmosphere, camera and controls. |
 | `@earthkit/draw` | Drawing and editing points, lines and polygons on the terrain. |
 | `@earthkit/measure` | Geodesic distances and areas, and elevation profiles. |
 | `@earthkit/geocoder` | Place search, with a headless combobox hook. |
 | `@earthkit/compare` | A swipe between two imagery layers. |
+| `@earthkit/tracks` | Moving objects from timed positions, live or recorded, with trails. |
+| `@earthkit/data-layers` | Wind particles, arcs, columns, flow lines and a longitude and latitude grid. |
+| `@earthkit/analysis` | Terrain analysis: what is in view, hours of sunshine, cut and fill, contour lines. |
+| `@earthkit/geotiff` | GeoTIFF and cloud-optimised GeoTIFF imagery, with no tile server. |
 | `@earthkit/terrain-style` | Stylised terrain from expressions over elevation, slope and aspect. |
-| `@earthkit/water` | A physically based sea. |
+| `@earthkit/water` | A physically based sea, and flowing rivers and lakes. |
+| `@earthkit/boats` | Boats that float on that sea and leave wakes. |
 | `@earthkit/clouds` | A global cloud layer, lit by the atmosphere. |
-| `@earthkit/scatter` | Your own models scattered over the ground: trees, rocks, grass. |
-| `@earthkit/weather` | One weather setting that drives the clouds, the sea and the haze. |
+| `@earthkit/scatter` | Grass, and your own models scattered over the ground: trees, rocks. |
+| `@earthkit/weather` | One weather setting that drives the clouds, the sea, the haze and the rain or snow. |
+| `@earthkit/controls` | Walking, drone flight and orbiting, by keyboard, mouse or gamepad. |
+| `@earthkit/physics` | Solid ground for a physics engine, with a Rapier adapter. |
+| `@earthkit/postprocessing` | Bloom, colour grading, a vignette, and a base class for your own effects. |
+| `@earthkit/baked-atmosphere` | The default sky's textures in a file, for a faster first visit. |
 
 Each plugin is built only on the globe's public API, so anything they do, your app can do too.
 

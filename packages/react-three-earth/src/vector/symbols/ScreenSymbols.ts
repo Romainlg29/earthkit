@@ -5,6 +5,7 @@ import { BackgroundCompilationGroup, waitingForFirstDraw } from '../../core/back
 import { screenClipPlane, setScreenClipMask } from '../../core/screenClip.js'
 import type { SymbolEffectDefinition, SymbolEffectRegistry } from '../../plugins/symbolEffects.js'
 import { computeViewTilePyramid } from '../CameraTilePyramid.js'
+import { holdTile, refreshTiles, releaseLeases, tilesOverlap, type LeasedTilesOwner } from '../leasedTiles.js'
 import type { MapStyleSummary, ScreenLabelHit, SymbolMesh, TileRequest } from '../worker/types.js'
 import { LabelProjector } from './LabelProjector.js'
 import { getScreenLabels, hitScreenLabels, type ScreenLabelInspection } from './screenLabels.js'
@@ -13,7 +14,7 @@ import { createSymbolMaterial, createSymbolTileMesh, SymbolStateTexture, type Sy
 import { SymbolPlacement } from './SymbolPlacement.js'
 import { writeSymbolState } from './symbolStateWriter.js'
 import type { ScreenSymbolsHost, ScreenSymbolsInspection, SymbolFrame } from './screenSymbolTypes.js'
-import { createSymbolTile, fillTileSymbols, overlaps, symbolTileRequests, type LabelCandidate, type SymbolTile } from './symbolTiles.js'
+import { createSymbolTile, fillTileSymbols, symbolTileRequests, type LabelCandidate, type SymbolTile } from './symbolTiles.js'
 import { TerrainOcclusion } from './TerrainOcclusion.js'
 
 export type { ScreenLabelInspection } from './screenLabels.js'
@@ -49,6 +50,15 @@ export class ScreenSymbols {
   protected readonly compilationGroup = new BackgroundCompilationGroup()
   protected readonly host: ScreenSymbolsHost
   protected readonly tiles = new Map<string, SymbolTile>()
+  /** What `leasedTiles.ts` holds and refreshes the tiles with. */
+  protected readonly leased: LeasedTilesOwner<SymbolTile> = {
+    tiles: this.tiles,
+    acquire: request => this.host.acquireSymbolTile(request),
+    place: (tile, bucket) => this.setTileSymbols(tile, bucket?.symbols ?? null),
+    content: 'labels',
+    advice: "the tile decodes and the style's glyphs URL answers",
+  }
+
   protected readonly placement: SymbolPlacement
   protected readonly state = new SymbolStateTexture()
   /** Per line label glyph: screen position and angle. */
@@ -67,7 +77,7 @@ export class ScreenSymbols {
   protected lastPlacementMilliseconds = -Infinity
   /** Something changed since the last placement: tiles, heights, the camera. */
   protected placementDue = true
-  /** Requested tiles still loading, while `chooseDrawnTiles` runs (emptied after). */
+  /** Requested tiles not drawn yet, while `chooseDrawnTiles` runs (emptied after). */
   protected readonly waitingTiles: SymbolTile[] = []
   /** The labels projected this frame, reused (emptied when the frame ends). */
   protected readonly frameCandidates: LabelCandidate[] = []
@@ -163,9 +173,13 @@ export class ScreenSymbols {
     return waitingForFirstDraw(this.compilationGroup, this.object)
   }
 
-  /** True while symbol tiles the camera asks for are still being processed. */
+  /** True while symbol tiles the camera asks for are still being processed, or wait to take over from older ones. */
   get loading(): boolean {
-    for (const key of this.requestedKeys) if (this.tiles.get(key)?.loaded !== true) return true
+    for (const key of this.requestedKeys) {
+      const tile = this.tiles.get(key)
+
+      if (tile === undefined || !tile.loaded || tile.arriving) return true
+    }
 
     return false
   }
@@ -206,7 +220,7 @@ export class ScreenSymbols {
     const tilesChanged = this.tilesChanged
 
     this.tilesChanged = false
-    this.chooseDrawnTiles()
+    this.chooseDrawnTiles(morphing || !this.placementWaits(frame), morphing)
     // A tile that arrives asks for its own frame.
     if (this.isIdle(frame, cameraMoved, tilesChanged, morphing)) return false
 
@@ -295,9 +309,7 @@ export class ScreenSymbols {
     candidates.length = 0
     if (!morphing) needsFrame = this.projectLabels(frame, candidates) || needsFrame
 
-    const placementWaits = this.placementDue && frame.timeMilliseconds - this.lastPlacementMilliseconds < PLACEMENT_INTERVAL_MILLISECONDS
-
-    if (this.placementDue && !placementWaits) this.placeLabels(frame, candidates, morphing)
+    if (this.placementDue && !this.placementWaits(frame)) this.placeLabels(frame, candidates, morphing)
 
     this.fading = this.placement.fade(frame.deltaSeconds)
     needsFrame = this.fading || needsFrame
@@ -305,6 +317,11 @@ export class ScreenSymbols {
     candidates.length = 0
 
     return needsFrame || this.pyramidDue || this.placementDue || this.loading
+  }
+
+  /** @hot */
+  protected placementWaits(frame: SymbolFrame): boolean {
+    return frame.timeMilliseconds - this.lastPlacementMilliseconds < PLACEMENT_INTERVAL_MILLISECONDS
   }
 
   /**
@@ -347,29 +364,7 @@ export class ScreenSymbols {
    * its labels until the new ones arrive.
    */
   refresh(matches: (request: TileRequest) => boolean): void {
-    for (const tile of this.tiles.values()) {
-      if (!matches(tile.request)) continue
-
-      tile.refresh?.release()
-      const refresh = this.host.acquireSymbolTile(tile.request)
-
-      tile.refresh = refresh
-      refresh.promise.then(
-        ({ bucket }) => {
-          if (tile.refresh !== refresh || this.tiles.get(tile.key) !== tile) return
-
-          tile.lease.release()
-          tile.lease = refresh
-          tile.refresh = null
-          this.setTileSymbols(tile, bucket.symbols ?? null)
-        },
-        () => {
-          if (tile.refresh === refresh) tile.refresh = null
-
-          refresh.release()
-        },
-      )
-    }
+    refreshTiles(this.leased, matches)
   }
 
   /**
@@ -447,32 +442,13 @@ export class ScreenSymbols {
   }
 
   protected addTile(key: string, request: TileRequest): void {
-    const lease = this.host.acquireSymbolTile(request)
-    const tile = createSymbolTile(key, request, lease)
-
-    this.tiles.set(key, tile)
-    lease.promise.then(
-      ({ bucket }) => {
-        // Replaced meanwhile: by another tile, or by a refresh that finished first.
-        if (this.tiles.get(key) !== tile || tile.lease !== lease) return
-
-        this.setTileSymbols(tile, bucket.symbols ?? null)
-      },
-      error => {
-        if (this.tiles.get(key) !== tile || tile.lease !== lease || (error as Error | undefined)?.name === 'AbortError') return
-
-        // A failed tile shows nothing; it is asked for again once the camera leaves and comes back.
-        console.warn(
-          `MapStyleSource: labels of tile ${request.z}/${request.x}/${request.y} could not be processed (${(error as Error).message}). Check that the tile decodes and the style's glyphs URL answers; the tile is retried when it comes back into view.`,
-        )
-        this.setTileSymbols(tile, null)
-      },
-    )
+    holdTile(this.leased, createSymbolTile(key, request, this.host.acquireSymbolTile(request)))
   }
 
   /** Puts a tile's (new) labels in place: geographic anchors, GPU mesh, state slots. */
   protected setTileSymbols(tile: SymbolTile, symbols: SymbolMesh | null): void {
     this.releaseTileDrawing(tile)
+    tile.arrived = false
     const drawable = fillTileSymbols(tile, symbols)
 
     this.tilesChanged = true
@@ -497,33 +473,30 @@ export class ScreenSymbols {
   }
 
   /**
-   * Draws the requested tiles that loaded, and keeps drawing older tiles that overlap a requested tile still
-   * loading (its parent or children), so labels do not blink while zooming. Releases the rest.
+   * Draws the requested tiles that loaded, and keeps drawing older tiles that overlap one not drawn yet (its parent or
+   * children). Tiles change places only when `canPlace`, in a frame that places labels: a label has no fade state in its
+   * new tile until then, and would blink. Releases the rest.
    *
    * @hot
    */
-  protected chooseDrawnTiles(): void {
-    const waiting = this.collectWaitingTiles()
+  protected chooseDrawnTiles(canPlace: boolean, morphing: boolean): void {
+    const waiting = this.collectWaitingTiles(canPlace, morphing)
     let drawnCount = 0
 
     // Deleting the current entry while iterating a Map is safe.
     for (const tile of this.tiles.values()) {
-      const requested = this.requestedKeys.has(tile.key)
-      const drawn = requested ? tile.loaded : tile.loaded && tile.drawn && standsIn(tile, waiting)
+      const leaves = !this.requestedKeys.has(tile.key) && !(tile.drawn && standsIn(tile, waiting))
 
-      if (!drawn && !requested) {
+      if (leaves && tile.drawn) this.placementDue = true
+
+      if (leaves && (canPlace || !tile.drawn)) {
         this.releaseTile(tile)
         this.tiles.delete(tile.key)
         this.tilesChanged = true
         continue
       }
 
-      if (drawn !== tile.drawn) this.placementDue = true
-
-      tile.drawn = drawn
-      if (tile.mesh !== null) tile.mesh.visible = drawn
-
-      if (drawn) drawnCount++
+      if (tile.drawn) drawnCount++
     }
 
     waiting.length = 0
@@ -531,18 +504,43 @@ export class ScreenSymbols {
   }
 
   /**
-   * The requested tiles still loading, in `waitingTiles`.
+   * Draws a loaded tile, once its labels can take over from those of the older tiles it replaces.
    *
    * @hot
    */
-  protected collectWaitingTiles(): SymbolTile[] {
+  protected showTile(tile: SymbolTile, canPlace: boolean, morphing: boolean): void {
+    this.placementDue = true
+    tile.arriving = !morphing && !(canPlace && (tile.arrived || tile.symbols === null)) && this.replacesDrawnTile(tile)
+    tile.drawn = !tile.arriving
+    if (tile.mesh !== null) tile.mesh.visible = tile.drawn
+  }
+
+  /** @hot */
+  protected replacesDrawnTile(tile: SymbolTile): boolean {
+    for (const other of this.tiles.values()) {
+      if (other.drawn && !this.requestedKeys.has(other.key) && other.request.sourceId === tile.request.sourceId && tilesOverlap(tile, other)) return true
+    }
+
+    return false
+  }
+
+  /**
+   * Draws the requested tiles that can be, and returns the others, in `waitingTiles`.
+   *
+   * @hot
+   */
+  protected collectWaitingTiles(canPlace: boolean, morphing: boolean): SymbolTile[] {
     const waiting = this.waitingTiles
     let waitingCount = 0
 
     for (const key of this.requestedKeys) {
       const tile = this.tiles.get(key)
 
-      if (tile !== undefined && !tile.loaded) waiting[waitingCount++] = tile
+      if (tile === undefined) continue
+
+      if (tile.loaded && !tile.drawn) this.showTile(tile, canPlace, morphing)
+
+      if (!tile.drawn) waiting[waitingCount++] = tile
     }
 
     waiting.length = waitingCount
@@ -551,9 +549,7 @@ export class ScreenSymbols {
   }
 
   protected releaseTile(tile: SymbolTile): void {
-    tile.lease.release()
-    tile.refresh?.release()
-    tile.refresh = null
+    releaseLeases(tile)
     this.releaseTileDrawing(tile)
   }
 
@@ -613,7 +609,7 @@ export class ScreenSymbols {
 }
 
 /**
- * Whether an older tile stands in for a requested one still loading: the same source, overlapping.
+ * Whether an older tile stands in for a requested one not drawn yet: the same source, overlapping.
  *
  * @hot
  */
@@ -621,7 +617,7 @@ const standsIn = (tile: SymbolTile, waiting: SymbolTile[]): boolean => {
   for (let index = 0; index < waiting.length; index++) {
     const other = waiting[index]!
 
-    if (other.request.sourceId === tile.request.sourceId && overlaps(tile, other)) return true
+    if (other.request.sourceId === tile.request.sourceId && tilesOverlap(tile, other)) return true
   }
 
   return false

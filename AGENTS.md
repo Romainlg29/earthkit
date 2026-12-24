@@ -7,13 +7,13 @@ instead.
 ## Layout
 
 - `packages/react-three-earth`: the library. Names are exported by subpath (`@earthkit/globe`, `/react`, `/nodes`, `/rendering`,
-  `/plugin`, `/atmosphere`, `/tiles`, `/vector`, `/geodesy`): the entry files are `src/index.ts`, `src/react/index.tsx`, `src/nodes.ts`,
-  `src/rendering.ts`, `src/plugin.ts`, `src/atmosphere/index.ts`, `src/tiles/index.ts`, `src/vector/index.ts` and `src/geodesy.ts`. A new
+  `/plugin`, `/atmosphere`, `/tiles`, `/vector`, `/geodesy`, `/query`): the entry files are `src/index.ts`, `src/react/index.tsx`, `src/nodes.ts`,
+  `src/rendering.ts`, `src/plugin.ts`, `src/atmosphere/index.ts`, `src/tiles/index.ts`, `src/vector/index.ts`, `src/geodesy.ts` and `src/query/index.ts`. A new
   export goes in the entry that fits what it is for. Plugin packages split the same way (`@earthkit/water/physics` and `/nodes`,
-  `@earthkit/draw/geometry`, `@earthkit/boats/hull`, `@earthkit/scatter/placement`); an entry is `src/<subpath>.ts` or
-  `src/<subpath>/index.ts`, which is where `validate:skills` looks for it.
-  - `src/core`: vanilla three.js classes (`Earth`, `Terrain`, `Imagery`, `Atmosphere`, `EarthViewControls` and its camera controllers,
-    sources, camera helpers). Exported from `src/index.ts`.
+  `@earthkit/draw/geometry`, `@earthkit/boats/hull`, `@earthkit/scatter/placement` and `/grass`, `@earthkit/physics/rapier`); an entry is `src/<subpath>.ts` or
+  `src/<subpath>/index.ts`, which is where `check:examples` looks for it.
+  - `src/core`: vanilla three.js classes (`Earth`, `Terrain`, `Tileset`, `Imagery`, `Atmosphere`, `EarthViewControls` and its camera controllers,
+    sources, camera helpers). Exported from `src/index.ts`. `src/core/tileset` holds the 3D Tiles layer's parts (placement on both views, node materials, points, splats).
   - `src/react`: R3F v10 components and hooks wrapping the core classes. Exported from `src/react/index.tsx`.
   - `src/atmosphere`: Bruneton 2017 precomputed scattering in TSL, solar ephemeris.
   - `src/tiles`: 3DTilesRenderer plugins; `src/tiles/imagery` is the GPU imagery compositor.
@@ -28,20 +28,38 @@ instead.
   plugin on `@earthkit/draw` and the public API. Ships its skill in `packages/measure/skills/`.
 - `packages/compare`: `@earthkit/compare`, a headless swipe comparison as a plugin on the public API: `before` and
   `after` imagery layers clipped to either side of a line (`Imagery.screenClip`), with a slider handle. Ships its skill.
+- `packages/tracks`: `@earthkit/tracks`, moving objects as a plugin on the public API: tracks smoothed between timed
+  samples (`src/Track.ts`), a clock for playback and live data, instanced models (`GeographicInstances`) and GPU trails
+  (`GeographicLines`). Ships no model. Ships its skill in `packages/tracks/skills/`.
+- `packages/data-layers`: `@earthkit/data-layers`, data drawn over the map as plugins on the public API: `WindParticles` over a
+  `VectorField`, `Arcs`, `FlowLines` (both on `src/LineLayer.ts`), `Columns` and the draped `Graticule`. Ships its skills in
+  `packages/data-layers/skills/`.
+- `packages/analysis`: `@earthkit/analysis`, terrain analysis as plugins on the public API: `Viewshed` and `SunHours` (both on
+  `src/GridAnalysis.ts`: heights read and worked on over frames, painted as a draped layer), `LineOfSight`, `Contours` in the terrain's
+  shader, and the same as plain functions (`src/compute*.ts`). Ships its skill in `packages/analysis/skills/`.
+- `packages/geotiff`: `@earthkit/geotiff`, GeoTIFF imagery as an `ImagerySource` on the public API, over geotiff.js: a worker
+  (`src/geoTiffWorker.ts`) reads the parts in view (`src/GeoTiffReader.ts`) and reprojects them (`src/tilePlan.ts`). Ships its skill in
+  `packages/geotiff/skills/`.
 - `packages/terrain-style`: `@earthkit/terrain-style`, stylised terrain: MapLibre-style expressions over elevation, slope
   and aspect compiled to TSL for a terrain material, with presets. Ships its skill in `packages/terrain-style/skills/`.
 - `packages/water`: `@earthkit/water`, a physically based sea as a plugin on the public API (a terrain shading over
-  `terrainWaterMask`): colour from the water's optics (`src/optics.ts`), gloss and whitecaps from the wind, presets. Ships
-  its skill in `packages/water/skills/`.
+  `terrainWaterMask`): colour from the water's optics (`src/optics.ts`), gloss and whitecaps from the wind, presets. Its `InlandWater`
+  (`src/inland`) draws rivers and lakes from map features through camera-centred flow maps (`flowField.ts`). Ships
+  its skills in `packages/water/skills/`.
 - `packages/boats`: `@earthkit/boats`, boats on an `@earthkit/water` sea as plugins on the public API: a hull that floats
   (`WaveBuoyancy`), moves on its own, and presses the water with its displaced weight (`WavePressure`), so its wake comes
   from the water's interactive waves (`src/hull.ts` for the hull model). Ships no model. Ships its skill in `packages/boats/skills/`.
+- `packages/physics`: `@earthkit/physics`, solid ground for a physics engine as a plugin on the public API: `GroundCollision`
+  reads the terrain around each tracked body into patches of heights in a local frame (x east, y north, z up) and reads
+  them again as tiles or terrain edits change; the engine sits behind `GroundPhysics` (`src/rapier.ts` for Rapier, whose
+  module the app passes in). Ships its skill in `packages/physics/skills/`.
 - `packages/clouds`: `@earthkit/clouds`, a global cloud layer as a plugin on the public API (a `radiance` render pass that
   meets a shell over the ellipsoid per pixel): procedural coverage from fractal noise by default, lit and hazed by the
   atmosphere. Ships its skill in `packages/clouds/skills/`.
 - `packages/scatter`: `@earthkit/scatter`, ground scattering as a plugin on the public API: the app's geometry placed per
   terrain tile (or per mesh of an app's `surface`) in a worker (`src/placementTask.ts`) from a seeded block hierarchy over the globe (`src/placement.ts`),
-  drawn instanced per tile and thinned with distance. Ships no objects. Ships its skill in `packages/scatter/skills/`.
+  drawn instanced per tile and thinned with distance. Ships no objects. Its `<Grass>` (`src/grass`, `@earthkit/scatter/grass`) is a plugin of its own: a
+  quadtree of blade chunks around the camera on a `GroundPlane`, stood on the terrain by a top-down map, and a meadow shading past them. Ships its skill in `packages/scatter/skills/`.
 - `packages/weather`: `@earthkit/weather`, one weather setting (cloud cover, wind, haze, fog, rain or snow, from presets)
   mapped onto the public settings of `@earthkit/clouds`, `@earthkit/water`, `AtmosphereParameters.fromAerosol` and the
   height fog; installs nothing. Its rain and snow, lightning and lens droplets are `ScreenEffect`s in `src/effects` (`@earthkit/weather/effects`,
@@ -49,7 +67,7 @@ instead.
   Ships its skill in `packages/weather/skills/`.
 - `packages/controls`: `@earthkit/controls`, camera controllers on the public `CameraController` interface:
   `FirstPersonController`, `FlyController`, `OrbitTargetController`, the `LookController` base (pointer look, held keys)
-  and helpers (`KeyState`, `PointerLook`, terrain height without a raycast). Ships its skill in `packages/controls/skills/`.
+  and helpers (`KeyState`, `PointerLook`, `GamepadInput`, terrain height without a raycast). Ships its skill in `packages/controls/skills/`.
 - `packages/postprocessing`: `@earthkit/postprocessing`, screen effects as plugins on the public API: `ScreenEffect` (one
   effect, one render pass, off at no cost) and `Bloom`, `ColorGrading`, `Vignette` built on it. Other packages write their own
   effects on `ScreenEffect`. Ships its skill in `packages/postprocessing/skills/`.
@@ -80,14 +98,14 @@ instead.
   sets a property of its parent's class (`<Terrain>` the earth's terrain); the React layer only wires them to R3F (scheduler,
   render pipeline, context). A component inside `<Canvas>` that needs the instance reads it from the provider.
 - Composable JSX: layers hold source components (`<Terrain><QuantizedMeshSource /></Terrain>`).
-- Every export of the entry points has a JSDoc description and, for a function, class, component or hook, a fenced `@example` with its imports (`jsdoc-js/require-jsdoc` and `require-example` in `.oxlintrc.json`, per file list: add the files of a package you document). `pnpm check:examples` (per package) typechecks them against the source; `@internal` marks an export that is not public.
+- Every export of the entry points has a JSDoc description and, for a function, class, component or hook, a fenced `@example` with its imports (`jsdoc-js/require-jsdoc` and `require-example` in `.oxlintrc.json`, per file list: add the files of a package you document). `pnpm check:examples` typechecks them against the source; `@internal` marks an export that is not public.
 - Errors and warnings state the fix (`<RasterTileSource> must sit inside <Imagery>`).
 - The library makes no network request of its own; every URL comes from the app.
 - Performance floor: 60 fps on a Pixel, constant 60 fps on an iPhone. When writing or optimizing hot paths, follow
   [`.claude/skills/optimize-javascript/SKILL.md`](.claude/skills/optimize-javascript/SKILL.md) for JavaScript/TypeScript and
   [`.claude/skills/optimize-webgpu/SKILL.md`](.claude/skills/optimize-webgpu/SKILL.md) for WebGPU and render code.
 - three is pinned to r187, 3d-tiles-renderer to 0.5.4 and @mapbox/tiny-sdf to 2.3.0: some code overrides their private APIs
-  (`composeRegionsOnGpu.ts`, `ImageOverlayPlugin.ts`, `MapStyleOverlay.setRegionVisible`, `regionVisibility.ts`; `Earth.hasListeners` reads three's `EventDispatcher._listeners`; `enableBackgroundCompilation` wraps three's `Pipelines.getForRender`, `_releasePipeline`, `_releaseProgram` and `dispose` and the backend's `destroyPipeline` and `@earthkit/clouds` marks the material of an `RTTNode`'s `_quadMesh`; `GlyphProvider.drawLocal` sets TinySDF's untyped `ctx.font` for clusters; `@earthkit/water`'s `computeGroupMilliseconds` reads three's compute timestamp pool and its `c:<call>:<ids>:f<frame>` keys). Re-check those when bumping.
+  (`composeRegionsOnGpu.ts`, `ImageOverlayPlugin.ts`, `MapStyleOverlay.setRegionVisible`, `regionVisibility.ts`; `Earth.hasListeners` reads three's `EventDispatcher._listeners`; `releaseFrameBufferTargets` clears `Renderer._frameBufferTargets` and `_quadCache`; `discardMultisampledColor` wraps `copyFramebufferToTexture` and relies on the target's `storeMultisampledColorBuffer`; `createSharedProgramCacheKey` replaces `customProgramCacheKey` on terrain materials; `enableBackgroundCompilation` wraps three's `Pipelines.getForRender`, `_releasePipeline`, `_releaseProgram` and `dispose` and the backend's `destroyPipeline` and `@earthkit/clouds` marks the material of an `RTTNode`'s `_quadMesh`; `src/core/tileset/splatMesh.ts` frees `GaussianSplat`'s `_buffers`, `_sort` and `_sphericalHarmonicsComputeNode`, wraps its two vertex shaders (`_sphericalHarmonicsVertexNode`, `_precomputedSphericalHarmonicsVertexNode`) and reads `_sort.orderRead`, `splatColor.ts` its varying `vSplatColor` and `splatDepth.ts` its `_buffers`; `Tileset` switches 3DTilesRenderer's untyped `accelerateRaycast`; `FailedTextureRetry` calls `ImageOverlayPlugin._fetchTileOverlayTexture`, writes its `tileInfo`, reads `tile.internal.loadingState` and counts on `DataCache` letting go within a few promise turns; `XYZImageryOverlay` replaces `imageSource.fetchData`; `GlyphProvider.drawLocal` sets TinySDF's untyped `ctx.font` for clusters; `@earthkit/water`'s `computeGroupMilliseconds` reads three's compute timestamp pool and its `c:<call>:<ids>:f<frame>` keys; terrain edits wrap `QuantizedMeshPlugin.parseToMesh` for `quantized_tile_split` (`keepTileSplitsOnSourceHeights`), call `TileBoundingVolume.setRegionData` through `tile.engineData.boundingVolume` and read `tile.internal.loadingState` (`TerrainEditTiles`)). Re-check those when bumping.
 
 ## Lint
 
@@ -107,7 +125,7 @@ the rules above that a machine can check:
 - `no-allocation-in-hot-code`: in a function tagged `/** @hot */`, in a `useFrame` or `onBeforeRender` callback and in every worker
   task file (`*Task.ts`, `*Tasks.ts`, `*Worker.ts`), no object or array literals, spread, rest, array destructuring, closures, `bind`,
   `map`/`filter`/`reduce`/`forEach`, `Array.from`, `Object.keys`/`entries`, `new Vector3` and the other math types, template
-  strings, string concatenation, `JSON.stringify` or `push`. Tag every per-frame function `@hot`.
+  strings, string concatenation, `JSON.stringify`, `Math.hypot` (several times slower than a square root) or `push`. Tag every per-frame function `@hot`.
 
 No per-file allowlist: a rule that is on holds for every file, except two React overrides the component redesign removes
 (`exhaustive-deps` for the wrappers keyed on a value, `no-array-index-key` for `AttributionControl.tsx`). Fix a violation instead of disabling the rule. When a line cannot be fixed (a signature a
@@ -128,8 +146,14 @@ A linter cannot judge what a comment says. In every review, read each new or cha
 ## Releases
 
 The packages publish to npm under the `@earthkit` scope (`@earthkit/globe`, `@earthkit/draw`, …) with changesets. A
-pull request that changes a published package adds one (`pnpm changeset`); see [.changeset/README.md](.changeset/README.md).
+pull request that changes a published package adds one (`pnpm changeset`, or `pnpm changeset --empty` when users see no
+difference: CI checks), and its text becomes the package's `CHANGELOG.md` and the release notes; see [.changeset/README.md](.changeset/README.md).
 Never publish from a local machine.
+
+`pnpm-workspace.yaml` holds the supply chain rules for dependencies: a new version waits 3 days, one published with weaker
+proof of origin than before is refused, and no dependency runs a script at install. When one blocks an update, check the
+package before adding an exception, and name the exact version. Pin actions to a full commit SHA, and never give a job that
+runs dependencies' code `id-token: write`.
 
 ## Checks
 
@@ -141,9 +165,9 @@ pnpm format      # oxfmt, the one formatter (CI runs `pnpm format:check`); lint 
 pnpm typecheck
 pnpm lint        # oxlint, type-aware, zero warnings; `pnpm lint --fix` applies the safe fixes
 pnpm duplication && pnpm dead-code   # jscpd and knip: fail on a finding the baselines (.jscpd-baseline.json, .knip-baseline.json) do not hold
-pnpm test        # about 10 s; `pnpm test:changed` runs only the unit tests the branch's changes reach
-pnpm -r --if-present validate:skills
-pnpm -r --if-present check:examples   # every @example in the JSDoc typechecks (a package with the script)
+pnpm test        # about 20 s, every package in one run (vitest.config.ts); `pnpm test:changed` runs only the unit tests the branch's changes reach
+pnpm validate:skills   # the skills' frontmatter, size and links
+pnpm check:examples    # every @example in the JSDoc and every example in the skills typechecks
 pnpm build
 pnpm dev &   # then:
 xvfb-run -a node apps/playground/tests/run.mjs && node apps/playground/tests/assert-results.mjs
@@ -183,6 +207,16 @@ the sandbox cannot reach tile hosts, so they use `?fixtures`. They run on SwiftS
 rasteriser: they prove correctness, never frame times. On a machine with a GPU (Windows included, no xvfb), set
 `BROWSER_CHECKS_GPU=1` to run them on it, about four times faster. Screenshots land in `apps/playground/test-results/`.
 
+`pnpm typecheck`, `check:examples` and the builds' type declarations run tsrs, the Oxc team's Rust port of TypeScript 7
+(root `package.json`), about 20 times faster than TypeScript 6; oxlint uses its `tsrs-lint` for the type-aware rules. The
+root and the apps keep TypeScript 6 for its compiler API: `check:examples`, `scripts/reference.ts`, Next.js and
+editors. When a type error looks wrong, compare with `npx -p typescript@7 tsc --noEmit` in the package's folder. tsdown calls
+its tsrs support experimental: when you bump tsrs or tsdown, compare `dist/**/*.d.ts` with a build on `generator: 'tsc'`.
+
+The docs build does not typecheck. CI builds the site on a pull request only when `apps/docs`, a dependency, a package's
+`package.json` or a workflow changed, and otherwise only generates its pages from the skills and doc comments
+(`pnpm --filter docs generate`). The Pages workflow builds it on every push to master, before it deploys.
+
 ## Documenting exports
 
 Every export of a package's entry points has a JSDoc description, and every function, class and component a fenced
@@ -197,9 +231,9 @@ The skills are part of the public API. When you change a public name, a default,
 
 1. Update every skill that mentions it (`grep -r <name> packages/react-three-earth/skills`). Each skill
    lists the files it is derived from under `sources:` in its frontmatter.
-2. Run `pnpm -r --if-present validate:skills`: it typechecks every TypeScript example
+2. Run `pnpm validate:skills` and `pnpm check:examples`: the second typechecks every TypeScript example
    against the source, so a renamed export fails here. Mark a fence `no-check` only when it cannot compile
    on its own (for example a Playwright script).
 3. New features that an app developer would ask an agent about get a section in an existing skill, or a
    new `skills/<task-name>/SKILL.md` with a "Use when…" description, Setup / Core Patterns / Common
-   Mistakes / Completion sections, under 500 lines. List it in the README's skills table.
+   Mistakes / Completion sections, under 500 lines. List it in the README's skills table, and keep READMEs short: what it is, a quick start, a link to the docs.

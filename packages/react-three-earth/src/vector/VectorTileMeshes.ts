@@ -44,18 +44,9 @@ import {
 } from 'three/tsl'
 import { MeshBasicNodeMaterial, type Node } from 'three/webgpu'
 
+import { linearColor } from './linearColor.js'
 import { GLYPH_EDGE } from './worker/glyphs.js'
 import { TILE_EXTENT, type AtlasUpdate, type CustomLayerMesh, type FeatureColorUpdate, type ImageAtlasUpdate, type TileBucket } from './worker/types.js'
-
-/**
- * Colours arrive as sRGB bytes; three's materials work in linear space and the composite target encodes
- * back to sRGB, so decode here (8-bit linear would band in the darks).
- */
-const linearColor = (name: string) => {
-  const color = attribute<'vec4'>(name, 'vec4')
-
-  return vec4(sRGBTransferEOTF(color.rgb) as unknown as Node<'vec3'>, color.a)
-}
 
 const createMaterial = (): MeshBasicNodeMaterial => {
   return new MeshBasicNodeMaterial({ transparent: true, blending: NormalBlending, depthTest: false, depthWrite: false, side: DoubleSide })

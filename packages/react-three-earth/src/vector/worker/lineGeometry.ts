@@ -12,6 +12,14 @@ export const flattenPolygon = (polygon: readonly (readonly Point[])[], coordinat
   }
 }
 
+/** The length of a segment. Not `Math.hypot`, which V8 runs ten times slower: this runs for every segment of a tile, several times. */
+export const segmentLength = (from: Point, to: Point): number => {
+  const dx = to.x - from.x
+  const dy = to.y - from.y
+
+  return Math.sqrt(dx * dx + dy * dy)
+}
+
 /** Inserts points so that no segment is longer than `step` (a gradient is sampled at every point). */
 export const subdivideLine = (line: readonly Point[], step: number): Point[] => {
   if (!(step > 0)) return line.slice()
@@ -21,7 +29,7 @@ export const subdivideLine = (line: readonly Point[], step: number): Point[] => 
   for (let index = 1; index < line.length; index++) {
     const from = line[index - 1]!
     const to = line[index]!
-    const pieces = Math.min(1024, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / step))
+    const pieces = Math.min(1024, Math.ceil(segmentLength(from, to) / step))
 
     for (let piece = 1; piece < pieces; piece++) result.push({ x: from.x + ((to.x - from.x) * piece) / pieces, y: from.y + ((to.y - from.y) * piece) / pieces })
 
@@ -35,7 +43,7 @@ export const cumulativeDistances = (line: readonly Point[]): number[] => {
   const distances = [0]
 
   for (let index = 1; index < line.length; index++) {
-    distances.push(distances[index - 1]! + Math.hypot(line[index]!.x - line[index - 1]!.x, line[index]!.y - line[index - 1]!.y))
+    distances.push(distances[index - 1]! + segmentLength(line[index - 1]!, line[index]!))
   }
 
   return distances
@@ -53,7 +61,7 @@ export const segmentNormals = (line: readonly Point[]): Point[] => {
 const segmentNormal = (from: Point, to: Point): Point => {
   const dx = to.x - from.x
   const dy = to.y - from.y
-  const length = Math.hypot(dx, dy)
+  const length = Math.sqrt(dx * dx + dy * dy)
 
   return { x: -dy / length, y: dx / length }
 }
@@ -97,7 +105,7 @@ export const splitIntoDashes = (line: readonly Point[], pattern: readonly number
 }
 
 const walkSegment = (walk: DashWalk, from: Point, to: Point): void => {
-  const length = Math.hypot(to.x - from.x, to.y - from.y)
+  const length = segmentLength(from, to)
   let travelled = 0
 
   while (length - travelled > walk.remaining) {

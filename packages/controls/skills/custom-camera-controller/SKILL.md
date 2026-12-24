@@ -2,9 +2,9 @@
 name: custom-camera-controller
 description: >
   Use when an earthkit app needs a camera other than the default map controls: walking on the terrain in first person
-  (WASD and mouse look, pointer lock), flying freely like a drone, orbiting a place or following a moving object (a
+  (WASD and mouse look, pointer lock, gamepad), flying freely like a drone, orbiting a place or following a moving object (a
   boat, a vehicle, a player) for a showcase or a game, switching between such cameras, or writing a controller of its
-  own with the helpers (held keys, pointer look, terrain height, staying above the ground).
+  own with the helpers (held keys, pointer look, gamepad, terrain height, staying above the ground).
 metadata:
   purpose: 'Documents @earthkit/controls: FirstPersonController, FlyController, OrbitTargetController, the LookController base, the KeyState, PointerLook and geodesy helpers, useCameraController, and how they plug into EarthViewControls / <EarthControls> through the CameraController interface.'
   type: framework
@@ -18,6 +18,7 @@ sources:
   - 'Romainlg29/earthkit:packages/controls/src/OrbitTargetController.ts'
   - 'Romainlg29/earthkit:packages/controls/src/KeyState.ts'
   - 'Romainlg29/earthkit:packages/controls/src/PointerLook.ts'
+  - 'Romainlg29/earthkit:packages/controls/src/GamepadInput.ts'
   - 'Romainlg29/earthkit:packages/controls/src/geodesy.ts'
   - 'Romainlg29/earthkit:packages/controls/src/orientation.ts'
   - 'Romainlg29/earthkit:packages/controls/src/react/index.ts'
@@ -112,8 +113,36 @@ export function createWalker(earth: Earth) {
 }
 ```
 
-From high up, the camera comes down to the ground in about a third of a second (`heightFollowPerSecond`, 10 per second); it never goes below
-the eyes' height. Where no terrain tile is loaded under it, it keeps its height.
+From high up, the camera comes down to the ground smoothly (`heightFollowPerSecond`, 10 per second); it never goes below the eyes'
+height. Over the coarse tiles that load first, it stays above the ground by as much as they may be wrong
+(`earth.terrain.sampleElevationErrorMeters`), so a long way down goes as fast as the terrain loads; where a 3D
+tileset stands it waits until nothing loads. Looking up on the way down stops it there, since the ground is then out of view. Where no terrain tile was seen under
+it, it keeps its height.
+
+### Play with a gamepad
+
+The three controllers follow the first connected gamepad with the standard layout, alongside the keys and the mouse:
+
+| Input | Walk | Fly | Orbit |
+| --- | --- | --- | --- |
+| Left stick | walks | flies | |
+| Right stick | looks | looks | turns around the target |
+| Triggers | | right climbs, left descends | right closer, left farther |
+| Right bumper | runs (or press the left stick) | faster | |
+
+A browser shows a gamepad to the page only after one of its buttons is pressed. `controller.gamepad` has the settings:
+`enabled`, `deadZone` (0.2) and `index` (which gamepad, for local multiplayer). `gamepadLookRadiansPerSecond` sets how fast
+the right stick turns. Read the buttons the controllers leave free yourself, once per frame:
+
+```ts
+import { FirstPersonController, GAMEPAD_BUTTONS } from '@earthkit/controls'
+
+declare const walker: FirstPersonController
+
+export const wantsToJump = () => walker.keys.isHeld('Space') || walker.gamepad.isPressed(GAMEPAD_BUTTONS.bottom)
+```
+
+A controller of your own reads `this.gamepad.leftStick` in `move` (right and down positive); `LookController` polls it.
 
 ### Follow a moving object
 
@@ -186,7 +215,7 @@ export class GliderController extends LookController {
 ```
 
 For input of another shape, implement `CameraController` directly and use the helpers: `KeyState` (keys held, by
-`KeyboardEvent.code`), `PointerLook` (drag or pointer-lock travel), `groundHeightMeters` and `clampAboveTerrain` (the
+`KeyboardEvent.code`), `GamepadInput` (sticks, triggers and buttons), `PointerLook` (drag or pointer-lock travel), `groundHeightMeters` and `clampAboveTerrain` (the
 terrain under a position, from the loaded tiles, no raycast), `geodeticFromCartesian`, `readHeadingPitch` and
 `orientCamera` (level heading and pitch in the local frame). To keep the map's own drag, turn, wheel and fling on a
 surface of your own, extend `PointerCameraController` from `@earthkit/globe` instead.

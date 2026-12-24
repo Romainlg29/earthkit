@@ -1,3 +1,4 @@
+import { bakedAtmosphereTexturesUrl } from '@earthkit/baked-atmosphere'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
 import {
   Atmosphere,
@@ -12,12 +13,10 @@ import {
   QuantizedMeshSource,
   RasterTileSource,
   Terrain,
-  useAtmosphereInstance,
   useEarthLoaded,
   RenderPipeline,
 } from '@earthkit/globe/react'
 import { Canvas } from '@react-three/fiber'
-import { useState } from 'react'
 
 // Free public services, no key: Re:Earth terrain and EOX's Sentinel-2 cloudless mosaic
 const TERRAIN_URL = 'https://terrain.reearth.land/cesium-mesh/ellipsoid/'
@@ -30,42 +29,9 @@ const LoadingStatus = () => {
   return <span>{loaded ? 'Loaded' : 'Loading the view…'}</span>
 }
 
-/** Saves the sky's lookup textures as atmosphere.bin.gz, to serve with the app as `initialPrecomputedTextures`. */
-const ExportButton = () => {
-  const atmosphere = useAtmosphereInstance()
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const save = async () => {
-    setBusy(true)
-    setError(null)
-    try {
-      const file = await atmosphere.exportTextures() // waits until the textures are ready
-      const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([file])), download: 'atmosphere.bin.gz' })
-
-      link.click()
-      setTimeout(() => URL.revokeObjectURL(link.href), 1000) // some browsers read it after the click returns
-    } catch (failure) {
-      // On WebGL 2 the read-back can fail: export on a WebGPU browser.
-      setError(failure instanceof Error ? failure.message : String(failure))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <>
-      <button type="button" onClick={() => void save()} disabled={busy}>
-        {busy ? 'Exporting…' : 'Export atmosphere.bin.gz'}
-      </button>
-      {error === null ? null : <span>{error}</span>}
-    </>
-  )
-}
-
 /**
- * The atmosphere's loading options. The stand-in sky (on by default) draws an approximate sky from the first frame
- * while the lookup textures generate, then fades into the real one. `cache={false}` here so that every visit shows it; leave the cache
- * on in an app. Add `precomputedTextures="/atmosphere.bin.gz"` with the exported file to skip generation altogether.
+ * The two pieces of a fast first load: the stand-in sky from the first frame, and the real sky's lookup textures from a
+ * baked file instead of the GPU. `initialCache={false}` so that every visit shows it; leave the cache on in an app.
  */
 export default function FastLoading() {
   return (
@@ -83,14 +49,12 @@ export default function FastLoading() {
             />
           </Imagery>
           <RenderPipeline>
-            <Atmosphere initialCache={false}>
+            <Atmosphere initialPrecomputedTextures={bakedAtmosphereTexturesUrl} initialCache={false}>
               <AtmosphereStars />
-              {/* The approximate sky from the first frame, while the lookup textures generate */}
+              {/* The approximate sky from the first frame, while the lookup textures load */}
               <AtmosphereStandInSky />
-              {/* Inside <Atmosphere>, for useAtmosphereInstance() */}
               <Controls className="example-panel">
                 <LoadingStatus />
-                <ExportButton />
               </Controls>
             </Atmosphere>
           </RenderPipeline>

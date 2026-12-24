@@ -1,7 +1,8 @@
 import type { GeographicTuple } from '@earthkit/globe'
 
-import type { GeocoderService, GeocoderResult, GeocoderReverseOptions, GeocoderSearchOptions } from '../types.js'
-import { asNumber, asString, buildUrl, fetchJson, isRecord, joinDescription, languageParameter, toBounds, type HttpProviderOptions } from './http.js'
+import type { GeocoderResult, GeocoderReverseOptions, GeocoderSearchOptions } from '../types.js'
+import { asNumber, asString, buildUrl, isRecord, joinDescription, languageParameter, toBounds, type HttpProviderOptions } from './http.js'
+import { HttpProvider } from './HttpProvider.js'
 
 /**
  * The options of a `NominatimProvider`.
@@ -35,15 +36,9 @@ export interface NominatimProviderOptions extends HttpProviderOptions {
  * const geocoder = new Geocoder({ provider: new NominatimProvider({ url: 'https://nominatim.openstreetmap.org' }) })
  * ```
  */
-export class NominatimProvider implements GeocoderService {
-  readonly name: string
-  readonly autocomplete: boolean
-  protected readonly options: NominatimProviderOptions
-
+export class NominatimProvider extends HttpProvider<NominatimProviderOptions> {
   constructor(options: NominatimProviderOptions) {
-    this.options = options
-    this.name = options.name ?? 'nominatim'
-    this.autocomplete = options.autocomplete ?? false
+    super(options, 'nominatim', options.autocomplete ?? false)
   }
 
   async search(query: string, { signal, limit, language, proximity, bounds }: GeocoderSearchOptions): Promise<GeocoderResult[]> {
@@ -93,10 +88,6 @@ export class NominatimProvider implements GeocoderService {
 
     // Nothing there (the sea): `{ "error": "Unable to geocode" }`.
     return this.toResult(json)
-  }
-
-  protected fetch(url: string, signal: AbortSignal | undefined): Promise<unknown> {
-    return fetchJson(this.name, url, { fetch: this.options.fetch, headers: this.options.headers, signal })
   }
 
   /** A Nominatim place as a result: none when it has no position. */

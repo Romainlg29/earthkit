@@ -1,4 +1,3 @@
-import { detectCloudQuality } from '@earthkit/clouds'
 import { CloudShadows, Clouds } from '@earthkit/clouds/react'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
 import {
@@ -63,6 +62,7 @@ export default function WeatherPresets() {
           {/* The haze loads its lookup textures aside and swaps them in: no remount, no shader compile */}
           <WeatherProvider preset={preset}>
             <RenderPipeline>
+              {/* No baked file here: each weather has its own haze, so its sky generates behind the stand-in, then stays cached */}
               <Atmosphere>
                 <AtmosphereStars />
                 <AtmosphereStandInSky />
@@ -77,7 +77,7 @@ export default function WeatherPresets() {
               <WeatherClouds />
             </Clouds>
             {/* The preset's layer above the low clouds (cirrus, altostratus): nothing drawn when it has none */}
-            <Clouds name="above" quality={detectCloudQuality() === 'low' ? 'low' : 'high'} seed={2}>
+            <Clouds name="above" highestQuality="high" seed={2}>
               <WeatherClouds layer={1} />
             </Clouds>
             <Water preset="open-ocean">

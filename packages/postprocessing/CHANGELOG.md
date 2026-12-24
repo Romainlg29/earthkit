@@ -1,5 +1,36 @@
 # @earthkit/postprocessing
 
+## 0.1.0-beta.6
+
+No changes: released with the other `@earthkit` packages.
+
+## 0.1.0-beta.5
+
+No changes: released with the other `@earthkit` packages.
+
+## 0.1.0-beta.4
+
+No changes: released with the other `@earthkit` packages.
+
+## 0.1.0-beta.3
+
+No changes: released with the other `@earthkit` packages.
+
+## 0.1.0-beta.2
+
+No changes: released with the other `@earthkit` packages.
+
+## 0.1.0-beta.1
+
+### Minor Changes
+
+- `ColorGrading` takes a `power`: each display channel raised to it, so over 1 deepens the mid tones for a cinematic look (`power={1.15}`) without moving black or white. The add-screen-effects skill shows a filmic grade. ([#394](https://github.com/Romainlg29/earthkit/pull/394))
+
+### Patch Changes
+
+- The package includes its `CHANGELOG.md`. ([#428](https://github.com/Romainlg29/earthkit/pull/428))
+- Full-screen passes (FXAA, clouds, `Bloom`, `LensDroplets`) no longer allocate, clear and store a depth buffer nothing reads. ([#409](https://github.com/Romainlg29/earthkit/pull/409))
+
 ## 0.1.0-beta.0
 
 ### Minor Changes

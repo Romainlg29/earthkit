@@ -1,4 +1,5 @@
-import { Color, Group, Scene, type Camera, type Material, type Object3D, type RenderTarget } from 'three'
+import type { Scene } from 'three'
+import { Color, Group, type Camera, type Object3D, type RenderTarget } from 'three'
 import type { NodeMaterial, WebGPURenderer } from 'three/webgpu'
 
 import type { DrapedLayerRegistry } from '../plugins/drapedLayers.js'
@@ -11,9 +12,13 @@ import { ImageOverlayPlugin } from '../tiles/ImageOverlayPlugin.js'
 import { MAXIMUM_TERRAIN_LAYERS } from '../tiles/wrapOverlaysNodeMaterial.js'
 import { TileMaterialReplacementPlugin, type MaterialFactory } from '../tiles/TileMaterialReplacementPlugin.js'
 import type { BackgroundCompilationGroup } from './backgroundCompilation.js'
+import { SettledSelectionPlugin } from '../tiles/SettledSelectionPlugin.js'
+import { WaterInView } from '../tiles/WaterInView.js'
+import { budgetTiles, createTilesScene, extrusionsOf, prepareLoadedModels, recomposeScene, screenSymbolsOf, TERRAIN_LAYER } from './terrainSupport.js'
 import { TilesFadePlugin } from '../tiles/TilesFadePlugin.js'
-import { recomposeTerrainMaterial, TerrainShadingSet } from '../tiles/terrainMaterialSlots.js'
-import { sampleTerrainHeight } from '../tiles/terrainHeights.js'
+import { TerrainShadingSet } from '../tiles/terrainMaterialSlots.js'
+import { nextTerrainVersion, TerrainHeights } from '../tiles/terrainHeights.js'
+import type { TerrainEditSet } from './terrainEdits.js'
 import type { ImageryFrameStatistics } from '../tiles/imagery/ImageryStatistics.js'
 import type { ViewMorph } from '../view/ViewMorph.js'
 import type { ExtrusionFrame, Extrusions, ExtrusionsInspection } from '../vector/extrusions/Extrusions.js'
@@ -62,9 +67,6 @@ interface FrameRequestDispatcher {
   addEventListener(type: string, listener: () => void): void
   removeEventListener(type: string, listener: () => void): void
 }
-
-/** The layer every terrain tile mesh is on (besides layer 0): `Terrain.renderTiles` draws it alone. */
-export const TERRAIN_LAYER = 29
 
 /**
  * How `Terrain.renderTiles` draws the tiles: the node material every tile is drawn with, and the colour and alpha
@@ -118,7 +120,9 @@ export class Terrain implements AttributionProvider {
   protected readonly source: TerrainSource
   /** Set when the tiles ask for another `update` (a tile finished loading), cleared by `update`. */
   protected updateRequested = false
-  protected visibleTilesVersionValue = 0
+  protected visibleTilesVersionValue = nextTerrainVersion()
+  protected readonly waterReader = new WaterInView()
+  protected readonly heights = new TerrainHeights()
   /** The tiles' materials, which compile in the background until the first tile is drawn. */
   protected readonly compilationGroup: BackgroundCompilationGroup
   /** The plugins' terrain shadings its tile materials run, from the earth's registry (`setTerrainShadings`). */
@@ -173,17 +177,11 @@ export class Terrain implements AttributionProvider {
 
     this.flatMap = new FlatMapPlugin()
     this.tiles.registerPlugin(this.flatMap)
+    this.tiles.registerPlugin(new SettledSelectionPlugin())
 
-    // A tile whose plugins were still processing it when the shadings changed was not listed as loaded then: catch it up.
-    ;(this.tiles as unknown as { addEventListener(type: 'load-model', listener: (event: { scene: Object3D }) => void): void }).addEventListener(
-      'load-model',
-      ({ scene }) => {
-        recomposeScene(scene)
-        scene.traverse(object => object.layers.enable(TERRAIN_LAYER))
-      },
-    )
+    prepareLoadedModels(this.tiles, { terrainEdits: this.flatMap.terrainEdits, requestRender: () => this.requestRender() })
     ;(this.tiles as unknown as FrameRequestDispatcher).addEventListener('tile-visibility-change', () => {
-      this.visibleTilesVersionValue++
+      this.visibleTilesVersionValue = nextTerrainVersion()
     })
     // A failed load needs an update too, to see that nothing is loading any more.
     for (const type of ['needs-update', 'load-error']) {
@@ -194,8 +192,7 @@ export class Terrain implements AttributionProvider {
 
     if (errorTargetPixels !== undefined) this.tiles.errorTarget = errorTargetPixels
 
-    this.tiles.lruCache.maxBytesSize = memoryBudgetBytes
-    this.tiles.lruCache.minBytesSize = memoryBudgetBytes * 0.75
+    budgetTiles(this.tiles, this.overlays, memoryBudgetBytes)
     this.exaggeration = exaggeration
   }
 
@@ -213,9 +210,28 @@ export class Terrain implements AttributionProvider {
 
     this.flatMap.exaggeration = value
     this.tiles.exaggeration = value
-    this.visibleTilesVersionValue++
+    this.handleGroundMoved()
+  }
+
+  /** The ground moved: what reads it reads it again, and the tiles are selected again even under a still camera. */
+  protected handleGroundMoved(): void {
+    this.visibleTilesVersionValue = nextTerrainVersion()
     this.updateRequested = true
     ;(this.tiles as unknown as { dispatchEvent(event: { type: string }): void }).dispatchEvent({ type: 'needs-update' })
+  }
+
+  /**
+   * Ground flattened, raised or lowered, from `TerrainEditSet`s applied in order; `[]` puts the source back. The tiles
+   * move their vertices, so drawing, raycasts, `sampleElevation`, anchors on the ground and the flat map all follow.
+   * Only the loaded tiles the edits touch, or touched, are updated.
+   */
+  setTerrainEdits(editSets: readonly TerrainEditSet[]): void {
+    if (this.flatMap.terrainEdits.show(editSets) > 0) this.handleGroundMoved()
+  }
+
+  /** The terrain edits the ground shows, oldest first (see `setTerrainEdits`). */
+  get terrainEdits(): readonly TerrainEditSet[] {
+    return this.flatMap.terrainEdits.editSets
   }
 
   /** The credits of the terrain source. */
@@ -386,9 +402,22 @@ export class Terrain implements AttributionProvider {
     return true
   }
 
-  /** Goes up whenever a terrain tile is shown or hidden or the exaggeration changes: heights read before may have changed. */
+  /**
+   * Goes up whenever a terrain tile is shown or hidden, terrain edits move the ground or the exaggeration changes: heights
+   * read before may have changed. No two terrains share a value.
+   */
   get visibleTilesVersion(): number {
     return this.visibleTilesVersionValue
+  }
+
+  /**
+   * Whether a tile on screen may show water (`terrainWaterMask`), so a sea can rest while the view holds none. True until
+   * tiles show.
+   *
+   * @hot
+   */
+  get waterInView(): boolean {
+    return this.waterReader.read(this.tiles.visibleTiles as Set<object>, this.visibleTilesVersionValue)
   }
 
   /** Goes up whenever a terrain tile turns active or inactive (off screen too): what a raycast tests may have changed. */
@@ -401,7 +430,16 @@ export class Terrain implements AttributionProvider {
    * tile there; null where no visible tile covers it. Cheaper than a raycast: for many reads per frame (labels).
    */
   sampleElevation(longitudeRadians: number, latitudeRadians: number): number | null {
-    return sampleTerrainHeight(this.tiles.visibleTiles, longitudeRadians, latitudeRadians, this.flatMap.exaggeration)
+    return this.heights.follow(this.tiles.visibleTiles, this.visibleTilesVersionValue).height(longitudeRadians, latitudeRadians, this.flatMap.exaggeration)
+  }
+
+  /**
+   * How much the ground at a position (radians) may still move as finer tiles load, in metres: the geometric error of the
+   * tile `sampleElevation` reads, kilometres for the coarse tiles that load first. It says nothing of the source's own
+   * accuracy. Null where no visible tile covers it.
+   */
+  sampleElevationErrorMeters(longitudeRadians: number, latitudeRadians: number): number | null {
+    return this.heights.follow(this.tiles.visibleTiles, this.visibleTilesVersionValue).error(longitudeRadians, latitudeRadians, this.flatMap.exaggeration)
   }
 
   /** True when a map style source draws labels that face the viewer. */
@@ -516,7 +554,7 @@ export class Terrain implements AttributionProvider {
 
   /** Imagery textures waiting to be redrawn after an `invalidate` (vector map styles, draped layers), or being redrawn. */
   get imageryRecompositionsPending(): number {
-    let count = 0
+    let count = this.overlays.drapedRecompositionsPending
 
     for (const imagery of this.imagery) {
       for (const overlay of imagery.overlays) {
@@ -525,8 +563,6 @@ export class Terrain implements AttributionProvider {
         if (typeof pending === 'number') count += pending
       }
     }
-
-    count += this.overlays.drapedRecompositionsPending
 
     return count
   }
@@ -568,12 +604,15 @@ export class Terrain implements AttributionProvider {
       }
     }
 
-    const { queued, downloading, parsing } = stats
-
     // A change of shadings compiling before its swap (`warmUps.start`): the frame that shows it is still to come.
     if (this.warmUps.current !== null) return true
 
-    return this.updateRequested || queued + downloading + parsing > 0 || this.imageryCompositionsPending > 0 || this.imageryRecompositionsPending > 0
+    return (
+      this.updateRequested ||
+      stats.queued + stats.downloading + stats.parsing > 0 ||
+      this.imageryCompositionsPending > 0 ||
+      this.imageryRecompositionsPending > 0
+    )
   }
 
   /**
@@ -620,30 +659,4 @@ export class Terrain implements AttributionProvider {
   }
 }
 
-/** Rebuilds the terrain materials of a tile's meshes for the terrain's current shadings (cached: cheap when unchanged). */
-const recomposeScene = (scene: Object3D): void => {
-  scene.traverse(object => {
-    const { material } = object as { material?: Material | Material[] }
-
-    if (material !== undefined && !Array.isArray(material)) recomposeTerrainMaterial(material)
-  })
-}
-
-const extrusionsOf = (overlay: unknown): Extrusions | null => {
-  return (overlay as { extrusions?: Extrusions | null }).extrusions ?? null
-}
-
-const screenSymbolsOf = (overlay: unknown): ScreenSymbols | null => {
-  return (overlay as { screenSymbols?: ScreenSymbols | null }).screenSymbols ?? null
-}
-
 const scratchClearColor = new Color()
-
-const createTilesScene = (): Scene => {
-  const scene = new Scene()
-
-  scene.matrixAutoUpdate = false
-  scene.matrixWorldAutoUpdate = false
-
-  return scene
-}

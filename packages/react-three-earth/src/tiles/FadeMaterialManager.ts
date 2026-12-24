@@ -18,6 +18,13 @@ export interface FadeMaterialManager {
   prepareMaterial(material: Material): void
 }
 
+const unfadedMaterials = new WeakSet<Material>()
+
+/** Leaves a material out of the fade: what it draws appears and disappears at once. Call it before the fade plugin sees the tile. */
+export const excludeFromFade = (material: Material): void => {
+  unfadedMaterials.add(material)
+}
+
 /**
  * Makes a `FadeMaterialManager` wrap node materials with the TSL fade (`wrapFadeNodeMaterial`). Replaces its
  * `prepareMaterial` on the instance, as the class is private to 3DTilesRenderer; other materials keep the upstream wrapper.
@@ -26,6 +33,8 @@ export const prepareNodeMaterialFades = (manager: FadeMaterialManager): void => 
   const prepareOtherMaterial = manager.prepareMaterial.bind(manager)
 
   manager.prepareMaterial = (material: Material): void => {
+    if (unfadedMaterials.has(material)) return
+
     if (!(material instanceof NodeMaterial)) {
       prepareOtherMaterial(material)
 

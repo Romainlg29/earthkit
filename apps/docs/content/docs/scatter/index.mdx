@@ -3,7 +3,7 @@ title: Overview
 description: 'Ground scattering.'
 ---
 
-Ground scattering as a plugin: your geometry placed on each terrain tile in a worker, from a seeded hierarchy over the globe so the same places get the same objects on every visit. The objects are drawn instanced per tile and thinned with distance. It ships no models: trees, rocks or grass come from your app.
+Ground scattering as a plugin: your geometry placed on each terrain tile in a worker, from a seeded hierarchy over the globe so the same places get the same objects on every visit. The objects are drawn instanced per tile and thinned with distance. Grass is built in (`<Grass>`); trees and rocks are your own models.
 
 ## Installation
 
@@ -19,9 +19,12 @@ It needs `@earthkit/globe` and the same three.js and React Three Fiber versions:
 | --- | --- |
 | `@earthkit/scatter` | The core, for vanilla three.js and React alike. |
 | `@earthkit/scatter/react` | The React components and hooks. |
+| `@earthkit/scatter/grass` | Grass and meadows: the plugin and its settings. |
 
 ## Next
 
 - [Scatter](./guides/scatter.md): the setup and the patterns, from the skill an agent reads.
+- [Grass and meadows](./guides/grass.md): blades around the camera and a meadow to the horizon.
 - [Forest](./examples/forest.mdx): a live example to copy.
+- [Meadow](./examples/meadow.mdx): grass, live.
 - [Reference](./reference/core.md): every export.

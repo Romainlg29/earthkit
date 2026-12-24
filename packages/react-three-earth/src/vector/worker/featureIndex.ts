@@ -340,7 +340,7 @@ const segmentsIntersect = (start: Point, end: Point, otherStart: Point, otherEnd
 const rightNormal = (from: Point, to: Point): Point => {
   const dx = to.x - from.x
   const dy = to.y - from.y
-  const length = Math.hypot(dx, dy) || 1
+  const length = Math.sqrt(dx * dx + dy * dy) || 1
 
   return { x: -dy / length, y: dx / length }
 }
@@ -360,7 +360,7 @@ export const offsetLine = (line: readonly Point[], offset: number): Point[] => {
     const after = next === undefined ? null : rightNormal(point, next)
     let x = (before?.x ?? 0) + (after?.x ?? 0)
     let y = (before?.y ?? 0) + (after?.y ?? 0)
-    const length = Math.hypot(x, y)
+    const length = Math.sqrt(x * x + y * y)
 
     if (length === 0) {
       result.push({ ...point })

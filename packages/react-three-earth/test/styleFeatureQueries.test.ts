@@ -16,8 +16,8 @@ describe('MapStyleOverlay feature queries, the point under the cursor', () => {
     const covered = query.tiles.filter(tile => !tile.labelsOnly)
 
     expect(covered).toEqual([
-      { sourceId: 'base', x: 2, y: 1, z: 2, zoom: 2, column: 2, labelsOnly: false },
-      { sourceId: 'other', x: 2, y: 1, z: 2, zoom: 2, column: 2, labelsOnly: false },
+      { sourceId: 'base', x: 2, y: 1, z: 2, zoom: 2, column: 2, labelsOnly: false, buildings: 'none' },
+      { sourceId: 'other', x: 2, y: 1, z: 2, zoom: 2, column: 2, labelsOnly: false, buildings: 'none' },
     ])
     expect(query.tiles.filter(tile => tile.labelsOnly && tile.sourceId === 'base')).toHaveLength(8)
   })

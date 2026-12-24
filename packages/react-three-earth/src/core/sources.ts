@@ -297,7 +297,7 @@ export class RasterTileSource extends AttributionTracker implements ImagerySourc
     if (url !== undefined && (!url.includes('{z}') || !url.includes('{x}') || !/{-?y}/.test(url))) {
       throw new Error(
         `RasterTileSource: the url needs {z}, {x} and {y} (or {-y}) placeholders, got "${url}". ` +
-          `For a TileJSON document, pass it as \`tileJsonUrl\`; for a WMTS capabilities URL, use a WMTS source instead.`,
+          `For a TileJSON document, pass it as \`tileJsonUrl\`; for a WMS or WMTS service, use a WmsSource or a WmtsSource.`,
       )
     }
 
@@ -693,3 +693,4 @@ const validateRasterDemSeaLevel = (options: RasterDemSourceOptions): void => {
 }
 
 export { MapStyleSource, type MapStyleSourceOptions } from './MapStyleSource.js'
+export { DEFAULT_WINDOW_LIGHTS, type WindowLights } from '../vector/extrusions/windowLights.js'

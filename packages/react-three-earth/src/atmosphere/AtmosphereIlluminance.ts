@@ -4,7 +4,7 @@ import { NodeMaterial, QuadMesh, type Renderer } from 'three/webgpu'
 
 import { getMieDensity, getOzoneDensity, getRayleighDensity } from './air.js'
 import type { AtmosphereContext } from './AtmosphereContext.js'
-import { correctPositionForEllipsoid } from './AtmosphereContext.js'
+import { correctPositionForEllipsoid, getOvercastSkyIlluminance } from './AtmosphereContext.js'
 import type { AtmosphereParameters } from './AtmosphereParameters.js'
 
 /** Sunlight and skylight at a point, in the atmosphere's scaled units (see `AtmosphereIlluminance`). */
@@ -31,9 +31,36 @@ const smoothstep = (edge0: number, edge1: number, value: number): number => {
   return amount * amount * (3 - 2 * amount)
 }
 
+const overcastUpScratch = /*#__PURE__*/ new Vector3()
+
+/**
+ * Turns the covered share (`sunOcclusion`) of a CPU skylight into an overcast deck's diffuse light, as the shaders do.
+ *
+ * @internal
+ */
+export const dimSkyUnderOvercast = (result: SunAndSkyIlluminance, positionMeters: Vector3, context: AtmosphereContext): void => {
+  const sunOcclusion = context.sunOcclusion.value
+
+  if (sunOcclusion <= 0 || !result.skyAvailable) return
+
+  const radii = context.parameters.ellipsoidRadiiMeters
+  const sunDirection = context.sunDirection.value
+
+  const up = overcastUpScratch.set(positionMeters.x / radii.x ** 2, positionMeters.y / radii.y ** 2, positionMeters.z / radii.z ** 2).normalize()
+  const sunCosine = Math.max(up.dot(sunDirection), 0)
+  const { sun, sky } = result
+
+  sky.set(
+    getOvercastSkyIlluminance(sky.x, sun.x * sunCosine, 1, sunOcclusion),
+    getOvercastSkyIlluminance(sky.y, sun.y * sunCosine, 1, sunOcclusion),
+    getOvercastSkyIlluminance(sky.z, sun.z * sunCosine, 1, sunOcclusion),
+  )
+}
+
 /**
  * Sunlight and skylight at any ECEF point, on the CPU: for placing lights, effects drawn with their own shaders, or
- * exposure. The shader counterpart is `AtmosphereContext.getSunAndSkyIlluminance`, which also adds moonlight. Units are
+ * exposure (cap it: this light falls to nothing at night, and the night sky is drawn for an exposure of about 10). The shader
+ * counterpart is `AtmosphereContext.getSunAndSkyIlluminance`, which also adds moonlight. Units are
  * the atmosphere's scaled luminance (divide by `AtmosphereParameters.getLuminanceScale` for lux), colours linear RGB.
  * Sunlight is integrated here in double precision as the GPU precomputes it, so it is available at once; skylight is
  * read from the GPU's irradiance lookup texture once it is generated (`readBack`).

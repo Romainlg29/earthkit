@@ -11,7 +11,9 @@ export const EARTH_MEAN_RADIUS_METERS = 6_371_008.8
  */
 export const WGS84_SEMI_MAJOR_AXIS_METERS = 6_378_137
 const WGS84_FLATTENING = 1 / 298.257223563
-const WGS84_SEMI_MINOR_AXIS_METERS = WGS84_SEMI_MAJOR_AXIS_METERS * (1 - WGS84_FLATTENING)
+
+/** @internal */
+export const WGS84_SEMI_MINOR_AXIS_METERS = WGS84_SEMI_MAJOR_AXIS_METERS * (1 - WGS84_FLATTENING)
 
 /**
  * The WGS84 ellipsoid's first eccentricity squared. For the library's own unrolled loops.
@@ -73,9 +75,68 @@ export const geodeticToEarthCentered = (longitudeRadians: number, latitudeRadian
 }
 
 /**
+ * A geodetic position with the sines and cosines of its longitude and latitude, for code that turns vectors there.
+ *
+ * @internal
+ */
+export interface GeodeticSurfacePosition extends GeodeticRadians {
+  sinLongitude: number
+  cosLongitude: number
+  sinLatitude: number
+  cosLatitude: number
+}
+
+const surfacePosition: GeodeticSurfacePosition = {
+  longitude: 0,
+  latitude: 0,
+  heightMeters: 0,
+  sinLongitude: 0,
+  cosLongitude: 1,
+  sinLatitude: 0,
+  cosLatitude: 1,
+}
+
+/**
+ * `earthCenteredToGeodetic`, with the sines and cosines it finds on the way: only two arctangents per point, and no
+ * `Math.hypot`, which V8 runs several times slower than a square root.
+ *
+ * @internal
+ * @hot
+ */
+export const earthCenteredToSurface = (x: number, y: number, z: number, target: GeodeticSurfacePosition): void => {
+  const axisDistance = Math.sqrt(x * x + y * y)
+  // On the axis every longitude is right: 0.
+  const onAxis = axisDistance < 1e-9
+  // Bowring's parametric latitude, as a direction.
+  const parametricZ = z * WGS84_SEMI_MAJOR_AXIS_METERS
+  const parametricAxis = axisDistance * WGS84_SEMI_MINOR_AXIS_METERS
+  const parametricLength = Math.sqrt(parametricZ * parametricZ + parametricAxis * parametricAxis)
+  // The Earth's centre (an object not placed yet) counts as under the North Pole, instead of giving NaN.
+  const atCenter = parametricLength === 0
+  const sinParametric = atCenter ? 1 : parametricZ / parametricLength
+  const cosParametric = atCenter ? 0 : parametricAxis / parametricLength
+  const normalZ = z + WGS84_SECOND_ECCENTRICITY_SQUARED * WGS84_SEMI_MINOR_AXIS_METERS * sinParametric * sinParametric * sinParametric
+  const normalAxis = axisDistance - WGS84_FIRST_ECCENTRICITY_SQUARED * WGS84_SEMI_MAJOR_AXIS_METERS * cosParametric * cosParametric * cosParametric
+  const normalLength = Math.sqrt(normalZ * normalZ + normalAxis * normalAxis)
+  const sinLatitude = normalZ / normalLength
+  const cosLatitude = normalAxis / normalLength
+
+  target.longitude = onAxis ? 0 : Math.atan2(y, x)
+  target.latitude = Math.atan2(normalZ, normalAxis)
+  // Along the ellipsoid's normal: well conditioned at the poles, and an error in the latitude counts only squared.
+  target.heightMeters =
+    axisDistance * cosLatitude + z * sinLatitude - WGS84_SEMI_MAJOR_AXIS_METERS * Math.sqrt(1 - WGS84_FIRST_ECCENTRICITY_SQUARED * sinLatitude * sinLatitude)
+  target.sinLongitude = onAxis ? 0 : y / axisDistance
+  target.cosLongitude = onAxis ? 1 : x / axisDistance
+  target.sinLatitude = sinLatitude
+  target.cosLatitude = cosLatitude
+}
+
+/**
  * Earth-centred, earth-fixed (ECEF) metres to a geodetic position on WGS84, into `target`, with Bowring's closed form
- * (one iteration): within 0.1 mm up to 100 km of height, 1.5 mm at 400 km and 25 cm at 20,000 km, and several times
- * faster than an iterative solver, which matters when every vertex of every terrain tile is converted.
+ * (one iteration): the latitude within 0.1 mm along the ground up to 100 km of height and 1.5 mm at 400 km, the height
+ * within a micrometre there, and many times faster than an iterative solver, which matters when every vertex of every
+ * terrain tile is converted.
  *
  * @example
  * ```ts
@@ -86,38 +147,10 @@ export const geodeticToEarthCentered = (longitudeRadians: number, latitudeRadian
  * ```
  */
 export const earthCenteredToGeodetic = (x: number, y: number, z: number, target: GeodeticRadians): GeodeticRadians => {
-  const semiMajor = WGS84_SEMI_MAJOR_AXIS_METERS
-  const semiMinor = WGS84_SEMI_MINOR_AXIS_METERS
-  const axisDistance = Math.hypot(x, y)
-  const longitude = Math.atan2(y, x)
-
-  if (axisDistance < 1e-9) {
-    target.longitude = 0
-    target.latitude = z >= 0 ? Math.PI / 2 : -Math.PI / 2
-    target.heightMeters = Math.abs(z) - semiMinor
-
-    return target
-  }
-
-  const theta = Math.atan2(z * semiMajor, axisDistance * semiMinor)
-  const sinTheta = Math.sin(theta)
-  const cosTheta = Math.cos(theta)
-  const latitude = Math.atan2(
-    z + WGS84_SECOND_ECCENTRICITY_SQUARED * semiMinor * sinTheta * sinTheta * sinTheta,
-    axisDistance - WGS84_FIRST_ECCENTRICITY_SQUARED * semiMajor * cosTheta * cosTheta * cosTheta,
-  )
-  const sinLatitude = Math.sin(latitude)
-  const cosLatitude = Math.cos(latitude)
-  const primeVerticalRadius = semiMajor / Math.sqrt(1 - WGS84_FIRST_ECCENTRICITY_SQUARED * sinLatitude * sinLatitude)
-  // Away from the poles divide by cos; near them by sin, which stays well conditioned.
-  const height =
-    Math.abs(cosLatitude) > 1e-3
-      ? axisDistance / cosLatitude - primeVerticalRadius
-      : z / sinLatitude - primeVerticalRadius * (1 - WGS84_FIRST_ECCENTRICITY_SQUARED)
-
-  target.longitude = longitude
-  target.latitude = latitude
-  target.heightMeters = height
+  earthCenteredToSurface(x, y, z, surfacePosition)
+  target.longitude = surfacePosition.longitude
+  target.latitude = surfacePosition.latitude
+  target.heightMeters = surfacePosition.heightMeters
 
   return target
 }

@@ -20,6 +20,11 @@ export interface ImageryProps {
    */
   screenClip?: ScreenClip | null
   /**
+   * Shows the layer as the ground's lights at night, this bright (`Imagery.nightLights`): 1 for the image's own brightness.
+   * Needs an `<Atmosphere>`. Changing the number costs nothing. Default: null, an ordinary layer.
+   */
+  nightLights?: number | null
+  /**
    * The vanilla `Imagery` once its sources are registered, null before and after. Changing the sources builds a new one,
    * which starts with the `screenClip` prop's clip: use a callback ref, which is called with it, to set its clip again.
    */
@@ -44,7 +49,7 @@ export interface ImageryProps {
  * )
  * ```
  */
-export const Imagery = ({ opacity = 1, screenClip = null, ref, children }: ImageryProps) => {
+export const Imagery = ({ opacity = 1, screenClip = null, nightLights = null, ref, children }: ImageryProps) => {
   const earth = useEarth()
   const [sources, setSources] = useState<ImagerySource[]>([])
   const registry = useSourceRegistry(setSources)
@@ -58,7 +63,7 @@ export const Imagery = ({ opacity = 1, screenClip = null, ref, children }: Image
 
   // opacity is applied below without rebuilding the layer
   const built = useSourcedLayer(registry, sources, [earth], sources => {
-    const next = new ImageryImpl({ sources: [...sources], opacity })
+    const next = new ImageryImpl({ sources: [...sources], opacity, nightLights })
 
     earth.addImagery(next)
     applyScreenClip(next)
@@ -80,6 +85,13 @@ export const Imagery = ({ opacity = 1, screenClip = null, ref, children }: Image
     if (built.current !== null) applyScreenClip(built.current.layer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [built, earth, screenClipSide, screenClipPosition])
+
+  useLayoutEffect(() => {
+    if (built.current === null) return
+
+    built.current.layer.nightLights = nightLights
+    earth.requestFrame()
+  }, [built, earth, nightLights])
 
   // After a rebuild the sources state catches up one render later: hand the new layer to the ref then.
   useLayoutEffect(() => {

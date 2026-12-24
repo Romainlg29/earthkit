@@ -1,5 +1,51 @@
 # @earthkit/weather
 
+## 0.1.0-beta.6
+
+No changes: released with the other `@earthkit` packages.
+
+## 0.1.0-beta.5
+
+No changes: released with the other `@earthkit` packages.
+
+## 0.1.0-beta.4
+
+No changes: released with the other `@earthkit` packages.
+
+## 0.1.0-beta.3
+
+No changes: released with the other `@earthkit` packages.
+
+## 0.1.0-beta.2
+
+No changes: released with the other `@earthkit` packages.
+
+## 0.1.0-beta.1
+
+### Minor Changes
+
+- `Clouds` draws rain shafts: with `showerVisibilityMeters` finite, grey rain or snow hangs from the thickest cells to the ground, streaked and lit by what the cloud above lets through, seen from below the layer. `cloudSettingsForWeather` sets it on the low layer from the weather's precipitation. ([#406](https://github.com/Romainlg29/earthkit/pull/406))
+- More realistic rain. `LensDroplets` draws uneven drops and beads that show the whole scene upside down and tiny, as real
+  drops do, and drops that run down the lens (as gravity pulls on the screen), wiping others off and leaving a trail of
+  beads. `Precipitation` draws drops of many sizes, a few large ones out of focus near the camera before many fine ones, with
+  soft streaks, a little turbulence and uneven showers; snow gets the same depth. The settings
+  are the same; the texture the lens reads now has mip levels, and `PRECIPITATION_APPEARANCES.rain` has a larger radius, a longer
+  streak and a higher opacity, `snow` a larger radius and a higher opacity (its largest flakes: most are smaller now). ([#410](https://github.com/Romainlg29/earthkit/pull/410))
+
+  Breaking for a subclass of `Precipitation`: the protected `dropCoverage(shell, distanceMeters, ray)` is `dropCoverage(shell, ray)`,
+  and includes the fade towards straight up and down.
+
+- The weather presets set the low clouds' `cloudType` (cumulus on fair days, a stratocumulus deck when overcast, stratus under rain and snow) and the layers above them (`cloudLayersAbove`: cirrus over fair weather, altostratus over an overcast or rain). The weather now sets the driven clouds' `cloudType`, so a `cloudType` on a `<Clouds>` holding `<WeatherClouds />` is overridden: set `cloudType` on the weather instead (`'varied'` for the clouds' own mix). Draw a layer above with another `<Clouds>` holding `<WeatherClouds layer={1} />`, or `weather.driveClouds(clouds, { layer: 1 })`; a layer the weather lacks draws nothing. ([#402](https://github.com/Romainlg29/earthkit/pull/402))
+- `Lightning` draws cloud-to-ground bolts: `boltShare` of the flashes (0.4 by default) strike 2.5 km to `farthestBoltMeters` (12 km) away as a branching channel from the clouds' base (`cloudBaseMeters`). The weather sets the base to its clouds' altitude and the farthest within its visibility. `buildLightningChannel` builds a seeded channel on its own. ([#405](https://github.com/Romainlg29/earthkit/pull/405))
+
+### Patch Changes
+
+- One conversion from Earth-centred positions to latitude, longitude and height, about 2.5 times faster, shared by the terrain, the labels, drawing and the camera controllers; square roots instead of `Math.hypot` in per-frame code. ([#414](https://github.com/Romainlg29/earthkit/pull/414))
+- The light of an overcast over the camera, and the light on the rain and snow, are looked up once per vertex of the full-screen pass instead of at every pixel (`AtmosphereCameraNodes.overcastRadiance`), and the haze's shader is about a quarter shorter. ([#409](https://github.com/Romainlg29/earthkit/pull/409))
+- The package includes its `CHANGELOG.md`. ([#428](https://github.com/Romainlg29/earthkit/pull/428))
+- The final shader no longer doubles in size with every render pass: a pass's input is written once instead of into both branches of the switch that skips a removed pass. Five passes over the atmosphere went from 5.6 MB of shader code to 0.43 MB, so effects and cloud layers compile much sooner. `LensDroplets` no longer computes the sky, haze and clouds twice per pixel while its drops show. ([#409](https://github.com/Romainlg29/earthkit/pull/409))
+- Full-screen passes (FXAA, clouds, `Bloom`, `LensDroplets`) no longer allocate, clear and store a depth buffer nothing reads. ([#409](https://github.com/Romainlg29/earthkit/pull/409))
+
 ## 0.1.0-beta.0
 
 ### Minor Changes

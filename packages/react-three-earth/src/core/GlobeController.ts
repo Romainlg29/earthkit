@@ -3,6 +3,7 @@ import { MathUtils, Quaternion, Vector2, Vector3, type PerspectiveCamera } from 
 
 import { toCartesian } from './camera.js'
 import { PointerCameraController, WHEEL_SCALE_PER_PIXEL, type DragStep } from './PointerCameraController.js'
+import type { Terrain } from './Terrain.js'
 import { applyTwoFingerTilt, applyTwoFingerTransformOnGlobe, getScreenRay, type TwoFingerFrame, type TwoFingerTilt } from './TouchGestures.js'
 import {
   angularVelocityOf,
@@ -165,30 +166,34 @@ export class GlobeController extends PointerCameraController {
     zoomOutFromCenter(camera, outShare, maximumDistanceMeters, 0.4 * distanceAmount * stepAmount)
   }
 
-  /**
-   * Lifts the camera above the terrain under it: one height read from the visible tiles, read again only when the camera
-   * moved across the ground or the visible tiles changed.
-   */
+  /** Lifts the camera above the terrain and the tilesets under it. */
   protected keepAboveTerrain(camera: PerspectiveCamera): void {
-    const terrain = this.earth.terrain
+    const { terrain, tilesets } = this.earth
 
-    if (terrain === null || terrain === undefined) return
+    if ((terrain ?? null) === null && (tilesets?.size ?? 0) === 0) return
 
     WGS84_ELLIPSOID.getPositionToCartographic(camera.position, cartographic)
-    if (
-      cartographic.lon !== this.groundLongitudeRadians ||
-      cartographic.lat !== this.groundLatitudeRadians ||
-      terrain !== this.groundTerrain ||
-      terrain.visibleTilesVersion !== this.groundTilesVersion
-    ) {
-      this.groundTerrain = terrain
-      this.groundHeightMeters = terrain.sampleElevation(cartographic.lon, cartographic.lat)
-      this.groundLongitudeRadians = cartographic.lon
-      this.groundLatitudeRadians = cartographic.lat
-      this.groundTilesVersion = terrain.visibleTilesVersion
-    }
+    this.readGroundHeight(terrain ?? null)
+    // Read at every settle: it keeps its last answer itself, and none is needed high above the tops.
+    const topMeters = tilesets?.sampleElevation(cartographic.lon, cartographic.lat, cartographic.height - this.minimumHeightMeters) ?? null
+
+    if (topMeters !== null) keepAboveGround(camera, topMeters, this.minimumHeightMeters)
 
     // No tile loaded under the camera: nothing to stay above yet.
     if (this.groundHeightMeters !== null) keepAboveGround(camera, this.groundHeightMeters, this.minimumHeightMeters)
+  }
+
+  /** The terrain's height under `cartographic`: read again only when that moved or the visible tiles changed. */
+  protected readGroundHeight(terrain: Terrain | null): void {
+    const tilesVersion = terrain?.visibleTilesVersion ?? 0
+    const moved = cartographic.lon !== this.groundLongitudeRadians || cartographic.lat !== this.groundLatitudeRadians
+
+    if (!moved && terrain === this.groundTerrain && tilesVersion === this.groundTilesVersion) return
+
+    this.groundTerrain = terrain
+    this.groundHeightMeters = terrain?.sampleElevation(cartographic.lon, cartographic.lat) ?? null
+    this.groundLongitudeRadians = cartographic.lon
+    this.groundLatitudeRadians = cartographic.lat
+    this.groundTilesVersion = tilesVersion
   }
 }

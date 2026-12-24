@@ -1,6 +1,6 @@
 import { vec4 } from 'three/tsl'
 import type { Node } from 'three/webgpu'
-import { addListener, notifyListeners } from './listeners.js'
+import { DrawnDefinitionRegistry } from './DefinitionRegistry.js'
 
 /** Where a sky layer is read: from a point, along a direction (a sea's reflected ray, a probe's texel). */
 export interface SkyLayerInputs {
@@ -15,9 +15,9 @@ export interface SkyLayerInputs {
  * show the sky indirectly (a sea's reflection) compose it over the atmosphere's sky radiance, as
  * `sky * radiance.a + radiance.rgb`; the drawn sky already shows it through the plugin's own render pass.
  *
- * The earth draws the layers into the atmosphere's sky layer map (`SkyLayerMap`) each frame, which the materials read:
- * `radiance` runs once, when that map's pass is built. Animate through your own `uniform`, updated in
- * `context.onUpdate`. Registering or removing a sky layer rebuilds only that pass, in the background: no other shader.
+ * The earth draws the layers into the atmosphere's sky layer map (`SkyLayerMap`), which the materials read: `radiance`
+ * runs once, when that map's pass is built. Animate through your own `uniform`, updated in `context.onUpdate`, and count
+ * its changes in `revision`. Registering or removing a layer rebuilds only that pass, in the background: no other shader.
  */
 export interface SkyLayerDefinition {
   /** Unique on an earth, npm-style: `'@earthkit/clouds'`. */
@@ -33,6 +33,12 @@ export interface SkyLayerDefinition {
    * the layer counts as infinitely far (a sky beyond the clouds).
    */
   altitudeMeters?: number | (() => number)
+  /**
+   * A number that changes whenever `radiance` would give another sky (a counter you raise when a uniform moves; 0 for one
+   * that never changes): the map then rests while it, the sun, the air and the camera's ground stay. A function is read
+   * every frame. Default: none, and the map is drawn every frame.
+   */
+  revision?: number | (() => number)
 }
 
 /** Checks a definition, throwing an error that states the fix. */
@@ -51,12 +57,6 @@ const validateSkyLayer = (definition: SkyLayerDefinition): void => {
     throw new Error(`registerSkyLayer("${name}"): \`altitudeMeters\` must be a finite number of metres or a function returning one.`)
   }
 }
-
-/**
- * Listener of a registry: called after a sky layer was registered or removed.
- * @internal
- */
-export type SkyLayerListener = () => void
 
 /**
  * The sky layers installed on one `Earth` (`earth.skyLayers`). Plugins register through `context.registerSkyLayer`;
@@ -78,45 +78,9 @@ export type SkyLayerListener = () => void
  * remove()
  * ```
  */
-export class SkyLayerRegistry {
-  protected readonly definitions = new Map<string, SkyLayerDefinition>()
-  protected readonly listeners = new Set<SkyLayerListener>()
-  protected versionValue = 0
-
-  /** Counts the changes: a cached pass built from the layers is stale when it differs. */
-  get version(): number {
-    return this.versionValue
-  }
-
-  /** Adds a sky layer. Returns a function that removes it. Throws when the name is taken, stating the fix. */
-  register(definition: SkyLayerDefinition): () => void {
-    validateSkyLayer(definition)
-    if (this.definitions.has(definition.name)) {
-      throw new Error(`registerSkyLayer: the sky layer "${definition.name}" is already registered by another plugin; remove that plugin first.`)
-    }
-
-    this.definitions.set(definition.name, definition)
-    this.notify()
-
-    return () => {
-      if (this.definitions.get(definition.name) !== definition) return
-
-      this.definitions.delete(definition.name)
-      this.notify()
-    }
-  }
-
-  has(name: string): boolean {
-    return this.definitions.has(name)
-  }
-
-  get size(): number {
-    return this.definitions.size
-  }
-
-  /** The sky layers in the order they were registered. */
-  ordered(): SkyLayerDefinition[] {
-    return [...this.definitions.values()]
+export class SkyLayerRegistry extends DrawnDefinitionRegistry<SkyLayerDefinition> {
+  constructor() {
+    super({ registry: 'SkyLayerRegistry', method: 'registerSkyLayer', definition: 'sky layer' }, validateSkyLayer)
   }
 
   /**
@@ -156,16 +120,6 @@ export class SkyLayerRegistry {
     }
 
     return lowest === null ? null : lowest / 1000
-  }
-
-  /** Calls `listener` after each change. Returns a function that removes it. */
-  subscribe(listener: SkyLayerListener): () => void {
-    return addListener(this.listeners, listener)
-  }
-
-  protected notify(): void {
-    this.versionValue++
-    notifyListeners(this.listeners, 'SkyLayerRegistry')
   }
 }
 

@@ -5,7 +5,7 @@ import type { CloudType } from '@earthkit/clouds'
 import { precipitationRate, PRECIPITATIONS, validateWeatherState } from './weatherValidation.js'
 import { WEATHER_PRESETS } from './weatherPresets.js'
 import type { LensDropletsSettings } from './lensDroplets.js'
-import type { LightningSettings } from './lightning.js'
+import { LIGHTNING_DEFAULTS, NEAREST_BOLT_METERS, type LightningSettings } from './lightning.js'
 import { precipitationDensity, type PrecipitationKind, type PrecipitationSettings } from './precipitation.js'
 
 /** A ready-made weather: the starting point that the other settings override. */
@@ -153,6 +153,8 @@ export interface WeatherCloudSettings {
   altitudeMeters: number
   thicknessMeters: number
   cloudType: CloudType | 'varied'
+  /** How far one sees through the rain or snow under the low clouds' cores, metres (`Infinity` with none, and above them). */
+  showerVisibilityMeters: number
 }
 
 /** Options of `Weather.driveClouds`. */
@@ -287,7 +289,20 @@ export const cloudSettingsForWeather = (state: WeatherState, layer = 0): Weather
     altitudeMeters,
     thicknessMeters: above?.thicknessMeters ?? state.cloudThicknessMeters,
     cloudType: above?.cloudType ?? state.cloudType,
+    showerVisibilityMeters: showerVisibilityMeters(state, layer),
   }
+}
+
+/**
+ * How far one sees through the weather's rain or snow, metres, from its rate: rain's extinction 0.25 R^0.63 per km
+ * (R in mm/h), snow's about 1.3 S^0.7 (S as melted water); `Infinity` when dry, and for the layers above the low clouds.
+ */
+const showerVisibilityMeters = ({ precipitation, precipitationMillimetersPerHour: rate }: WeatherState, layer: number): number => {
+  if (layer > 0 || precipitation === 'none' || rate <= 0) return Infinity
+
+  const extinctionPerKilometer = precipitation === 'snow' ? 1.3 * rate ** 0.7 : 0.25 * rate ** 0.63
+
+  return Math.max((1000 * Math.log(50)) / extinctionPerKilometer, 10)
 }
 
 /**
@@ -365,8 +380,11 @@ export const precipitationSettingsForWeather = (state: WeatherState): WeatherPre
   }
 }
 
+/** The share of the visibility bolts strike within. */
+const LIGHTNING_VISIBILITY_SHARE = 0.8
+
 /** The weather's settings for the `Lightning` effect. */
-export type WeatherLightningSettings = Required<Pick<LightningSettings, 'flashesPerMinute'>>
+export type WeatherLightningSettings = Required<Pick<LightningSettings, 'flashesPerMinute' | 'cloudBaseMeters' | 'farthestBoltMeters'>>
 
 /**
  * The `Lightning` effect's settings for a weather (0 flashes when it has none, which stands its pass by).
@@ -378,7 +396,10 @@ export type WeatherLightningSettings = Required<Pick<LightningSettings, 'flashes
  * const lightning = new Lightning(lightningSettingsForWeather(resolveWeatherState({ preset: 'storm' })))
  */
 export const lightningSettingsForWeather = (state: WeatherState): WeatherLightningSettings => {
-  return { flashesPerMinute: state.lightningFlashesPerMinute }
+  // Within the haze's visibility, where a bolt still shows through it.
+  const farthestBoltMeters = Math.min(Math.max(LIGHTNING_VISIBILITY_SHARE * state.visibilityMeters, NEAREST_BOLT_METERS), LIGHTNING_DEFAULTS.farthestBoltMeters)
+
+  return { flashesPerMinute: state.lightningFlashesPerMinute, cloudBaseMeters: state.cloudAltitudeMeters, farthestBoltMeters }
 }
 
 /** The weather's settings for the `LensDroplets` effect. */

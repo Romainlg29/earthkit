@@ -1,6 +1,6 @@
 {
   "name": "@earthkit/globe",
-  "version": "0.1.0-beta.0",
+  "version": "0.1.0-beta.6",
   "description": "WebGPU map engine for three.js and React Three Fiber: 2D and 3D, physically based, agent-first",
   "keywords": [
     "earthkit",
@@ -28,6 +28,7 @@
     "dist",
     "skills",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE",
     "THIRD_PARTY_NOTICES.md"
   ],
@@ -68,6 +69,10 @@
       "types": "./dist/geodesy.d.ts",
       "default": "./dist/geodesy.js"
     },
+    "./query": {
+      "types": "./dist/query.d.ts",
+      "default": "./dist/query.js"
+    },
     "./vector-worker": {
       "types": "./dist/vector-worker.d.ts",
       "default": "./dist/vector-worker.js"
@@ -80,6 +85,10 @@
       "types": "./dist/terrain-worker.d.ts",
       "default": "./dist/terrain-worker.js"
     },
+    "./splat-worker": {
+      "types": "./dist/splat-worker.d.ts",
+      "default": "./dist/splat-worker.js"
+    },
     "./package.json": "./package.json"
   },
   "publishConfig": {
@@ -87,32 +96,29 @@
   },
   "scripts": {
     "build": "tsdown",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "node ../../node_modules/tsrs/bin/tsrs --noEmit",
     "test": "vitest run",
-    "test:changed": "vitest run --changed origin/master --passWithNoTests",
-    "validate:skills": "intent validate skills",
-    "check:examples": "node ../../scripts/check-examples.mjs"
+    "bench": "vitest bench --run",
+    "test:changed": "vitest run --changed origin/master --passWithNoTests"
   },
   "devDependencies": {
     "@react-three/fiber": "10.0.0-alpha.6",
     "@react-three/tsl": "10.0.0-alpha.6",
-    "@tanstack/intent": "0.5.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.187.0",
-    "happy-dom": "^20.0.0",
+    "happy-dom": "^21.0.4",
     "react": "~19.3.1",
     "react-dom": "~19.3.1",
     "three": "0.187.0",
     "tsdown": "^0.23.7",
-    "typescript": "~6.0.2",
     "vitest": "^5.1.1"
   },
   "dependencies": {
     "3d-tiles-renderer": "0.5.4",
     "@mapbox/tiny-sdf": "2.3.0",
     "@mapbox/vector-tile": "^2.0.5",
-    "@maplibre/maplibre-gl-style-spec": "^26.9.0",
+    "@maplibre/maplibre-gl-style-spec": "^27.6.0",
     "@types/geojson": "^7946.0.16",
     "earcut": "^3.2.4",
     "geojson-vt": "^5.0.4",

@@ -97,6 +97,14 @@ export const SECTIONS: Section[] = [
         title: 'Geodesy',
         description: 'Coordinates, projections and zoom helpers in @earthkit/globe/geodesy.',
       },
+      {
+        importPath: '@earthkit/globe/query',
+        file: 'packages/react-three-earth/src/query/index.ts',
+        slug: 'query',
+        requireDocumentation: true,
+        title: 'Query',
+        description: 'Searches positions in a box, a sphere or a polygon, in @earthkit/globe/query.',
+      },
     ],
   },
   ...[
@@ -116,6 +124,10 @@ export const SECTIONS: Section[] = [
     { folder: 'measure', title: 'Measure' },
     { folder: 'geocoder', title: 'Geocoder' },
     { folder: 'compare', title: 'Compare' },
+    { folder: 'tracks', title: 'Tracks', react: 'tsx' },
+    { folder: 'data-layers', title: 'Data layers', react: 'tsx' },
+    { folder: 'analysis', title: 'Analysis', react: 'tsx' },
+    { folder: 'geotiff', title: 'GeoTIFF', react: 'tsx' },
     { folder: 'terrain-style', title: 'Terrain style' },
     {
       folder: 'water',
@@ -152,6 +164,20 @@ export const SECTIONS: Section[] = [
         },
       ],
     },
+    {
+      folder: 'physics',
+      title: 'Physics',
+      react: 'tsx',
+      extra: [
+        {
+          importPath: '@earthkit/physics/rapier',
+          file: 'packages/physics/src/rapier.ts',
+          slug: 'rapier',
+          title: 'Rapier',
+          description: 'The Rapier adapter in @earthkit/physics/rapier.',
+        },
+      ],
+    },
     { folder: 'clouds', title: 'Clouds', react: 'tsx' },
     {
       folder: 'scatter',
@@ -164,6 +190,13 @@ export const SECTIONS: Section[] = [
           slug: 'placement',
           title: 'Placement',
           description: 'The seeded placement hierarchy and worker task in @earthkit/scatter/placement.',
+        },
+        {
+          importPath: '@earthkit/scatter/grass',
+          file: 'packages/scatter/src/grass/index.ts',
+          slug: 'grass',
+          title: 'Grass',
+          description: 'The grass plugin and its settings in @earthkit/scatter/grass.',
         },
       ],
     },

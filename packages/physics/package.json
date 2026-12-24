@@ -1,0 +1,85 @@
+{
+  "name": "@earthkit/physics",
+  "version": "0.1.0-beta.6",
+  "description": "Ground collision for physics engines on @earthkit/globe: the terrain around each moving body as heightfields in a local frame, with an adapter for Rapier",
+  "keywords": [
+    "earthkit",
+    "three",
+    "react-three-fiber",
+    "globe",
+    "terrain",
+    "physics",
+    "collision",
+    "heightfield",
+    "rapier",
+    "game",
+    "tanstack-intent"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Romainlg29/earthkit.git",
+    "directory": "packages/physics"
+  },
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "skills",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "default": "./dist/react.js"
+    },
+    "./rapier": {
+      "types": "./dist/rapier.d.ts",
+      "default": "./dist/rapier.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "node ../../node_modules/tsrs/bin/tsrs --noEmit",
+    "test": "vitest run",
+    "test:changed": "vitest run --changed origin/master --passWithNoTests"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.0",
+    "@types/three": "^0.187.0",
+    "happy-dom": "^21.0.4",
+    "react": "~19.3.1",
+    "@earthkit/globe": "workspace:*",
+    "three": "0.187.0",
+    "tsdown": "^0.23.7",
+    "vitest": "^5.1.1",
+    "@react-three/fiber": "10.0.0-alpha.6",
+    "@types/react-dom": "^19.3.0",
+    "react-dom": "~19.3.1",
+    "@dimforge/rapier3d-compat": "0.21.0"
+  },
+  "peerDependencies": {
+    "react": ">=19.2 <19.4",
+    "@earthkit/globe": ">=0.1.0-alpha.0 <1.0.0",
+    "three": ">=0.187.0 <0.188.0",
+    "@react-three/fiber": "^10.0.0-alpha.6"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "@react-three/fiber": {
+      "optional": true
+    }
+  }
+}

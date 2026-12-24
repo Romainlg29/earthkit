@@ -1,16 +1,68 @@
 import { createScreenCameraNodes, screenViewDirection, viewToWorldDirection, type ScreenCameraNodes } from '@earthkit/globe/nodes'
 import { HalfFloatType, LinearFilter, Matrix3, Matrix4, RenderTarget, Vector2, Vector3, type Camera, type PerspectiveCamera } from 'three'
-import { Fn, int, getScreenPosition, If, max, min, mix, screenUV, texture, uniform, vec2, vec4 } from 'three/tsl'
+import { bool, dot, exp, float, Fn, int, getScreenPosition, If, max, min, mix, screenUV, texture, uniform, vec2, vec4 } from 'three/tsl'
 import { Node, NodeMaterial, NodeUpdateType, QuadMesh, RendererUtils, type NodeBuilder, type NodeFrame, type TextureNode } from 'three/webgpu'
+import { fractional } from './cloudNodes.js'
 
 /** The share of the history kept each frame where it is valid: about the last ten frames count. */
 const CLOUD_HISTORY_WEIGHT = 0.9
 
-/**
- * Where a pixel's clouds are, for reprojecting them into the previous frame: kilometres along its ray (world axes, unit),
- * built in the shader that reads it.
- */
-export type CloudReprojectionDistance = (direction: Node<'vec3'>) => Node<'float'>
+/** This frame's low-resolution rays by a pixel: where on the screen they are read, and one's size. */
+export interface CloudRaysRead {
+  readonly aligned: Node<'vec2'>
+  readonly texel: Node<'vec2'>
+}
+
+/** Where a pixel's clouds are, for reprojecting them into the previous frame: kilometres along its ray, built in the shader that reads it. */
+export type CloudReprojectionDistance = (rays: CloudRaysRead) => Node<'float'>
+
+/** How far the scene is at a place on the screen (0 to 1), in any unit, built in the shader that reads it. */
+export type CloudSceneDistance = (coordinates: Node<'vec2'>) => Node<'float'>
+
+/** The distances the rebuild reads. */
+export interface CloudRebuildDistances {
+  /** Where a pixel's clouds are. */
+  readonly reprojectionDistance: CloudReprojectionDistance
+  /** Where the scene is, which keeps an object's silhouette free of a fringe; null when its depth cannot be sampled. */
+  readonly sceneDistance: CloudSceneDistance | null
+}
+
+/** How much the coverage must change around a pixel before the scene's depth is read there: flat cloud and clear sky go without. */
+const EDGE_COVERAGE_CHANGE = 0.06
+/** Two pixels see the same thing when the nearer is at least this share of the other's distance. */
+const SAME_SCENE_SHARE = 0.7
+const NEIGHBOURS = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+  [1, 1],
+  [-1, 1],
+  [1, -1],
+  [-1, -1],
+] as const
+
+/** The directions of the rays at the corners around a pixel. */
+export const CORNERS = [
+  [1, 1],
+  [-1, 1],
+  [1, -1],
+  [-1, -1],
+] as const
+
+/** A pixel's low-resolution clouds: at it, and the least and the most around it. */
+interface CloudsAround {
+  current: Node<'vec4'>
+  lowest: Node<'vec4'>
+  highest: Node<'vec4'>
+}
+
+/** The low-resolution pixels around a pixel: the nearest's centre, the pixel from it (in their pixels), and their size. */
+interface RaysAround {
+  nearest: Node<'vec2'>
+  offset: Node<'vec2'>
+  texel: Node<'vec2'>
+}
 
 const drawingBufferSize = new Vector2()
 const scratchPosition = new Vector3()
@@ -24,7 +76,7 @@ const scratchPosition = new Vector3()
  *
  * @example
  * // no-check
- * // Usage sketch: const rebuilt = new CloudTemporalNode(lowResolutionTexture, camera, frameOffsetNode, distanceOf)
+ * // Usage sketch: const rebuilt = new CloudTemporalNode(lowResolutionTexture, camera, frameOffsetNode, { reprojectionDistance, sceneDistance })
  */
 export class CloudTemporalNode extends Node {
   static get type(): string {
@@ -36,6 +88,7 @@ export class CloudTemporalNode extends Node {
   /** This frame's offset of the low-resolution rays within their pixel, from -0.5 to 0.5 (`cloudFrameOffset`). */
   protected readonly frameOffset: Node<'vec2'>
   protected readonly reprojectionDistance: CloudReprojectionDistance
+  protected readonly sceneDistance: CloudSceneDistance | null
   protected readonly targets: [RenderTarget, RenderTarget]
   /** The target written last: the output. */
   protected current = 0
@@ -54,15 +107,18 @@ export class CloudTemporalNode extends Node {
   protected readonly previousMatrixWorldInverse = new Matrix4()
   protected readonly previousProjectionMatrix = new Matrix4()
   protected hasPrevious = false
+  /** Whether it renders each frame; off, it keeps no history, and its output is stale until it is back on. */
+  active = true
   protected rendererState: ReturnType<typeof RendererUtils.saveRendererState> = {} as ReturnType<typeof RendererUtils.saveRendererState>
   protected lastFrame = -1
 
-  constructor(lowResolution: TextureNode, camera: Camera, frameOffset: Node<'vec2'>, reprojectionDistance: CloudReprojectionDistance) {
+  constructor(lowResolution: TextureNode, camera: Camera, frameOffset: Node<'vec2'>, { reprojectionDistance, sceneDistance }: CloudRebuildDistances) {
     super('vec4')
     this.lowResolution = lowResolution
     this.camera = camera
     this.frameOffset = frameOffset
     this.reprojectionDistance = reprojectionDistance
+    this.sceneDistance = sceneDistance
     this.screenCamera = createScreenCameraNodes(camera)
     const createTarget = (): RenderTarget => {
       const target = new RenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false })
@@ -99,30 +155,26 @@ export class CloudTemporalNode extends Node {
         .toConst()
       // This frame's rays were offset within their low-resolution pixel: read it where its ray met this pixel's.
       const aligned = coordinates.sub(this.frameOffset.mul(texel)).toConst()
-      const current = low.sample(aligned).toConst()
+      const current = vec4(low.sample(aligned)).toVar()
       // The colours around the pixel in this frame: the history is clamped to them.
       const lowest = vec4(current).toVar()
       const highest = vec4(current).toVar()
 
-      for (const [x, y] of [
-        [1, 0],
-        [-1, 0],
-        [0, 1],
-        [0, -1],
-      ] as const) {
+      for (const [x, y] of NEIGHBOURS) {
         const neighbour = low.sample(aligned.add(texel.mul(vec2(x, y))))
 
         lowest.assign(min(lowest, neighbour))
         highest.assign(max(highest, neighbour))
       }
 
+      this.keepToOneSide(coordinates, aligned, texel, { current, lowest, highest })
       const result = vec4(current).toVar()
 
       If(this.historyWeight.greaterThan(0), () => {
         const { projectionMatrixInverse, worldMatrix } = this.screenCamera
         const direction = viewToWorldDirection(screenViewDirection(coordinates, projectionMatrixInverse), worldMatrix).toConst()
         // The cloud's point, from the previous camera, in its view axes: then where it was on the screen.
-        const fromPrevious = this.cameraMotionKilometers.add(direction.mul(this.reprojectionDistance(direction)))
+        const fromPrevious = this.cameraMotionKilometers.add(direction.mul(this.reprojectionDistance({ aligned, texel } as unknown as CloudRaysRead)))
         const previousView = this.previousViewRotation.mul(fromPrevious).toConst()
         const previous = getScreenPosition(previousView, this.previousProjection).toConst()
         const inside = previous.x
@@ -144,10 +196,81 @@ export class CloudTemporalNode extends Node {
     })() as unknown as Node<'vec4'>
   }
 
+  /**
+   * At an object's silhouette, the low-resolution clouds around the pixel from its own side alone: blended across it,
+   * the sky lost its clouds in an outline around the object, and the object gained some.
+   */
+  protected keepToOneSide(coordinates: Node<'vec2'>, aligned: Node<'vec2'>, texel: Node<'vec2'>, around: CloudsAround): void {
+    const { sceneDistance } = this
+
+    if (sceneDistance === null) return
+
+    If(around.highest.a.sub(around.lowest.a).greaterThan(EDGE_COVERAGE_CHANGE), () => {
+      const here = sceneDistance(coordinates).toConst()
+      const nearest = aligned.div(texel).floor().add(0.5).toConst()
+      // Whether the ray of the low-resolution pixel at `center` met this frame what the pixel sees.
+      const isSameSide = (center: Node<'vec2'>): Node<'bool'> => {
+        const there = sceneDistance(center.add(this.frameOffset).mul(texel) as unknown as Node<'vec2'>).toConst()
+
+        return min(here, there).greaterThan(max(here, there).mul(SAME_SCENE_SHARE)).toConst() as unknown as Node<'bool'>
+      }
+
+      const offset = aligned.div(texel).sub(nearest).toConst()
+      // The colours around were read between rays, up to two away on the side the pixel is off the nearest: an edge there
+      // counts too, or a turn leaves dots of cloud on an object. The next rays on that side weigh most: a thin object hides there.
+      const side = offset.sign().toConst()
+      const reached = [vec2(0), vec2(side.x, 0), vec2(0, side.y), ...CORNERS.map(([x, y]) => side.mul(0.5).add(vec2(x, y).mul(1.5)))]
+      let edge: Node<'bool'> = bool(false)
+
+      for (const ray of reached) edge = edge.or(isSameSide(nearest.add(ray) as unknown as Node<'vec2'>).not()) as unknown as Node<'bool'>
+
+      // Most clouds' own edges end here, with no object by them.
+      If(edge, () => {
+        this.blendOwnSide({ nearest, offset, texel } as unknown as RaysAround, isSameSide, around)
+      })
+    })
+  }
+
+  /** The clouds of the rays on the pixel's own side into `around`; left as they are when there is none (a sliver). */
+  protected blendOwnSide({ nearest, offset, texel }: RaysAround, isSameSide: (center: Node<'vec2'>) => Node<'bool'>, around: CloudsAround): void {
+    const { current, lowest, highest } = around
+    const sum = vec4(0).toVar()
+    const weights = float(0).toVar()
+    const ownLowest = vec4(highest).toVar()
+    const ownHighest = vec4(lowest).toVar()
+
+    for (const [x, y] of [[0, 0], ...NEIGHBOURS] as const) {
+      const center = nearest.add(vec2(x, y)).toConst()
+
+      If(isSameSide(center as unknown as Node<'vec2'>), () => {
+        const clouds = this.lowResolution.sample(center.mul(texel)).toConst()
+        const away = offset.sub(vec2(x, y)).toConst()
+        const weight = exp(dot(away, away).mul(-2)).toConst()
+
+        sum.addAssign(clouds.mul(weight))
+        weights.addAssign(weight)
+        ownLowest.assign(min(ownLowest, clouds))
+        ownHighest.assign(max(ownHighest, clouds))
+      })
+    }
+
+    If(weights.greaterThan(0), () => {
+      current.assign(sum.div(weights))
+      lowest.assign(min(ownLowest, current))
+      highest.assign(max(ownHighest, current))
+    })
+  }
+
   override updateBefore(frame: NodeFrame): boolean | undefined {
     const { renderer } = frame
 
     if (renderer === null || frame.frameId === this.lastFrame) return undefined
+
+    if (!this.active) {
+      this.hasPrevious = false
+
+      return undefined
+    }
 
     this.lastFrame = frame.frameId
     const camera = this.camera as PerspectiveCamera
@@ -215,6 +338,21 @@ export const cloudFrameOffset = (frame: number, target = new Vector2()): Vector2
 
   return target.set(halton(index, 2) - 0.5, halton(index, 3) - 0.5)
 }
+
+/**
+ * How much further into a step the march starts each frame. The rays' offset comes back every eight frames: over those
+ * it must move on by the golden ratio's share, or each offset would keep about the same start and draw a grid of dots.
+ */
+const JITTER_FRAME_STEP = (4 + 0.618034) / 8
+
+/**
+ * Internal: how far into a step the clouds' march starts in a frame, from 0 to 1, on top of each pixel's own share.
+ *
+ * @example
+ * // no-check
+ * // Usage sketch: const start = cloudFrameJitter(frameNumber)
+ */
+export const cloudFrameJitter = (frame: number): number => fractional((frame % 1024) * JITTER_FRAME_STEP)
 
 const halton = (index: number, base: number): number => {
   let result = 0

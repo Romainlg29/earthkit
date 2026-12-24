@@ -71,6 +71,24 @@ export interface WaveFieldOptions {
   seed?: number
 }
 
+interface HalfFloatArrayConstructor {
+  new (buffer: ArrayBufferLike, byteOffset: number, length: number): { set(values: ArrayLike<number>): void }
+}
+
+/** The engine's own half floats (Safari 18.2, Chrome 135, Firefox 129; not in TypeScript's ES2024): it converts an array at once. */
+const nativeHalfFloatArray = (globalThis as { Float16Array?: HalfFloatArrayConstructor }).Float16Array
+
+/** Converts `values` to half floats, as raw 16-bit words in `target`: a quarter of a CPU step, value by value. */
+const writeHalfFloats = (values: Float64Array | Float32Array, target: Uint16Array): void => {
+  if (nativeHalfFloatArray !== undefined) {
+    new nativeHalfFloatArray(target.buffer, target.byteOffset, target.length).set(values)
+
+    return
+  }
+
+  for (let index = 0; index < target.length; index++) target[index] = DataUtils.toHalfFloat(values[index]!)
+}
+
 /** The geometric middle of a band of wavenumbers, rad/m (the arithmetic one's half for the first band, from 0). */
 const bandMiddle = (minimumWavenumber: number, maximumWavenumber: number): number => {
   return minimumWavenumber > 0 ? Math.sqrt(minimumWavenumber * maximumWavenumber) : maximumWavenumber / 2
@@ -493,7 +511,7 @@ export class WaveField {
       inverseTransform2D(work, this.plan, this.nonzeroRows[cascadeIndex])
       const slopes = cascade.slopes
 
-      for (let index = 0; index < size * size * 2; index++) slopes[index] = DataUtils.toHalfFloat(work[index]!)
+      writeHalfFloats(work, slopes)
     })
     this.texture.needsUpdate = true
   }

@@ -23,7 +23,11 @@ sources:
   - 'Romainlg29/earthkit:packages/weather/src/effects/react.tsx'
   - 'Romainlg29/earthkit:packages/weather/src/effects/Lightning.ts'
   - 'Romainlg29/earthkit:packages/weather/src/effects/LensDroplets.ts'
+  - 'Romainlg29/earthkit:packages/weather/src/effects/lensDropletsNodes.ts'
+  - 'Romainlg29/earthkit:packages/weather/src/effects/precipitationDrops.ts'
   - 'Romainlg29/earthkit:packages/weather/src/lightning.ts'
+  - 'Romainlg29/earthkit:packages/weather/src/lightningChannel.ts'
+  - 'Romainlg29/earthkit:packages/weather/src/effects/lightningBolt.ts'
   - 'Romainlg29/earthkit:packages/weather/src/lensDroplets.ts'
   - 'Romainlg29/earthkit:packages/weather/src/effects/ceiling.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/atmosphere/HeightFog.ts'
@@ -122,7 +126,7 @@ left out take the preset's.
 | `cloudType` | a `CloudType` of `@earthkit/clouds`, or `'varied'` | clouds' `cloudType`: the low clouds' shape |
 | `cloudLayersAbove` | `WeatherCloudLayer[]`, lowest first | the clouds of `<WeatherClouds layer={1} />` and up (see Layers above the low clouds) |
 | `cloudDensityScale` | 0 and more | clouds' `densityScale`, instead of the cover's |
-| `precipitation` | `'none'`, `'rain'`, `'snow'` | what `<Precipitation>` draws |
+| `precipitation` | `'none'`, `'rain'`, `'snow'` | what `<Precipitation>` draws, and the low clouds' rain shafts |
 | `precipitationMillimetersPerHour` | 0 to 100 | how hard it falls (1 light, 4 moderate, 10+ heavy); a kind the preset lacks takes `PRECIPITATION_DEFAULT_MILLIMETERS_PER_HOUR` |
 | `fogVisibilityMeters` | 10 and more, Infinity for none | the atmosphere's `heightFog.visibilityMeters` (live) |
 | `fogAltitudeMeters` | -1000 to 10 000 | `heightFog.altitudeMeters`: where the fog lies, above the ellipsoid |
@@ -176,7 +180,7 @@ const Sky = () => (
 ```
 
 Each `<Clouds>` is one more render pass every frame: cheap while it has no cover, but not free. Draw the layers above at
-`quality="high"` at most (one volume a frame is enough) and `'low'` on phones (`detectCloudQuality()`), and give each its own
+`highestQuality="high"` (their volume shows from farther away; `'auto'` still lowers it on slow devices), and give each its own
 `seed` so its cloudy regions do not line up with the layer below. Only the low clouds' cover dims a sea with no cloud
 shadows. Vanilla: `weather.driveClouds(clouds, { layer: 1 })`, or `cloudSettingsForWeather(state, 1)`.
 
@@ -229,7 +233,7 @@ a dim, overcast sea with no cloud layer drawn, or clouds with no shadows.
 ### Darker skies under an overcast: `sunOcclusion`
 
 `Atmosphere.sunOcclusion` (0 to 1) turns the covered share of the sky, the haze and the skylight into an overcast's
-diffuse light, so a storm darkens instead of glowing in full sun. `@earthkit/clouds` sets it itself while installed (from
+diffuse light, so a storm darkens instead of glowing in full sun (the sky itself stays clear between clouds that are drawn). `@earthkit/clouds` sets it itself while installed (from
 the clouds over the camera), so while a `<WeatherClouds>` is mounted the provider leaves it alone. With no cloud layer
 driven, the provider sets it to the weather's cover and clears it when it unmounts: nothing to do. Vanilla:
 `weather.driveAtmosphere(atmosphere)`, and `sunOcclusionForWeather(state)` gives the value.
@@ -237,8 +241,10 @@ driven, the provider sets it to the weather's cover and clears it when it unmoun
 ### Rain, snow and fog
 
 `<Precipitation>` (`@earthkit/weather/effects/react`) draws the rain or snow around the camera as a `radiance` screen
-effect: streaks or flakes carried by the wind, hidden behind the scene, lit by the atmosphere, fading on the flat map and
-above the clouds' base (`ceilingMeters`). Install `@earthkit/postprocessing` with it. A dry weather gives a rate of 0:
+effect: streaks or flakes of many sizes carried by the wind (near ones blurred, thicker here than there), hidden behind the scene, lit by the atmosphere, fading on the flat map and
+above the clouds' base (`ceilingMeters`). Install `@earthkit/postprocessing` with it. Farther off, the low clouds draw the
+same rain or snow as grey shafts under their thickest cells (`cloudSettingsForWeather` sets their `showerVisibilityMeters`
+from the rate), so a shower shows from kilometres away. A dry weather gives a rate of 0:
 the pass stands by (built once, skipped by a uniform branch), so rain starts without a shader compile. Keep it mounted. The fog is
 set on the atmosphere by the provider, live, with no `<AtmosphereHeightFog>` needed:
 
@@ -274,12 +280,17 @@ function RainyScene({ settings }: { settings: WeatherSettings }) {
 
 Lightning and drops on the lens come the same way: `<Lightning />` flashes
 the sky and the clouds at `lightningFlashesPerMinute` (from one side, flickering, measured against the exposure so it
-reads by day and night), and `<LensDroplets />` wets the lens as it rains harder (none in snow
+reads by day and night; `boltShare` of the flashes, 0.4 by default, also strike the ground 2.5 km to `farthestBoltMeters` away as a
+branching bolt from the clouds' base, `cloudBaseMeters` above the ellipsoid; the weather sets the base to its clouds' altitude
+and the farthest to 0.8 of its visibility, between 2.5 and 12 km, so bolts show through its haze), and `<LensDroplets />` wets the lens as it rains harder (none in snow
 or dry weather; `LENS_WETNESS_IN_DOWNPOUR` at most). Both fade on the flat map and above their ceiling (the lens above
 the clouds' base, the lightning above 10 km) and stand by when there is nothing to draw (a rate or amount of 0, or
 a lens that stays dry): their pass stays built and skipped, the lens renders no texture, so keep them mounted. Without a provider, `<Lightning>` takes `flashesPerMinute` (0 to 60),
-`intensity` (1) and `seed` (the same seed gives the same storm), and `<LensDroplets>` takes `amount` (0 to 1), `radius`
-(a large drop's, as a share of the screen's height, 0.025) and `ceilingMeters`. `LensDroplets` renders the stage to a texture to bend it, the one of the three with a real cost; leave it out on
+`intensity` (1), `seed` (the same seed gives the same storm and the same bolts), `boltShare` (0 to 1), `cloudBaseMeters` (1500) and `farthestBoltMeters` (12000, 2500 or more); its `inspect()` counts
+`flashes` and `bolts`. `buildLightningChannel({ seed, heightMeters })` builds the same seeded channel (segments in metres east,
+north and up from the strike) for an app that draws its own bolt. And `<LensDroplets>` takes `amount` (0 to 1), `radius`
+(a large drop's, as a share of the screen's height, 0.025) and `ceilingMeters`. A drop shows the scene upside down and tiny; some run down, as gravity
+pulls on the screen, wiping others off and leaving beads. `LensDroplets` renders the stage to a texture with mip levels to bend it, the one of the three with a real cost; leave it out on
 a phone if frames are tight.
 
 ```tsx

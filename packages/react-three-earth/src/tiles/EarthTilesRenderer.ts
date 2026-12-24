@@ -178,9 +178,9 @@ export class EarthTilesRenderer extends TilesRendererWithInternals {
 
     if (view === null || view.morph === 0) return
 
-    // Upstream's frustum and camera position are already in the tile set's frame (ECEF), like the anchor
-    // frame. That frame is rigid, so distances measured in it are world distances.
-    groupToAnchor.copy(view.anchorFrame).invert()
+    // Upstream's frustum and camera position are in the group's frame (ECEF for terrain, placed by `Tileset.position`
+    // for a tileset). It and the anchor frame are rigid, so distances measured in them are world distances.
+    groupToAnchor.copy(view.anchorFrame).invert().multiply(this.group.matrixWorld)
     while (this.flatCameraInfo.length < this.cameraInfo.length) this.flatCameraInfo.push({ frustum: new Frustum(), position: new Vector3() })
 
     this.flatCameraInfo.length = this.cameraInfo.length
@@ -200,7 +200,7 @@ export class EarthTilesRenderer extends TilesRendererWithInternals {
   override calculateTileViewError(tile: Tile, target: TileViewError): void {
     const view = this.view
     const morph = view?.morph ?? 0
-    const region = (tile.boundingVolume as { region?: number[] } | undefined)?.region
+    const region = view === null || morph === 0 ? undefined : this.flatRegionOf(tile)
 
     if (view === null || morph === 0 || region === undefined) {
       super.calculateTileViewError(tile, target)
@@ -224,6 +224,11 @@ export class EarthTilesRenderer extends TilesRendererWithInternals {
       target.error = flatError.error
       target.distanceFromCamera = flatError.distanceFromCamera
     }
+  }
+
+  /** The region a tile covers on the flat map (as `getFlatRegionBox` takes it); undefined selects the tile as on the globe. */
+  protected flatRegionOf(tile: Tile): readonly number[] | undefined {
+    return (tile.boundingVolume as { region?: number[] } | undefined)?.region
   }
 
   /**

@@ -1,7 +1,8 @@
 import type { GeographicTuple } from '@earthkit/globe'
 
-import type { GeocoderService, GeocoderResult, GeocoderReverseOptions, GeocoderSearchOptions } from '../types.js'
-import { asString, buildUrl, featuresOf, fetchJson, joinDescription, languageParameter, pointOf, toBounds, type HttpProviderOptions } from './http.js'
+import type { GeocoderResult, GeocoderReverseOptions, GeocoderSearchOptions } from '../types.js'
+import { asString, buildUrl, joinDescription, languageParameter, pointOf, toBounds, type HttpProviderOptions } from './http.js'
+import { HttpProvider } from './HttpProvider.js'
 
 /**
  * The options of a `PeliasProvider`.
@@ -30,19 +31,13 @@ export interface PeliasProviderOptions extends HttpProviderOptions {
  * const geocoder = new Geocoder({ provider: new PeliasProvider({ url: 'https://api.geocode.earth/v1', apiKey: 'YOUR_KEY' }) })
  * ```
  */
-export class PeliasProvider implements GeocoderService {
-  readonly name: string
-  readonly autocomplete: boolean
-  protected readonly options: PeliasProviderOptions
-
+export class PeliasProvider extends HttpProvider<PeliasProviderOptions> {
   constructor(options: PeliasProviderOptions) {
-    this.options = options
-    this.name = options.name ?? 'pelias'
-    this.autocomplete = options.autocomplete ?? true
+    super(options, 'pelias', options.autocomplete ?? true)
   }
 
   async search(query: string, { signal, limit, autocomplete, language, proximity, bounds }: GeocoderSearchOptions): Promise<GeocoderResult[]> {
-    const json = await this.fetch(
+    const results = await this.fetchFeatures(
       buildUrl(this.options.url, autocomplete ? 'autocomplete' : 'search', {
         text: query,
         size: limit,
@@ -60,13 +55,11 @@ export class PeliasProvider implements GeocoderService {
     )
 
     // `/autocomplete` ignores `size` and returns up to 10.
-    return featuresOf(this.name, json)
-      .flatMap(feature => this.toResult(feature))
-      .slice(0, limit)
+    return results.slice(0, limit)
   }
 
-  async reverse([longitudeDegrees, latitudeDegrees]: GeographicTuple, { signal, limit, language }: GeocoderReverseOptions): Promise<GeocoderResult[]> {
-    const json = await this.fetch(
+  reverse([longitudeDegrees, latitudeDegrees]: GeographicTuple, { signal, limit, language }: GeocoderReverseOptions): Promise<GeocoderResult[]> {
+    return this.fetchFeatures(
       buildUrl(this.options.url, 'reverse', {
         'point.lon': longitudeDegrees,
         'point.lat': latitudeDegrees,
@@ -77,12 +70,6 @@ export class PeliasProvider implements GeocoderService {
       }),
       signal,
     )
-
-    return featuresOf(this.name, json).flatMap(feature => this.toResult(feature))
-  }
-
-  protected fetch(url: string, signal: AbortSignal | undefined): Promise<unknown> {
-    return fetchJson(this.name, url, { fetch: this.options.fetch, headers: this.options.headers, signal })
   }
 
   protected toResult(feature: Record<string, unknown>): GeocoderResult[] {

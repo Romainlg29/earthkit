@@ -29,6 +29,7 @@ const fakeAtmosphere = () => {
     skyLayerMap: { update: vi.fn() },
     sunDirection: { value: new Vector3(1, 0, 0) },
     model: { bottomRadiusKilometers: 6360 },
+    followLight: () => 0,
     toAtmosphereFrameKilometers: (_value: Vector3, target: Vector3) => target.set(6361, 0, 0),
   }
   const atmosphere = {
@@ -37,6 +38,7 @@ const fakeAtmosphere = () => {
     opacity: 1,
     update: () => {},
     dispose: () => {},
+    objectShadows: { requestFrame: null },
     store: createStore({}),
     canSetParameters: () => true,
   } as unknown as Atmosphere

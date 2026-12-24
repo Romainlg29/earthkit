@@ -9,6 +9,13 @@ import type { AtmosphereParameters } from './AtmosphereParameters.js'
  */
 export const ATMOSPHERE_PRECOMPUTE_VERSION = 3
 
+/**
+ * The optical depth of a level ray at the ground, in blue, past which the precomputation once lost thin paths to an
+ * underflow. Sets for such air carry `THICK_AIR_VERSION` too, so that those stored before are not used; the others stay good.
+ */
+const THICK_AIR_OPTICAL_DEPTH = 34.5
+const THICK_AIR_VERSION = 1
+
 /** The contents of the three lookup textures, as read back from the GPU (RGBA, rows bottom-up). */
 export interface AtmosphereTextureData {
   transmittance: Float32Array
@@ -45,7 +52,19 @@ export const createAtmosphereCacheKey = (parameters: AtmosphereParameters, scatt
   const { multipleScattering, ...rest } = parameters
   const keyed = multipleScattering === 'iterated' ? rest : parameters
 
-  return JSON.stringify({ version: ATMOSPHERE_PRECOMPUTE_VERSION, scatteringHalfFloat, parameters: sortKeys(keyed) })
+  const thickAir = isThickAir(parameters) ? { thickAir: THICK_AIR_VERSION } : {}
+
+  return JSON.stringify({ version: ATMOSPHERE_PRECOMPUTE_VERSION, ...thickAir, scatteringHalfFloat, parameters: sortKeys(keyed) })
+}
+
+/** Whether a level ray at the ground passes `THICK_AIR_OPTICAL_DEPTH`: density falling with height over a round Earth. */
+const isThickAir = (parameters: AtmosphereParameters): boolean => {
+  const levelLength = (scaleHeightMeters: number): number => Math.sqrt((Math.PI / 2) * parameters.bottomRadiusMeters * scaleHeightMeters)
+  const opticalDepth =
+    parameters.rayleighScatteringPerMeter.z * levelLength(parameters.rayleighScaleHeightMeters) +
+    parameters.mieExtinctionPerMeter.z * levelLength(parameters.mieScaleHeightMeters)
+
+  return opticalDepth > THICK_AIR_OPTICAL_DEPTH
 }
 
 /** A copy with object keys sorted at every level, so that key order never changes the JSON. */
@@ -96,7 +115,7 @@ const transactionDone = (transaction: IDBTransaction): Promise<void> => {
 
 /**
  * Keeps generated lookup textures in IndexedDB, so that a later visit with the same parameters skips
- * generation (8 MB with half-float scattering, 16 MB with 32-bit). Holds the `maximumEntries` most recent
+ * generation (8 MB at the default sizes). Holds the `maximumEntries` most recent
  * sets. Every method fails soft: without IndexedDB (private browsing, workers without it, quota), reads
  * miss and writes are dropped.
  *

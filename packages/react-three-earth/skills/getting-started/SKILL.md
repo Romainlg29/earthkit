@@ -48,6 +48,7 @@ Names live in subpaths by what they are for; the root is the everyday vanilla AP
 | `@earthkit/globe/tiles` | `EarthTilesRenderer`, the 3DTilesRenderer plugins, `ImageryCompositor` |
 | `@earthkit/globe/vector` | `MapStyle`, `MapStyleOverlay`, `StyleLayer`, `GeoJsonSource`, the style types |
 | `@earthkit/globe/geodesy` | Geodesy, Web Mercator, zoom and projection helpers |
+| `@earthkit/globe/query` | `queryVolume`, `PositionGrid`: positions in a box, a sphere or a polygon |
 
 The plugin packages follow the same split: `@earthkit/water/physics` and `/nodes`, `@earthkit/draw/geometry`,
 `@earthkit/boats/hull`, `@earthkit/scatter/placement`.

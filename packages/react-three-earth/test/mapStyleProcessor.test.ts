@@ -238,6 +238,31 @@ describe('MapStyleProcessor, stale headers and URL templates', () => {
     expect(fake.requests.length).toBeGreaterThan(requestsBefore)
   })
 
+  it('reads a PMTiles header again after a read of it failed, also when the tile left meanwhile', async () => {
+    const url = 'https://maps.test/world.pmtiles'
+    const archive = encodePMTiles([{ z: 3, x: 4, y: 5, data: testTile() }], { minimumZoom: 0, maximumZoom: 6 })
+    const fake = createFakeFetch({ [url]: archive })
+    let failures = 0
+    const fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+      return failures-- > 0 ? Promise.resolve(new Response(null, { status: 503 })) : fake.fetch(input, init)
+    }) as typeof globalThis.fetch
+    const fetcher = await PMTilesFetcher.create(url, { baseUrl: url, requestHeaders: {}, fetch })
+
+    fetcher.invalidate()
+    failures = 1
+    await expect(fetcher.fetchTile(4, 5, 3)).rejects.toThrow(/503/)
+    expect(await fetcher.fetchTile(4, 5, 3)).not.toBeNull()
+
+    fetcher.invalidate()
+    failures = 1
+    const left = new AbortController()
+    const tile = fetcher.fetchTile(4, 5, 3, { signal: left.signal })
+
+    left.abort()
+    await expect(tile).rejects.toThrow(/503/)
+    expect(await fetcher.fetchTile(4, 5, 3)).not.toBeNull()
+  })
+
   it('keeps braces of URL templates when resolving them', () => {
     expect(resolveTemplate('/tiles/{z}/{x}/{y}.pbf', 'https://maps.test/a/style.json')).toBe('https://maps.test/tiles/{z}/{x}/{y}.pbf')
     expect(resolveTemplate('glyphs/{fontstack}/{range}.pbf', 'https://maps.test/a/style.json')).toBe('https://maps.test/a/glyphs/{fontstack}/{range}.pbf')

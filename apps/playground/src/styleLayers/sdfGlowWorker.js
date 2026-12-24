@@ -183,7 +183,7 @@ class GlowTileBuilder {
 
   /** The segment's rectangle widened by one radius along and across it. */
   addSegment(start, end, radius) {
-    const length = Math.hypot(end.x - start.x, end.y - start.y)
+    const length = Math.sqrt((end.x - start.x) ** 2 + (end.y - start.y) ** 2)
 
     if (length === 0) return
 

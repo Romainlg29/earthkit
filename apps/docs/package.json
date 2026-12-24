@@ -5,11 +5,13 @@
   "type": "module",
   "scripts": {
     "dev": "node scripts/guides.ts && node scripts/reference.ts && next dev --webpack",
-    "build": "node scripts/guides.ts && node scripts/reference.ts && next build --webpack",
+    "build": "node scripts/guides.ts && node scripts/reference.ts && node --max-semi-space-size=128 node_modules/next/dist/bin/next build --webpack",
+    "generate": "node scripts/guides.ts && node scripts/reference.ts",
     "preview": "serve out",
-    "typecheck": "next typegen && tsc --noEmit"
+    "typecheck": "next typegen && node ../../node_modules/tsrs/bin/tsrs --noEmit"
   },
   "dependencies": {
+    "@earthkit/baked-atmosphere": "workspace:*",
     "@earthkit/clouds": "workspace:*",
     "@earthkit/compare": "workspace:*",
     "@earthkit/controls": "workspace:*",
@@ -18,9 +20,15 @@
     "@earthkit/globe": "workspace:*",
     "@earthkit/measure": "workspace:*",
     "@earthkit/scatter": "workspace:*",
+    "@earthkit/tracks": "workspace:*",
+    "@earthkit/data-layers": "workspace:*",
+    "@earthkit/analysis": "workspace:*",
+    "@earthkit/geotiff": "workspace:*",
     "@earthkit/terrain-style": "workspace:*",
     "@earthkit/water": "workspace:*",
+    "@dimforge/rapier3d-compat": "0.21.0",
     "@earthkit/boats": "workspace:*",
+    "@earthkit/physics": "workspace:*",
     "@earthkit/weather": "workspace:*",
     "@earthkit/postprocessing": "workspace:*",
     "@react-three/fiber": "10.0.0-alpha.6",
@@ -29,7 +37,7 @@
     "fumadocs-mdx": "15.4.5",
     "fumadocs-ui": "npm:@fumadocs/base-ui@16.15.17",
     "lucide-react": "^1.47.0",
-    "next": "16.3.8",
+    "next": "16.4.5",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "three": "0.187.0"

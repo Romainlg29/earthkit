@@ -9,6 +9,7 @@ import { setRegionVisibleBalanced } from '../tiles/regionVisibility.js'
 import type { COMPOSITION_DEFERRED, ImageryCompositor } from '../tiles/imagery/ImageryCompositor.js'
 import type { GpuComposedOverlay } from '../tiles/imagery/XYZImageryOverlay.js'
 import { Extrusions, type ExtrusionsHost } from './extrusions/Extrusions.js'
+import { queryTilesWithBuildings } from './extrusions/buildingQueries.js'
 import { MapStyle } from './MapStyle.js'
 import { createVectorTileWorker, type MapStyleBackend } from './MapStyleBackend.js'
 import { RefCountedCache, type Lease } from './RefCountedCache.js'
@@ -433,7 +434,7 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
 
     if (this.disposed || backend === null || this.summary === null || geometry.length === 0) return Promise.resolve([])
 
-    const tiles = this.regionTextures.queryTiles(geometry)
+    const tiles = queryTilesWithBuildings(this.regionTextures.queryTiles(geometry), this.extrusions, geometry)
     const tolerancePixels = Math.max(0, options.tolerancePixels ?? 0)
     const screenLabels =
       screenBox === undefined || this.screenSymbols === null || this.opacity <= 0 ? [] : this.screenSymbols.hitScreenLabels(screenBox, tolerancePixels)

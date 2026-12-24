@@ -2,6 +2,7 @@ import { WGS84_ELLIPSOID } from '3d-tiles-renderer'
 import { Vector3, type Mesh } from 'three'
 
 import { tileRowToLatitude } from '../CameraTilePyramid.js'
+import { createLeasedTile, type LeasedTile } from '../leasedTiles.js'
 import type { Lease } from '../RefCountedCache.js'
 import { SYMBOL_ALLOW_OVERLAP, SYMBOL_ICON, SYMBOL_ICON_ONLY, SYMBOL_IGNORE_PLACEMENT, SYMBOL_LINE } from '../worker/symbols.js'
 import { TILE_EXTENT, type MapStyleSummary, type SymbolMesh, type TileBucket, type TileRequest } from '../worker/types.js'
@@ -12,17 +13,7 @@ import type { PlacementCandidate, SymbolFade } from './SymbolPlacement.js'
  *
  * @internal
  */
-export interface SymbolTile {
-  key: string
-  request: TileRequest
-  /** Normalised Web Mercator range of the data tile (x east, y south, 0 to 1), for overlap tests. */
-  left: number
-  top: number
-  right: number
-  bottom: number
-  lease: Lease<{ bucket: TileBucket }>
-  /** A fresher copy being processed after a style or data change; replaces this one when it arrives. */
-  refresh: Lease<{ bucket: TileBucket }> | null
+export interface SymbolTile extends LeasedTile {
   loaded: boolean
   symbols: SymbolMesh | null
   mesh: Mesh | null
@@ -34,6 +25,8 @@ export interface SymbolTile {
   /** Terrain height per label (NaN until read), and when it was read. */
   heights: Float64Array
   heightReadAt: Float64Array
+  /** This frame: how far above that height each label stands (`symbol-height-offset`), in metres. */
+  raises: Float32Array
   /** The label's fade state from the last placement (null: not placed, duplicate, or not seen yet). */
   fades: Array<SymbolFade | null>
   candidates: LabelCandidate[]
@@ -63,6 +56,9 @@ export interface SymbolTile {
   /** Per label: `projected` of the previous pass, so a road name whose layout fails keeps its glyphs only if it showed then. */
   projectedBefore: Uint8Array
   drawn: boolean
+  /** Loaded, but the tiles it takes over from still show: its labels read their heights meanwhile, until all have one (`arrived`). */
+  arriving: boolean
+  arrived: boolean
 }
 
 /**
@@ -98,17 +94,8 @@ const surfacePoint = new Vector3()
  * @internal
  */
 export const createSymbolTile = (key: string, request: TileRequest, lease: Lease<{ bucket: TileBucket }>): SymbolTile => {
-  const count = 2 ** request.z
-
   return {
-    key,
-    request,
-    left: request.x / count,
-    top: request.y / count,
-    right: (request.x + 1) / count,
-    bottom: (request.y + 1) / count,
-    lease,
-    refresh: null,
+    ...createLeasedTile(key, request, lease),
     loaded: false,
     symbols: null,
     mesh: null,
@@ -118,6 +105,7 @@ export const createSymbolTile = (key: string, request: TileRequest, lease: Lease
     up: new Float64Array(0),
     heights: new Float64Array(0),
     heightReadAt: new Float64Array(0),
+    raises: new Float32Array(0),
     fades: [],
     candidates: [],
     projected: new Uint8Array(0),
@@ -136,6 +124,8 @@ export const createSymbolTile = (key: string, request: TileRequest, lease: Lease
     occlusionRead: new Uint8Array(0),
     layoutFailed: new Uint8Array(0),
     drawn: false,
+    arriving: false,
+    arrived: false,
   }
 }
 
@@ -159,15 +149,6 @@ const sameShifts = (first: Float32Array | null, second: Float32Array | null): bo
   for (let index = 0; index < first.length; index++) if (first[index] !== second[index]) return false
 
   return true
-}
-
-/**
- * Whether two tiles' ranges overlap (a parent and its children do).
- *
- * @internal
- */
-export const overlaps = (first: SymbolTile, second: SymbolTile): boolean => {
-  return first.left < second.right && second.left < first.right && first.top < second.bottom && second.top < first.bottom
 }
 
 /**
@@ -241,6 +222,7 @@ const resetTileArrays = (tile: SymbolTile, symbols: SymbolMesh | null): void => 
   tile.up = new Float64Array(count * 3)
   tile.heights = new Float64Array(count).fill(Number.NaN)
   tile.heightReadAt = new Float64Array(count).fill(-Infinity)
+  tile.raises = new Float32Array(count)
   tile.fades = new Array<SymbolFade | null>(count).fill(null)
   tile.projected = new Uint8Array(count)
   tile.screen = new Float32Array(count * 3)

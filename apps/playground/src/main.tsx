@@ -5,15 +5,20 @@ import './styles.css'
 
 import { AfterburnerDemo } from './AfterburnerDemo'
 import { AfterburnerExample } from './examples/AfterburnerExample'
+import { AnalysisExample } from './examples/AnalysisExample'
 import { AtmosphereTest } from './AtmosphereTest'
 import { CameraExample } from './examples/CameraExample'
 import { CityExample } from './examples/CityExample'
+import { TilesetExample } from './examples/TilesetExample'
 import { CompareExample } from './examples/CompareExample'
 import { ControllersExample } from './examples/ControllersExample'
 import { CloudsExample } from './examples/CloudsExample'
 import { LoadingExample } from './examples/LoadingExample'
 import { WeatherExample } from './examples/WeatherExample'
 import { ScatterExample } from './examples/ScatterExample'
+import { GrassExample } from './examples/GrassExample'
+import { NightExample } from './examples/NightExample'
+import { RiversExample } from './examples/RiversExample'
 import { SeaExample } from './examples/SeaExample'
 import { BoatsExample } from './examples/BoatsExample'
 import { DrawExample } from './examples/DrawExample'
@@ -24,11 +29,16 @@ import { HeatmapExample } from './examples/HeatmapExample'
 import { MeasureExample } from './examples/MeasureExample'
 import { OverlayExample } from './examples/OverlayExample'
 import { PeaksExample } from './examples/PeaksExample'
+import { PhysicsExample } from './examples/PhysicsExample'
 import { PerformanceExample } from './examples/PerformanceExample'
 import { RenderPassesExample } from './examples/RenderPassesExample'
 import { SdfShapesExample } from './examples/SdfShapesExample'
 import { ShapesExample } from './examples/ShapesExample'
+import { LayersExample } from './examples/LayersExample'
+import { TerrainEditsExample } from './examples/TerrainEditsExample'
 import { TerrainExample } from './examples/TerrainExample'
+import { SourcesExample } from './examples/SourcesExample'
+import { TracksExample } from './examples/TracksExample'
 import { WorldLabelsExample } from './examples/WorldLabelsExample'
 import { MapDemo } from './MapDemo'
 import { PrecisionTest } from './PrecisionTest'
@@ -55,22 +65,32 @@ const examples = {
   earth: EarthExample,
   camera: CameraExample,
   city: CityExample,
+  tileset: TilesetExample,
   labels: WorldLabelsExample,
   geojson: PeaksExample,
   heatmap: HeatmapExample,
   terrain: TerrainExample,
+  'terrain-edits': TerrainEditsExample,
   overlay: OverlayExample,
+  sources: SourcesExample,
+  tracks: TracksExample,
+  layers: LayersExample,
   embedded: EmbeddedExample,
   draw: DrawExample,
   shapes: ShapesExample,
   measure: MeasureExample,
+  analysis: AnalysisExample,
   geocoder: GeocoderExample,
   compare: CompareExample,
   controllers: ControllersExample,
   sea: SeaExample,
   boats: BoatsExample,
+  physics: PhysicsExample,
   clouds: CloudsExample,
   scatter: ScatterExample,
+  grass: GrassExample,
+  rivers: RiversExample,
+  night: NightExample,
   weather: WeatherExample,
   performance: PerformanceExample,
   loading: LoadingExample,

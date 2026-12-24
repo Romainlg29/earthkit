@@ -1,7 +1,7 @@
 import { Earth } from '@earthkit/globe'
 import { EarthRenderPipeline } from '@earthkit/globe/rendering'
 import { type PluginFrame } from '@earthkit/globe/plugin'
-import { PerspectiveCamera } from 'three'
+import { PerspectiveCamera, type Vector2 } from 'three'
 import { float, vec4 } from 'three/tsl'
 import type { Node, PassNode, RenderPipeline } from 'three/webgpu'
 import { describe, expect, it, vi } from 'vitest'
@@ -10,7 +10,7 @@ import { LensDroplets, Precipitation, PRECIPITATION_PASS_ORDER } from '../src/ef
 import { PRECIPITATION_DEFAULTS, precipitationDensity, Weather } from '../src/index.js'
 
 const attachedPipeline = (earth: Earth) => {
-  const renderPipeline = { outputNode: null, outputColorTransform: true, needsUpdate: false } as unknown as RenderPipeline
+  const renderPipeline = { renderer: {}, outputNode: null, outputColorTransform: true, needsUpdate: false } as unknown as RenderPipeline
   const color = vec4(1, 1, 1, 1) as unknown as Node
   const scenePass = { getTextureNode: (name: string) => (name === 'output' ? color : float(0.5)) } as unknown as PassNode
   const pipeline = new EarthRenderPipeline(earth)
@@ -167,5 +167,45 @@ describe('LensDroplets', () => {
     lens.active = true
     expect(frame(lens, earth, camera)).toBe(true)
     expect(lens.inspect()).toMatchObject({ active: true, wetness: 0.5 })
+  })
+
+  it('runs its drops down the screen while wet, and not at all looking straight down', () => {
+    const earth = new Earth()
+    const lens = new LensDroplets({ amount: 0.5 })
+    const { down, travel } = lens as unknown as { down: { value: Vector2 }; travel: { value: number } }
+    const camera = cameraAt(100)
+
+    earth.addPlugin(lens)
+    // Upright, looking north: down is down the screen.
+    camera.up.set(1, 0, 0)
+    camera.lookAt(camera.position.x, 0, 1000)
+    frame(lens, earth, camera)
+    const upright = travel.value
+
+    expect(upright).toBeGreaterThan(0)
+    expect(down.value.x).toBeCloseTo(0)
+    expect(down.value.y).toBeCloseTo(1)
+    // Rolled onto either side, down is that side of the screen.
+    camera.up.set(0, 1, 0)
+    camera.lookAt(camera.position.x, 0, 1000)
+    frame(lens, earth, camera)
+    expect(down.value.x).toBeCloseTo(1)
+    camera.up.set(0, -1, 0)
+    camera.lookAt(camera.position.x, 0, 1000)
+    frame(lens, earth, camera)
+    expect(down.value.x).toBeCloseTo(-1)
+    expect(travel.value).toBeCloseTo(3 * upright)
+    const direction = down.value.clone()
+
+    // Straight down, gravity pulls into the glass: the drops stay, and keep their direction.
+    camera.up.set(0, 0, 1)
+    camera.lookAt(0, 0, 0)
+    frame(lens, earth, camera)
+    expect(travel.value).toBeCloseTo(3 * upright)
+    expect(down.value).toEqual(direction)
+    // Dry, nothing runs.
+    lens.setSettings({ amount: 0 })
+    frame(lens, earth, camera)
+    expect(travel.value).toBeCloseTo(3 * upright)
   })
 })

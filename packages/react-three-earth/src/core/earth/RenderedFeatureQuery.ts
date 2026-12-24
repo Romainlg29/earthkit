@@ -81,7 +81,7 @@ export class RenderedFeatureQuery {
       const source = imagery.sources[index] as MapStyleSource
 
       styles.push(source)
-      if (imagery.opacity <= 0) continue // not drawn
+      if (imagery.opacity <= 0 || imagery.nightLights !== null) continue // not drawn, or only as light
 
       if (!this.screenBoxOverlapsClip(imagery, screenBox)) continue // clipped away there (`screenClip`)
 

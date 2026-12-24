@@ -1,6 +1,8 @@
+import { bakedAtmosphereTexturesUrl } from '@earthkit/baked-atmosphere'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
 import {
   Atmosphere,
+  AtmosphereStandInSky,
   AttributionControl,
   Controls,
   Earth,
@@ -47,7 +49,9 @@ export default function ScreenEffects() {
             />
           </Imagery>
           <RenderPipeline>
-            <Atmosphere />
+            <Atmosphere initialPrecomputedTextures={bakedAtmosphereTexturesUrl}>
+              <AtmosphereStandInSky />
+            </Atmosphere>
             {/* Each effect is its own plugin: active={false} removes its pass, so it costs nothing */}
             <Bloom strength={0.5} active={enabled.bloom} />
             <ColorGrading contrast={1.08} saturation={1.15} active={enabled.grading} />

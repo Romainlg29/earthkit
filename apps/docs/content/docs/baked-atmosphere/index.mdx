@@ -15,10 +15,14 @@ pnpm add -E @earthkit/baked-atmosphere@beta @earthkit/globe@beta three@0.187.0
 import { bakedAtmosphereTexturesUrl } from '@earthkit/baked-atmosphere'
 
 <RenderPipeline>
-  <Atmosphere initialPrecomputedTextures={bakedAtmosphereTexturesUrl} />
+  <Atmosphere initialPrecomputedTextures={bakedAtmosphereTexturesUrl}>
+    <AtmosphereStandInSky /> {/* an approximate sky while the file downloads */}
+  </Atmosphere>
 </RenderPipeline>
 ```
 
 The file is fetched only when the IndexedDB cache does not hold the textures. It serves only the default
 `AtmosphereParameters` and the `@earthkit/globe` version it was baked with; for other parameters, export your own with
-`atmosphere.exportTextures()` (see [Fast loading](/docs/globe/examples/fast-loading/)).
+`atmosphere.exportTextures()` (see [Fast loading](../globe/examples/fast-loading.mdx)).
+
+Vite's dev server needs one line of setup: see [Use the baked atmosphere](./guides/use-baked-atmosphere.md).

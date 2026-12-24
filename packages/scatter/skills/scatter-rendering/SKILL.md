@@ -95,8 +95,8 @@ export function Woods() {
 ```
 
 `impostor: true` bakes the geometry the level simplifies with its material. Options change the bake
-(`{ framesPerSide: 8, frameSizePixels: 128 }` by default: a 1024 px atlas, about 11 MB for the colour in half float
-and the normals in 8 bits, with mipmaps). A material reading per-object numbers (`scatterAttribute`) bakes them at
+(`{ framesPerSide: 8, frameSizePixels: 128 }` by default: a 1024 px atlas, about 11 MB for the colour (sRGB)
+and the normals, both 8-bit with mipmaps). A material reading per-object numbers (`scatterAttribute`) bakes them at
 `attributeValues` (a missing one reads 0), so every impostor of that scatter has those colours. A `ScatterImpostor`
 of yours (`new ScatterImpostor({ geometry, material })`) is shared between scatters and not disposed by them.
 

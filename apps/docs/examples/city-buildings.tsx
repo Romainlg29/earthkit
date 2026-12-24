@@ -1,7 +1,10 @@
+import { bakedAtmosphereTexturesUrl } from '@earthkit/baked-atmosphere'
 import { prefersWebGLBackend } from '@earthkit/globe/rendering'
 import { type StyleSpecification } from '@earthkit/globe/vector'
 import {
   Atmosphere,
+  AtmosphereObjectShadows,
+  AtmosphereStandInSky,
   AttributionControl,
   Earth,
   EarthProvider,
@@ -61,7 +64,11 @@ export default function CityBuildings() {
             />
           </Imagery>
           <RenderPipeline>
-            <Atmosphere />
+            <Atmosphere initialPrecomputedTextures={bakedAtmosphereTexturesUrl}>
+              <AtmosphereStandInSky />
+              {/* The buildings cast shadows, and so would any mesh with castShadow */}
+              <AtmosphereObjectShadows />
+            </Atmosphere>
           </RenderPipeline>
           <EarthControls />
           <AttributionControl className="example-credits" />

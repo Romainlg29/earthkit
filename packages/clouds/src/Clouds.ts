@@ -1,16 +1,15 @@
 import { getHeightAboveEllipsoidMeters } from '@earthkit/globe/nodes'
 import { PLUGIN_API_VERSION, type EarthPlugin, type PluginContext, type PluginFrame, type SkyLayerInputs } from '@earthkit/globe/plugin'
 import { type Atmosphere, type Earth } from '@earthkit/globe'
-import { MathUtils, Vector3, type Camera, type Material } from 'three'
+import { Vector3, type Camera } from 'three'
 import type { Node } from 'three/webgpu'
 
-import type { CloudCoverageMap } from './CloudCoverageMap.js'
+import { type CloudCoverageMap, mappedCoverage } from './CloudCoverageMap.js'
 import { createCloudNoiseWorker, generateCloudNoise } from './noise.js'
 import { WGS84_EQUATORIAL_RADIUS_METERS } from './shell.js'
 import {
-  CLOUD_FRAME_SAMPLES,
+  CIRRUS_RESOLUTION_SCALE,
   CLOUD_QUALITY_LEVELS,
-  CLOUD_TYPE_HEAPING,
   CLOUD_VOLUME_RANGE_METERS,
   type CloudOptions,
   type CloudQuality,
@@ -19,27 +18,17 @@ import {
   DEFAULTS,
   MEASURED_FRAME_LONGEST_SECONDS,
   cloudDriftMeters,
-  cloudSunOcclusion,
+  cloudVolumeStatus,
   detectCloudQuality,
-  framesTooSlow,
+  drawnThicknessMeters,
   resolveCloudState,
-  typeDensityScale,
 } from './cloudSettings.js'
-import {
-  type CloudViewNodes,
-  EVOLUTION_PERIOD,
-  EVOLUTION_RATE,
-  OVERCAST_FADE_END_METERS,
-  OVERCAST_FADE_START_METERS,
-  SETTLE_FRAMES,
-  VOLUME_SMALLEST_THICKNESS_KILOMETERS,
-  heapedTopShare,
-} from './cloudNodes.js'
+import { type CloudViewNodes, EVOLUTION_PERIOD, EVOLUTION_RATE, SETTLE_FRAMES, VOLUME_SMALLEST_THICKNESS_KILOMETERS } from './cloudNodes.js'
 import {
   CLOUD_PASS_ORDER,
-  type CloudOvercastRequest,
+  createOvercastRequest,
+  fillOvercastRequest,
   joinOvercast,
-  passOrderFor,
   layersOf,
   leaveOvercast,
   orderSkyLayers,
@@ -48,9 +37,12 @@ import {
 import { CloudShading, PLACEHOLDER_TEXTURE } from './cloudShading.js'
 import { CloudLighting } from './cloudLighting.js'
 import { CloudMarch } from './cloudMarch.js'
+import { type CloudTransmittanceAlongRay, type CloudTransmittanceOptions, createTransmittanceAlongRay } from './cloudTransmittance.js'
 import { CloudPass } from './cloudPass.js'
-import { cloudVolumeStatus } from './cloudSettings.js'
-import { type CloudViewer, createCloudViewNodes } from './cloudViewNodes.js'
+import { CloudRevision } from './cloudRevision.js'
+import { CloudsOnScreen } from './cloudsOnScreen.js'
+import { AdaptiveCloudQuality, cloudQualityMessage, lowerCloudQuality } from './adaptiveQuality.js'
+import { type CloudViewer, createCloudViewNodes, layerNearFade } from './cloudViewNodes.js'
 
 const scratchSun = new Vector3()
 
@@ -77,10 +69,8 @@ export class Clouds implements EarthPlugin {
   protected qualityValue: CloudQuality
   /** `CloudOptions.createNoiseWorker`. */
   protected readonly createNoiseWorker: (() => Worker) | null
-  /** Whether `'auto'` picked ultra, which drops to high if frames near the clouds run slow. */
-  protected adaptiveQuality: boolean
-  /** Frame times measured near the clouds, seconds, while `adaptiveQuality` decides. */
-  protected frameSamples: number[] = []
+  /** Lowers the resolution, then the volume, if frames near the clouds run slow, when `'auto'` picked the quality. */
+  protected readonly adaptive: AdaptiveCloudQuality
   /** Whether the clouds asked for the frame being drawn (wind, settling): only then is its time a real frame's. */
   protected askedForFrame = false
   /** The rendered camera's atmosphere nodes `reflectionRadiance` shares across materials, for the atmosphere they came from. */
@@ -91,9 +81,8 @@ export class Clouds implements EarthPlugin {
   protected coverageMapFailed = false
   /** Removes the sun shadow registered once `shadows` was on (turning it off keeps it registered, off by a uniform). */
   protected removeShadow: (() => void) | null = null
-  /** The render pass's registration and its order among the earth's cloud layers (`followLayerOrder`). */
+  /** The render pass's registration. */
   protected removePass: (() => void) | null = null
-  protected passOrder = CLOUD_PASS_ORDER
   /** The sky layer's registration (`orderSkyLayers`). */
   protected removeSkyLayer: (() => void) | null = null
   /** The wind's angle when the map loaded: the map drifts by the angle since. */
@@ -124,15 +113,14 @@ export class Clouds implements EarthPlugin {
     march: this.march,
     createViewNodes: camera => this.createViewNodes(camera),
     quality: () => this.qualityValue,
-    compiling: material => {
-      this.compilingMaterial = material
-    },
+    resolutionScale: () => this.resolutionScale,
+    baseMeters: () => this.stateValue.altitudeMeters,
+    built: atmosphere => this.onScreen.built(atmosphere),
+    compiling: material => this.onScreen.compile(material),
     compiled: material => {
-      if (this.compilingMaterial !== material) return
-
-      this.compilingMaterial = null
-      this.requestSettledFrames()
+      if (this.onScreen.compiled(material)) this.requestSettledFrames()
     },
+    showersCompiled: () => this.requestSettledFrames(),
   })
 
   /** 1 on the globe, 0 on the flat map. */
@@ -140,36 +128,43 @@ export class Clouds implements EarthPlugin {
   /** The clouds' visibility in the last frame drawn, 0 to 1: frames are only asked for while they show. */
   protected lastVisibility = 1
   protected windAngleRadians = 0
+  /** The changes their sun shadow and their reflection show. */
+  protected readonly revision = new CloudRevision()
   /** The earth's date at the last update, milliseconds since 1970 (NaN before the first): `windFollowsDate` drifts by its change. */
   protected lastDateMilliseconds = Number.NaN
   /** How far the wind carried the clouds by frame time since the date last changed, metres (`cloudDriftMeters`). */
   protected freeDriftMeters = 0
-  /** The low-resolution pass's material while it compiles in the background, null once it is ready. */
-  protected compilingMaterial: Material | null = null
-  /** At the `'ultra'` quality: true once the 3D noise is generated. */
+  /** Whether the clouds have compiled and show yet: until then, the atmosphere's sky stands in for them. */
+  protected readonly onScreen = new CloudsOnScreen()
+  /** True once the volume's 3D noise is generated. */
   protected volumeNoiseReady = false
-  /** Frames still to draw so that the clouds rebuilt from the frames before converge (at a resolution scale under 1). */
+  protected volumeNoiseRequested = false
+  /** Frames still to draw so that the clouds rebuilt from the frames before converge. */
   protected settleFrames = 0
   /** The camera's position in the frame being drawn, ECEF metres: the clouds over it set the atmosphere's overcast. */
   protected readonly cameraPositionMeters = new Vector3()
-  /** The atmosphere whose `sunOcclusion` and `overcastTopMeters` the clouds set while installed, with the earth's other layers. */
+  /** The atmosphere whose overcast the clouds set while installed, with the earth's other layers. */
   protected overcastAtmosphere: Atmosphere | null = null
   /** What the clouds ask of that atmosphere's overcast, filled in place each frame. */
-  protected readonly overcastRequest: CloudOvercastRequest = { sunOcclusion: 0, topMeters: 0, cameraHeightMeters: 0 }
+  protected readonly overcastRequest = createOvercastRequest(this.shading)
   /** Whether the frame being drawn is one of those: any other frame (tiles loading, the app's own changes) starts them. */
   protected drawingSettleFrame = false
 
-  constructor({ name = 'clouds', quality = 'auto', createNoiseWorker = createCloudNoiseWorker, ...settings }: CloudOptions = {}) {
+  constructor({ name = 'clouds', quality = 'auto', highestQuality = 'ultra', createNoiseWorker = createCloudNoiseWorker, ...settings }: CloudOptions = {}) {
     if (typeof name !== 'string' || name.length === 0) throw new Error('Clouds: give it a non-empty `name`, or leave it out for "clouds".')
 
     if (quality !== 'auto' && !Object.hasOwn(CLOUD_QUALITY_LEVELS, quality)) {
       throw new Error(`Clouds: quality must be 'auto', 'ultra', 'high' or 'low', got ${String(quality)}.`)
     }
 
+    if (!Object.hasOwn(CLOUD_QUALITY_LEVELS, highestQuality)) {
+      throw new Error(`Clouds: highestQuality must be 'ultra', 'high' or 'low', got ${String(highestQuality)}.`)
+    }
+
     this.name = name
     this.createNoiseWorker = createNoiseWorker
-    this.qualityValue = quality === 'auto' ? detectCloudQuality() : quality
-    this.adaptiveQuality = quality === 'auto' && this.qualityValue === 'ultra'
+    this.qualityValue = quality === 'auto' ? lowerCloudQuality(detectCloudQuality(), highestQuality) : quality
+    this.adaptive = new AdaptiveCloudQuality(this.qualityValue, quality === 'auto')
     this.setSettings(settings)
   }
 
@@ -193,6 +188,16 @@ export class Clouds implements EarthPlugin {
     return this.qualityValue
   }
 
+  /**
+   * The share of the screen's width and height the clouds are drawn at: the quality's, or lower for cirrus, which is soft,
+   * and once `'auto'` found that too slow.
+   */
+  get resolutionScale(): number {
+    const scale = this.adaptive.resolutionScale
+
+    return this.stateValue.cloudType === 'cirrus' ? Math.min(scale, CIRRUS_RESOLUTION_SCALE) : scale
+  }
+
   /** The settings as given, as passed to the constructor or `setSettings`. */
   get settings(): Readonly<CloudSettings> {
     return this.settingsValue
@@ -206,7 +211,7 @@ export class Clouds implements EarthPlugin {
   /**
    * Replaces the settings: those left out take their defaults. To change one, spread the current ones:
    * `clouds.setSettings({ ...clouds.settings, coverage: 0.8 })`. Throws, stating the fix, on a value out of range
-   * (nothing changes then). Updates uniforms only.
+   * (nothing changes then). Compiles nothing again, but for the first rain shafts and the first `shadows`.
    */
   setSettings(settings: CloudSettings): void {
     const state = resolveCloudState(settings)
@@ -220,21 +225,30 @@ export class Clouds implements EarthPlugin {
     this.stateValue = state
     this.shading.applyState(state)
     this.followVolumeRange()
+    this.pass.followResolutionScale()
     this.settleFrames = SETTLE_FRAMES
-    if (this.context !== null) this.followShadowSetting(this.context)
+    if (this.context !== null) {
+      this.generateVolumeNoise(this.context)
+      this.followShadowSetting(this.context)
+    }
+
+    if (this.pass.followShowers(state) && this.context !== null) this.registerPass(this.context)
 
     if (this.earth !== null) orderSkyLayers(this.earth)
 
     this.earth?.requestFrame()
   }
 
-  /** Turns the volume on once its noise is ready, at the `'ultra'` quality, unless the layer is a flat sheet or cirrus. */
+  /** Whether the settings ask for a volume: neither cirrus, which has its own thickness, nor a flat sheet. */
+  protected get hasVolume(): boolean {
+    const { cloudType, thicknessMeters } = this.stateValue
+
+    return cloudType !== 'cirrus' && thicknessMeters / 1000 >= VOLUME_SMALLEST_THICKNESS_KILOMETERS
+  }
+
+  /** Turns the volume on once its noise is ready, unless the layer is a flat sheet or cirrus, or `'auto'` gave it up. */
   protected followVolumeRange(): void {
-    const volumetric =
-      CLOUD_QUALITY_LEVELS[this.qualityValue].volumetricSteps > 0 &&
-      this.volumeNoiseReady &&
-      this.stateValue.cloudType !== 'cirrus' &&
-      this.stateValue.thicknessMeters / 1000 >= VOLUME_SMALLEST_THICKNESS_KILOMETERS
+    const volumetric = !this.adaptive.withoutVolume && this.volumeNoiseReady && this.hasVolume
 
     this.shading.volumeRangeKilometers.value = volumetric ? CLOUD_VOLUME_RANGE_METERS / 1000 : 0
   }
@@ -251,6 +265,7 @@ export class Clouds implements EarthPlugin {
         name: this.name,
         transmittance: inputs => this.lighting.sunTransmittance(inputs),
         topAltitudeMeters: () => this.layerMiddleMeters(),
+        revision: () => this.revision.value,
       })
     }
   }
@@ -286,9 +301,10 @@ export class Clouds implements EarthPlugin {
   }
 
   /**
-   * Sets the atmosphere's overcast from the clouds over the camera: under them its sky, haze and skylight dim, and above
-   * their top they clear. The cover is the coverage map's over the camera once loaded, else `coverage` (the procedural
-   * weather's average cover). Passing null, or another atmosphere, puts the last one back as it was before.
+   * Sets the atmosphere's overcast from the clouds over the camera: under them its haze and skylight dim (its sky only
+   * where the clouds do not show), and above their top they clear. The cover is the coverage map's over the camera once
+   * loaded, else `coverage` (the procedural weather's average cover). Passing null, or another atmosphere, puts the last
+   * one back as it was before.
    */
   protected followOvercast(atmosphere: Atmosphere | null): void {
     if (this.overcastAtmosphere !== atmosphere) {
@@ -299,50 +315,22 @@ export class Clouds implements EarthPlugin {
 
     if (atmosphere === null) return
 
-    const { coverage, densityScale, altitudeMeters, thicknessMeters, cloudType } = this.stateValue
-    // A set type's clouds stop at its top; varied ones may reach the layer's.
-    const topMeters = altitudeMeters + thicknessMeters * (cloudType === 'varied' ? 1 : heapedTopShare(CLOUD_TYPE_HEAPING[cloudType]))
-    // The cover over the camera says little of the ground seen from space: it fades out on the way there.
-    const position = this.cameraPositionMeters
-    const metersAboveTop = position.lengthSq() === 0 ? 0 : getHeightAboveEllipsoidMeters(position) - topMeters
-    const nearness = 1 - MathUtils.smoothstep(metersAboveTop, OVERCAST_FADE_START_METERS, OVERCAST_FADE_END_METERS)
-    const sunOcclusion = cloudSunOcclusion(this.coverAboveCamera(coverage), typeDensityScale(densityScale, cloudType)) * this.morphVisibility * nearness
-    const before = atmosphere.sunOcclusion
-
     const request = this.overcastRequest
 
-    request.sunOcclusion = sunOcclusion
-    request.topMeters = topMeters
-    request.cameraHeightMeters = metersAboveTop + topMeters
-    joinOvercast(atmosphere, this, request)
+    fillOvercastRequest(request, this.stateValue, this.coverAboveCamera(this.stateValue.coverage), this.cameraPositionMeters)
+    request.sunOcclusion *= this.morphVisibility
+    request.drawnShare = this.onScreen.hasShown() ? layerNearFade(this.shading, this.stateValue, request.cameraHeightMeters) : 0
     // Set before this frame's render, but a change (a jump, the map loading) asks for one more to settle on it.
-    if (Math.abs(atmosphere.sunOcclusion - before) > 1e-3) this.earth?.requestFrame()
+    if (joinOvercast(atmosphere, this, request)) this.earth?.requestFrame()
   }
 
-  /** Registers the render pass at `passOrder`. */
+  /** Registers the render pass, in place of the one before, with rain shafts once it has rained. */
   protected registerPass(context: PluginContext): void {
-    this.removePass = context.registerRenderPass({ name: this.name, stage: 'radiance', order: this.passOrder, build: inputs => this.pass.build(inputs) })
-  }
-
-  /**
-   * With several cloud layers on the earth (each a `Clouds` with its own `name` and altitude), draws the farthest from the
-   * camera's height first, so that the nearer ones cover it: from below, the high layer behind the low one; from above,
-   * the other way. The order changes only when the camera passes the middle between two layers, and then rebuilds the
-   * render pipeline once. With one layer, it never changes.
-   */
-  protected followLayerOrder(context: PluginContext): void {
-    const earth = this.earth
-
-    if (earth === null || this.removePass === null) return
-
-    const order = passOrderFor(earth, this, getHeightAboveEllipsoidMeters(this.cameraPositionMeters))
-
-    // Near the middle between two layers the order holds, so a camera hovering there does not rebuild the pipeline each frame.
-    if (order === null || order === this.passOrder) return
-
-    this.passOrder = order
-    this.removePass()
-    this.registerPass(context)
+    // A pass registered again leaves the screen until its own build shows.
+    this.removePass?.()
+    this.onScreen.reset()
+    this.pass.registered()
+    this.removePass = context.registerRenderPass({ name: this.name, stage: 'radiance', order: CLOUD_PASS_ORDER, build: inputs => this.pass.build(inputs) })
   }
 
   /** Whether the clouds are installed on an earth. */
@@ -352,7 +340,7 @@ export class Clouds implements EarthPlugin {
 
   /** The middle of the layer's height, metres above the ellipsoid. */
   layerMiddleMeters(): number {
-    return this.stateValue.altitudeMeters + this.stateValue.thicknessMeters / 2
+    return this.stateValue.altitudeMeters + drawnThicknessMeters(this.stateValue) / 2
   }
 
   /** Whether the sky layer (reflections) is registered. */
@@ -370,6 +358,7 @@ export class Clouds implements EarthPlugin {
         name: this.name,
         radiance: inputs => this.reflectionRadiance(inputs),
         altitudeMeters: () => this.layerMiddleMeters(),
+        revision: () => this.revision.value,
       })
     }
   }
@@ -381,12 +370,7 @@ export class Clouds implements EarthPlugin {
 
     if (map === null || this.shading.mapWeight.value < 0.5 || position.lengthSq() === 0) return coverage
 
-    // As the shader reads the map: drifted by the wind since it loaded, at the geocentric latitude.
-    const longitudeDegrees = ((Math.atan2(position.y, position.x) - (this.windAngleRadians - this.mapLoadAngleRadians)) * 180) / Math.PI
-    const latitudeDegrees = (Math.asin(position.z / position.length()) * 180) / Math.PI
-    const mapped = map.coverageAt(latitudeDegrees, longitudeDegrees)
-
-    return mapped === null ? coverage : Math.min(Math.max(mapped + (coverage - 0.5) * 2, 0), 1)
+    return mappedCoverage(map, position, this.windAngleRadians - this.mapLoadAngleRadians, coverage)
   }
 
   /** Sets the coverage map's drift uniforms: the wind's angle since the map loaded. Call it when either angle changes. */
@@ -426,19 +410,22 @@ export class Clouds implements EarthPlugin {
     this.context = context
     if (this.coverageMapValue !== null && this.shading.mapWeight.value === 0 && !this.coverageMapFailed) this.loadCoverageMap(this.coverageMapValue, context)
 
-    this.passOrder = CLOUD_PASS_ORDER
     // Throws on a name already taken (a second layer without its own `name`): before joining the earth's layers.
     this.registerPass(context)
+    this.shading.installed.value = 1
     layersOf(earth).add(this)
+    this.volumeNoiseRequested = false
     this.generateVolumeNoise(context)
     orderSkyLayers(earth)
     this.followShadowSetting(context)
     context.onUpdate(frame => this.update(earth, context, frame))
     context.onDispose(() => {
       this.followOvercast(null)
+      this.onScreen.reset()
       layersOf(earth).delete(this)
       // The context removes this layer's own registrations; the others' sky layers keep their order.
       this.removePass = null
+      this.pass.unregistered()
       this.removeSkyLayer = null
       this.reflectionCamera = null
       this.askedForFrame = false
@@ -448,16 +435,17 @@ export class Clouds implements EarthPlugin {
 
       if (this.context === context) {
         this.context = null
+        this.shading.installed.value = 0
         // The context removes the shadow itself.
         this.removeShadow = null
       }
     })
   }
 
-  /** Starts the volume's noise at the `'ultra'` quality: until it is ready (under a second), the clouds draw as at high. */
+  /** Starts the volume's noise, for the first settings with a volume: until it is ready (under a second), the clouds draw as they do far away. */
   protected generateVolumeNoise(context: PluginContext): void {
-    if (CLOUD_QUALITY_LEVELS[this.qualityValue].volumetricSteps > 0 && !this.volumeNoiseReady) {
-      // Until the noise is ready (under a second), the clouds are drawn as at the high quality.
+    if (!this.volumeNoiseReady && !this.volumeNoiseRequested && this.hasVolume) {
+      this.volumeNoiseRequested = true
       context.trackLoading(
         generateCloudNoise(undefined, this.createNoiseWorker).then(
           () => {
@@ -467,7 +455,7 @@ export class Clouds implements EarthPlugin {
           },
           (error: unknown) => {
             console.warn(
-              `Clouds: the volumetric noise could not be generated, so the clouds draw as at the high quality; reinstall them to try again. ${error instanceof Error ? error.message : String(error)}`,
+              `Clouds: the volumetric noise could not be generated, so the clouds draw without their volume; reinstall them to try again. ${error instanceof Error ? error.message : String(error)}`,
             )
           },
         ),
@@ -482,6 +470,7 @@ export class Clouds implements EarthPlugin {
     this.followWind(earth, deltaSeconds)
     this.morphVisibility = 1 - morph
     this.shading.shadowVisibility.value = this.morphVisibility
+    this.revision.follow(this.shading, this.stateValue, this.windAngleRadians)
     const atmosphere = earth.atmosphere
 
     if (atmosphere !== null) this.followSun(atmosphere)
@@ -489,19 +478,18 @@ export class Clouds implements EarthPlugin {
     camera.updateMatrixWorld()
     this.cameraPositionMeters.setFromMatrixPosition(camera.matrixWorld)
     this.followOvercast(this.stateValue.overcast ? atmosphere : null)
-    this.followLayerOrder(context)
     const showing = this.morphVisibility > 0 && this.lastVisibility > 0 && this.stateValue.coverage > 0
 
     // Not before the first view has loaded: parsing and composing its tiles slows frames the clouds do not cost. (Tiles
     // loading later, as the camera moves, are counted: they may never stop while it does.)
-    if (this.adaptiveQuality && showing && this.askedForFrame && earth.loaded && this.compilingMaterial === null) this.measureFrame(deltaSeconds)
+    if (this.adaptive.deciding && showing && this.askedForFrame && earth.loaded && !this.onScreen.compiling) this.measureFrame(deltaSeconds)
 
-    const settling = this.settleFrames > 0 && CLOUD_QUALITY_LEVELS[this.qualityValue].resolutionScale < 1
+    const settling = this.settleFrames > 0
 
     this.drawingSettleFrame = settling
     if (this.settleFrames > 0) this.settleFrames--
 
-    this.askedForFrame = showing && (windMetersPerSecond !== 0 || settling)
+    this.askedForFrame = showing && (windMetersPerSecond !== 0 || settling || this.comparing)
 
     return this.askedForFrame
   }
@@ -538,52 +526,56 @@ export class Clouds implements EarthPlugin {
     this.shading.sunDirection.value.copy(scratchSun)
   }
 
-  /**
-   * With `quality: 'auto'` at ultra, measures frames drawn with the volume within reach (the camera within
-   * `CLOUD_VOLUME_RANGE_METERS` of the layer's top); after `CLOUD_FRAME_SAMPLES` of them, drops to high for good if they
-   * were too slow (`framesTooSlow`), or stops measuring. Only frames the clouds asked for count, with no pause longer
-   * than `MEASURED_FRAME_LONGEST_SECONDS`, and none before the first view has loaded. A display capping frames at 30 per
-   * second counts as slow: ultra could not hold 60 there either way.
-   */
-  protected measureFrame(deltaSeconds: number): void {
-    if (this.qualityValue !== 'ultra' || this.shading.volumeRangeKilometers.value === 0) return
+  /** Whether `'auto'` still needs frames without the volume to compare: on a still screen too, or it would stay off. */
+  protected get comparing(): boolean {
+    return this.adaptive.comparingFrames > 0 && this.hasVolume && this.withinVolumeReach
+  }
 
+  /** Whether the camera is low enough for the volume to draw. */
+  protected get withinVolumeReach(): boolean {
     const { altitudeMeters, thicknessMeters } = this.stateValue
 
-    if (getHeightAboveEllipsoidMeters(this.cameraPositionMeters) - altitudeMeters - thicknessMeters > CLOUD_VOLUME_RANGE_METERS) return
+    return getHeightAboveEllipsoidMeters(this.cameraPositionMeters) - altitudeMeters - thicknessMeters <= CLOUD_VOLUME_RANGE_METERS
+  }
+
+  /**
+   * With `quality: 'auto'`, measures frames drawn with the volume within reach (the camera within
+   * `CLOUD_VOLUME_RANGE_METERS` of the layer's top) and steps down while they are too slow (`AdaptiveCloudQuality`). Only
+   * frames the clouds asked for count, with no pause longer than `MEASURED_FRAME_LONGEST_SECONDS`, and none before the
+   * first view has loaded. A display capping frames at 30 per second counts as slow, but keeps the volume (a phone, after a round without it).
+   */
+  protected measureFrame(deltaSeconds: number): void {
+    if (this.shading.volumeRangeKilometers.value === 0 && !(this.adaptive.withoutVolume && this.hasVolume)) return
+
+    if (!this.withinVolumeReach) return
+
+    if (this.adaptive.comparingFrames > 0) this.adaptive.comparingFrames--
 
     if (!(deltaSeconds > 0 && deltaSeconds < MEASURED_FRAME_LONGEST_SECONDS)) return
 
-    this.frameSamples.push(deltaSeconds)
-    if (this.frameSamples.length < CLOUD_FRAME_SAMPLES) return
+    const step = this.adaptive.measure(deltaSeconds)
 
-    const slow = framesTooSlow(this.frameSamples)
-    const medianMilliseconds = [...this.frameSamples].sort((first, second) => first - second)[this.frameSamples.length >> 1]! * 1000
+    if (step === null) return
 
-    this.frameSamples = []
-    // Either way, decided: a fast GPU keeps ultra without measuring again.
-    this.adaptiveQuality = false
-    if (!slow) return
-
-    console.info(
-      `Clouds: frames near the volumetric clouds took ${medianMilliseconds.toFixed(1)} ms, so 'auto' now draws them as at 'high'; pass quality="ultra" to keep them volumetric, or quality="high" to skip this.`,
-    )
-    // The ultra shader with the volume off draws as high does; the pass builds high once it is built again (registered
-    // again, or something before it changed).
-    this.qualityValue = 'high'
+    console.info(cloudQualityMessage(step, this.qualityValue))
     this.followVolumeRange()
+    this.pass.followResolutionScale()
     this.requestSettledFrames()
   }
 
   /**
-   * The settings, the quality, the coverage map's state, and the volume's: `'off'` below the ultra quality, `'generating'`
-   * while its noise is generated, `'flat'` for a layer too thin for one, `'on'`.
+   * The settings, the quality, the coverage map's state, and the volume's: `'flat'` for cirrus or a layer too thin for one,
+   * `'off'` while `'auto'` draws without it, `'generating'` while its noise is generated, `'on'`.
    */
   inspect(): CloudState & { quality: CloudQuality; coverageMap: 'none' | 'loading' | 'loaded' | 'failed'; volume: 'off' | 'generating' | 'flat' | 'on' } {
     const coverageMap = this.coverageMapValue === null ? 'none' : this.shading.mapWeight.value > 0 ? 'loaded' : this.coverageMapFailed ? 'failed' : 'loading'
-    const volume = cloudVolumeStatus(this.qualityValue, this.volumeNoiseReady, this.shading.volumeRangeKilometers.value)
 
-    return { ...this.stateValue, quality: this.qualityValue, coverageMap, volume }
+    return {
+      ...this.stateValue,
+      quality: this.qualityValue,
+      coverageMap,
+      volume: cloudVolumeStatus(this.hasVolume, this.adaptive.withoutVolume, this.volumeNoiseReady),
+    }
   }
 
   /** The uniforms that follow the camera a pipeline renders with, made per build (`createCloudViewNodes`). */
@@ -592,10 +584,34 @@ export class Clouds implements EarthPlugin {
   }
 
   /**
+   * How much of an effect's light the clouds in front of it let through, for effects drawn after the clouds, in a
+   * render pass of the app's own: call the returned function in the effect's shader and multiply its light by it
+   * (premultiplied: colour and opacity). It reads the volumetric clouds, within `CLOUD_VOLUME_RANGE_METERS`; without their volume it is 1. Each call
+   * reads them `steps` times: call it once per pixel, or per vertex with the ray's direction. With several layers, multiply theirs.
+   *
+   * @example
+   * import { Clouds } from '@earthkit/clouds'
+   * import type { Camera } from 'three'
+   * import { color, positionView } from 'three/tsl'
+   * import { AdditiveBlending, MeshBasicNodeMaterial } from 'three/webgpu'
+   *
+   * declare const clouds: Clouds
+   * declare const camera: Camera
+   *
+   * const through = clouds.createTransmittanceAlongRay(camera)
+   * const glow = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: AdditiveBlending })
+   *
+   * glow.colorNode = color(0xff8040).mul(through(positionView.length()))
+   */
+  createTransmittanceAlongRay(camera: Camera, options: CloudTransmittanceOptions = {}): CloudTransmittanceAlongRay {
+    return createTransmittanceAlongRay({ march: this.march, shading: this.shading, view: this.createViewNodes(camera) }, camera, options)
+  }
+
+  /**
    * The clouds along a ray from any point, as the sky layer that materials reflecting the sky read
    * (`earth.skyLayers.radiance`, a sea's reflection): their light premultiplied by their coverage (rgb) and the share of
    * the sky behind them they let through (a), to compose as `sky * a + rgb`. The flat layer's shading at one point of
-   * the mid-height shell, hazed by the air in between; call it from a material drawn with the scene's camera, near which
+   * the mid-height shell, hazed by the air in between, as opaque as the volume's clouds are along the ray; call it from a material drawn with the scene's camera, near which
    * the point lies. Rays into the ground see none; detail is kept to about 1/250 of the distance.
    */
   reflectionRadiance(inputs: SkyLayerInputs): Node<'vec4'> {
@@ -608,8 +624,6 @@ export class Clouds implements EarthPlugin {
       this.reflectionCamera = { atmosphere, nodes: atmosphere.context.createCameraNodes() }
     }
 
-    const cameraNodes = atmosphere === null ? null : this.reflectionCamera!.nodes
-
-    return this.lighting.reflectionRadiance(inputs, atmosphere, cameraNodes)
+    return this.lighting.reflectionRadiance(inputs, atmosphere, atmosphere === null ? null : this.reflectionCamera!.nodes)
   }
 }

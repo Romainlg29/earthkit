@@ -30,3 +30,6 @@ export const Component = () => {
   const notHot = [1]
   return notHot
 }
+
+/** @hot */
+export const slow = (x: number, y: number): number => Math.hypot(x, y)

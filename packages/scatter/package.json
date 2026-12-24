@@ -1,6 +1,6 @@
 {
   "name": "@earthkit/scatter",
-  "version": "0.1.0-beta.0",
+  "version": "0.1.0-beta.6",
   "description": "Ground scattering for @earthkit/globe: trees, rocks or any instanced object placed on the terrain, procedural by default",
   "keywords": [
     "earthkit",
@@ -27,6 +27,7 @@
     "dist",
     "skills",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "exports": {
@@ -42,6 +43,10 @@
       "types": "./dist/placement.d.ts",
       "default": "./dist/placement.js"
     },
+    "./grass": {
+      "types": "./dist/grass.d.ts",
+      "default": "./dist/grass.js"
+    },
     "./package.json": "./package.json"
   },
   "publishConfig": {
@@ -49,25 +54,21 @@
   },
   "scripts": {
     "build": "tsdown",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "node ../../node_modules/tsrs/bin/tsrs --noEmit",
     "test": "vitest run",
-    "test:changed": "vitest run --changed origin/master --passWithNoTests",
-    "validate:skills": "intent validate skills",
-    "check:examples": "node ../../scripts/check-examples.mjs"
+    "test:changed": "vitest run --changed origin/master --passWithNoTests"
   },
   "devDependencies": {
     "@earthkit/globe": "workspace:*",
     "@react-three/fiber": "10.0.0-alpha.6",
-    "@tanstack/intent": "0.5.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.187.0",
-    "happy-dom": "^20.0.0",
+    "happy-dom": "^21.0.4",
     "react": "~19.3.1",
     "react-dom": "~19.3.1",
     "three": "0.187.0",
     "tsdown": "^0.23.7",
-    "typescript": "~6.0.2",
     "vitest": "^5.1.1"
   },
   "peerDependencies": {

@@ -4,9 +4,9 @@ import { OUT, analyse, idleAfterTiles, open, results } from './harness.mjs'
 
 /**
  * The gallery examples (`?example=<name>`, src/examples/) on the fixtures: each loads without an error and draws what
- * it is about. `interact` runs in the page once it is idle and returns extra facts.
+ * it is about. `interact` runs in the page once it is idle and returns extra facts; `label` names a second check of one example.
  */
-export const galleryExample = async (name, query = '', interact = null) => {
+export const galleryExample = async (name, query = '', interact = null, label = name) => {
   const { page, errors } = await open(`/?fixtures&atmosphere=0&example=${name}${query}`)
   const idle = idleAfterTiles(page)
 
@@ -15,7 +15,7 @@ export const galleryExample = async (name, query = '', interact = null) => {
   const facts = interact === null ? {} : await interact(page, idle)
   const png = await page.screenshot()
 
-  writeFileSync(new URL(`example-${name}.png`, OUT), png)
+  writeFileSync(new URL(`example-${label}.png`, OUT), png)
   const inspection = await page.evaluate(() => {
     const { terrain } = window.earth.inspect()
 
@@ -39,7 +39,7 @@ export const galleryExample = async (name, query = '', interact = null) => {
   )
 
   await page.close()
-  results.push({ check: `gallery example, ${name}`, ...inspection, ...colours, ...facts, errors })
+  results.push({ check: `gallery example, ${label}`, ...inspection, ...colours, ...facts, errors })
 }
 
 const imageryShares = page =>

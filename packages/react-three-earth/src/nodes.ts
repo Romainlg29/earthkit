@@ -1,4 +1,10 @@
-export { TranslucentCompositeNode, TranslucentPassNode, type TranslucentCompositeOptions } from './core/TranslucentPass.js'
+export {
+  TranslucentCompositeNode,
+  TranslucentPassNode,
+  getTranslucentOnScreen,
+  type TranslucentCompositeOptions,
+  type TranslucentOnScreen,
+} from './core/TranslucentPass.js'
 export {
   createFlatMapEmissionNode,
   createLocalCameraPositionNode,
@@ -7,6 +13,7 @@ export {
   getHeightAboveEllipsoidMeters,
   getLocalCameraPosition,
 } from './core/sceneNodes.js'
+export { GroundPlane } from './core/GroundPlane.js'
 export {
   createScreenCameraNodes,
   henyeyGreenstein,

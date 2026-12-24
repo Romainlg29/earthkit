@@ -1,8 +1,8 @@
 import { Matrix4, Vector3, type Camera } from 'three'
 
-import { isOccludedByEllipsoid } from '../../core/projection.js'
+import { isOccludedByEllipsoid } from '../../core/horizon.js'
 import type { ViewMorph } from '../../view/ViewMorph.js'
-import { SYMBOL_LINE } from '../worker/symbols.js'
+import { SYMBOL_ABSOLUTE_HEIGHT, SYMBOL_LINE } from '../worker/symbols.js'
 import { labelPosition } from './labelPosition.js'
 import { LineGlyphLayout } from './LineGlyphLayout.js'
 import { ScreenProjection } from './ScreenProjection.js'
@@ -20,7 +20,7 @@ const ELEVATION_RETRY_MILLISECONDS = 500
 const MINIMUM_LABEL_HEIGHT_METERS = -500
 /** Labels whose anchor is this far outside the screen still project (their text may reach in). */
 const SCREEN_MARGIN_PIXELS = 256
-/** Slots of `LabelProjector.labelState`: the label's height (NaN until read), the ground it is culled at, its scale and its icon's, and the tile's size between two zooms. */
+/** Slots of `LabelProjector.labelState`: the ground's height (NaN until read), the height it is culled at (raised), its scale and its icon's, and the tile's size between two zooms. */
 const HEIGHT_METERS = 0
 const GROUND_METERS = 1
 const SCALE = 2
@@ -58,6 +58,8 @@ export class LabelProjector {
   /** Labels in drawn tiles, and terrain reads waiting for the budget, at the last pass. */
   labels = 0
   elevationsPending = 0
+  /** Labels on the screen still without a first height, since `project` began. */
+  protected heightsMissing = 0
   protected readonly projection = new ScreenProjection()
   /** The pass under way: the frame, and the flat map's view (null on the globe). */
   protected frame: ProjectionFrame | null = null
@@ -83,6 +85,7 @@ export class LabelProjector {
     this.placementDue = false
     this.labels = 0
     this.elevationsPending = 0
+    this.heightsMissing = 0
     let count = 0
 
     for (const tile of tiles) count = this.projectTile(tile, candidates, count)
@@ -102,7 +105,13 @@ export class LabelProjector {
 
     tile.projectedBefore.set(tile.projected)
     tile.projected.fill(0)
-    if (!tile.drawn || symbols === null) return count
+    if (symbols === null || (!tile.drawn && !tile.arriving)) return count
+
+    if (tile.arriving) {
+      this.readArrivingHeights(tile, symbols.keys.length)
+
+      return count
+    }
 
     const labelCount = symbols.keys.length
     let candidateCount = count
@@ -118,6 +127,21 @@ export class LabelProjector {
   }
 
   /**
+   * Reads the terrain under the labels a tile about to be drawn has on the screen, so that they all show at once.
+   *
+   * @hot
+   */
+  protected readArrivingHeights(tile: SymbolTile, labelCount: number): void {
+    const missingBefore = this.heightsMissing
+
+    this.labelState[SIZE_FRACTION] = Math.min(1, Math.max(0, this.frame!.zoom - tile.request.zoom))
+    for (let index = 0; index < labelCount; index++) this.projectLabel(tile, index)
+
+    tile.projected.fill(0)
+    tile.arrived = this.heightsMissing === missingBefore
+  }
+
+  /**
    * Lifts, projects and lays out one label; false when it is culled this frame.
    *
    * @hot
@@ -130,7 +154,7 @@ export class LabelProjector {
     if (frame.sampleTerrainElevation === null && !known) tile.heights[index] = height = 0
 
     this.labelState[HEIGHT_METERS] = height
-    this.labelState[GROUND_METERS] = known ? height : 0
+    this.labelState[GROUND_METERS] = (known ? height : 0) + this.raise(tile, index, known ? height : 0)
     if (!this.projectAnchor(tile, index)) return false
 
     if (frame.sampleTerrainElevation !== null && !this.liftOntoTerrain(tile, index, known)) return false
@@ -145,6 +169,23 @@ export class LabelProjector {
     if (!alongLine) this.fitPointBoxes(tile, index, candidate)
 
     return true
+  }
+
+  /**
+   * How far above the ground a label stands (`symbol-height-offset` at the camera's zoom), in metres: 0 for most. Kept
+   * in the tile for the occlusion.
+   *
+   * @hot
+   */
+  protected raise(tile: SymbolTile, index: number, groundHeightMeters: number): number {
+    const symbols = tile.symbols!
+    const offset = symbols.heightOffsets[index * 2]!
+    const offsetMeters = offset + (symbols.heightOffsets[index * 2 + 1]! - offset) * this.labelState[SIZE_FRACTION]!
+    const raise = (symbols.flags[index]! & SYMBOL_ABSOLUTE_HEIGHT) === 0 ? offsetMeters : offsetMeters - groundHeightMeters
+
+    tile.raises[index] = raise
+
+    return raise
   }
 
   /**
@@ -197,10 +238,16 @@ export class LabelProjector {
     else {
       this.elevationsPending++
       // Not placed before its first height: it would jump once read.
-      if (!known) return false
+      if (!known) {
+        this.heightsMissing++
+
+        return false
+      }
     }
 
-    return this.projection.project(labelPosition(tile, index, this.flatView, this.labelState[HEIGHT_METERS]!))
+    const groundHeight = this.labelState[HEIGHT_METERS]!
+
+    return this.projection.project(labelPosition(tile, index, this.flatView, groundHeight + this.raise(tile, index, groundHeight)))
   }
 
   /**

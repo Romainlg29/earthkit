@@ -64,7 +64,7 @@ is undone when it is removed, so `earth.removePlugin(plugin)` leaves the earth a
 | A screen effect (bloom, vignette, grading) | `context.registerRenderPass({ name, stage, build })`; the pixel's ray and distance from the screen helpers (see `atmosphere-and-sun`) |
 | A layer you draw yourself, draped over the imagery | `context.registerDrapedLayer({ id, bounds, draw })` → `handle.invalidate(bounds)` |
 | Change the terrain's colour, gloss or normal over the imagery (a sea, snow) | `context.registerTerrainShading({ name, shade })` (see `customize-terrain-shading`) |
-| Shade the ground from the sun; show in reflections of the sky (clouds) | `context.registerSunShadow({ name, transmittance })` (see `atmosphere-and-sun`); `context.registerSkyLayer({ name, radiance })`, drawn each frame into `atmosphere.context.skyLayerMap`, read by materials with `skyLayerMap.radiance(positionKilometers, direction)` (vec4: `sky * a + rgb`; give the layer's `altitudeMeters` so reflections meet it where it stands). Registering either recompiles only its map's pass, in the background |
+| Shade the ground from the sun; show in reflections of the sky (clouds) | `context.registerSunShadow({ name, transmittance })` (see `atmosphere-and-sun`); `context.registerSkyLayer({ name, radiance })`, drawn into `atmosphere.context.skyLayerMap`, read by materials with `skyLayerMap.radiance(positionKilometers, direction)` (vec4: `sky * a + rgb`; give the layer's `altitudeMeters` so reflections meet it where it stands). Registering either recompiles only its map's pass, in the background. Give either a `revision` (a number that changes when it would look different), or its map is drawn every frame |
 | Dragging on the map without panning it (see `@earthkit/draw#draw-features`) | `context.addPointerInteraction({ pointerDown, pointerMove, pointerUp })` |
 | A 3D object at a place, also on the flat map | `earth.createAnchor([longitudeDegrees, latitudeDegrees, heightMeters])` + `context.addObject(anchor)` (disposed with the plugin) |
 | A raymarched or depth-writing surface | `createLocalCameraPositionNode()`, `depthFromViewZ(viewZ)` |
@@ -166,6 +166,11 @@ export function addBall(earth: Earth) {
   return () => anchor.dispose() // stops the updates and removes it
 }
 ```
+
+Many at once: `GeographicLines` draws thousands of lines of constant width in pixels in one call, with growing, fading or pulsing ends
+(`valueWindow`, `pulses`), and `GeographicInstances` one model in many places. Both take degrees and metres, stay exact to the
+centimetre near the camera, and follow the flat map: call `update` (or `begin`, `setAt`, `commit`) in `onUpdate`. A React wrapper hands
+its props over with `usePluginSettings`, which compares them by value.
 
 On the map the atmosphere's sun fades out, so lit objects turn dark. Add the flat terrain's emission:
 `material.emissiveNode = createFlatMapEmissionNode(material.colorNode, earth.view)` on a node material.
@@ -364,12 +369,13 @@ export function screenEffects(): EarthPlugin {
 }
 ```
 
-- `build({ color, depth, camera, scene, atmosphere, disposeOnRebuild })` returns the stage's new colour node (`scene`: what
+- `build({ color, depth, camera, scene, atmosphere, disposeOnRebuild, requestFrame })` returns the stage's new colour node (`scene`: what
   the scene pass draws, or null). It runs on a rebuild only if its inputs changed (a pass added before it, the atmosphere,
   the camera) or it was registered again; never per frame: animate through uniforms. A build that throws is skipped. The
   new output compiles in the background, the old one skipping a removed pass: free its targets through `disposeOnRebuild`.
 - `color` is a texture node only for the first pass of the `scene` stage, then a plain node: to sample neighbours (blur,
-  edges), wrap it in `convertToTexture(color)` or `rtt(color)` and hand that to `disposeOnRebuild`, as FXAA does.
+  edges), wrap it (itself, not a node derived from it) in `convertToTexture(color)` or `rtt(color)`, hand that to `disposeOnRebuild`,
+  as FXAA does, and read only the texture: else the sky and haze are computed twice per pixel.
 - Passes run in the one pipeline `<RenderPipeline>` hosts, inside `<Earth>`; without it R3F renders the scene directly and no pass runs.
   An app with its own `useRenderPipeline` leaves `<RenderPipeline>` out and attaches an `EarthRenderPipeline` there (atmosphere-and-sun).
 - Cost: pure node passes are fused into the stage's fullscreen shader (`timing: 'fused'` in `earth.inspect().renderPasses`),
@@ -460,27 +466,22 @@ under StrictMode the earth is disposed and reused once at mount, which stops eve
 ### HIGH: A new plugin every render
 `useInstallPlugin(myPlugin())` loses what the plugin built on each render: let a `createPluginStore` provider make it.
 ### HIGH: World positions in a raymarching shader
-
 `cameraPosition` and `positionWorld` are ECEF metres: rays built from them shimmer by half a metre. Use
 `createLocalCameraPositionNode()` and `positionLocal`.
 
 ### HIGH: Placing an object once with `toCartesian`
-
 It stays on the globe while the terrain unrolls into the map. Use `earth.createAnchor` (or call
 `anchor.update(earth.view)` yourself every frame for a `new Anchor`).
 
 ### HIGH: Bare imports in a worker module
-
 `import { … } from 'three'` in a worker module fails in the vector tile worker (no import maps): the type is
 skipped with a warning naming the URL. Use `host`, and bundle anything else into the module.
 
 ### HIGH: Animating a draped layer with `invalidate`
-
 Each `invalidate` queues one redraw per region inside the bounds, under the compositor's budget: calling it
 every frame starves imagery and still lags. Move animation into a render pass or a scene object.
 
 ### MEDIUM: Forgetting `uninstall` work, or heavy work in `onUpdate`
-
 The context undoes what went through it; geometries, materials, textures and workers the plugin created itself need
 `context.onDispose` or `uninstall`. `onUpdate` runs on the main thread every frame, inside the 60 fps budget on a
 Pixel: move per-feature work to a worker or the GPU, and watch `updateMilliseconds` in `earth.inspect().plugins`.

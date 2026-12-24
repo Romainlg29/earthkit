@@ -5,6 +5,7 @@ import type { AtmosphereParameters } from '../../atmosphere/AtmosphereParameters
 import type { AtmosphereTextureCache } from '../../atmosphere/AtmosphereTextureCache.js'
 import type { HeightFogOptions } from '../../atmosphere/HeightFog.js'
 import type { NightSkyOptions } from '../../atmosphere/NightSky.js'
+import type { ObjectShadowOptions } from '../../atmosphere/ObjectShadowMap.js'
 
 /**
  * What an `Atmosphere` is built from: its physical parameters, the texture caches and the optional parts.
@@ -18,7 +19,7 @@ export interface AtmosphereOptions {
   /**
    * Keeps the generated lookup textures in IndexedDB, keyed by the parameters, so that later page loads
    * with the same parameters skip generation. True (the default) uses a shared cache holding the two most
-   * recent sets (8 MB each with half-float scattering, 16 MB with 32-bit); false always generates; or pass
+   * recent sets (8 MB each); false always generates; or pass
    * your own `AtmosphereTextureCache`.
    */
   cache?: boolean | AtmosphereTextureCache
@@ -56,6 +57,11 @@ export interface AtmosphereOptions {
    */
   heightFog?: HeightFogOptions
   /**
+   * Shadows cast from the sun by meshes with `castShadow` and the map style's 3D buildings (see `ObjectShadowMap`): `{}` for
+   * the defaults. Changeable at run time (`objectShadows.set(...)`). Default: none.
+   */
+  objectShadows?: ObjectShadowOptions
+  /**
    * Light shafts: the sun shadows (clouds) shadow the haze, for every pass this atmosphere builds without saying
    * otherwise (see `AerialPerspectiveOptions.lightShafts`). Read when the passes are built. Default: false.
    */
@@ -92,6 +98,8 @@ export interface AtmosphereFeatures {
   stars: boolean
   /** The height fog is on (`heightFog.enabled`). */
   heightFog: boolean
+  /** Models and buildings cast shadows (`objectShadows.enabled`). */
+  objectShadows: boolean
   /** The sun shadows shade the haze (`lightShafts`). */
   lightShafts: boolean
   /**
@@ -112,7 +120,7 @@ export interface AtmosphereReloadOptions {
   /**
    * Whether the sky on screen stays until the new textures are ready: they load into a second set aside, then are copied
    * in within one frame (a few copy passes), so the change shows at once and nothing in between. Costs a second set of
-   * textures (8 to 16 MB) while loading. False refills the textures on screen, showing the scene as on a first load
+   * textures (8 MB) while loading. False refills the textures on screen, showing the scene as on a first load
    * meanwhile (the stand-in sky, when on). Ignored while no sky shows yet (a first load). Default: true.
    */
   keepSky?: boolean
@@ -128,8 +136,8 @@ export interface AerialPerspectiveOptions {
   showSun?: boolean
   /**
    * Whether geometry within 256 km reads the haze from a small precomputed volume (`AerialPerspectiveVolume`, refilled
-   * once per frame) instead of evaluating the model per pixel: the same result within about 1/255, for a fraction of
-   * the cost (to be confirmed on GPUs). False keeps the exact lookup everywhere. Default: the atmosphere's
+   * once per frame) instead of evaluating the model per pixel: the same result within a few 1/255, for less GPU time
+   * (0.5 ms of a 5 ms frame on an M4 at 2880×1800). False keeps the exact lookup everywhere. Default: the atmosphere's
    * `aerialPerspectiveVolume` (false unless set).
    */
   volume?: boolean

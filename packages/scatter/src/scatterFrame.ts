@@ -23,6 +23,7 @@ import {
   distanceToSphere,
   findMesh,
   frustum,
+  groundVersion,
   groupInverse,
   measured,
   modelView,
@@ -245,7 +246,7 @@ export abstract class ScatterFrame extends ScatterMeshes {
   }
 
   /**
-   * Visits the terrain's tiles in view.
+   * Visits the terrain's tiles in view: those whose ground terrain edits moved are placed again.
    * @hot
    */
   protected visitTerrain(terrain: Terrain): void {
@@ -255,7 +256,12 @@ export abstract class ScatterFrame extends ScatterMeshes {
 
       if (region === undefined || scene == null) continue
 
-      const terrainMesh = this.tiles.get(tile)?.terrainMesh ?? findMesh(scene)
+      const held = this.tiles.get(tile)
+      const terrainMesh = held?.terrainMesh ?? findMesh(scene)
+
+      if (held !== undefined && held.groundVersion !== groundVersion(held.terrainMesh)) {
+        this.disposeTile(tile)
+      }
 
       if (terrainMesh !== null) this.visit(tile, terrainMesh, region, false)
     }
@@ -396,6 +402,7 @@ export abstract class ScatterFrame extends ScatterMeshes {
       tile: key,
       terrainMesh,
       geometry: terrainMesh.geometry,
+      groundVersion: groundVersion(terrainMesh),
       region: region ?? surfaceRegion(terrainMesh),
       surface,
       matrixWorld: [...terrainMesh.matrixWorld.elements],

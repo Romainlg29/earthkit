@@ -92,7 +92,8 @@ In React, get the Earth with `useEarth()`; for a HUD use `useEarth(selector)` or
 | `memoryBudgetBytes` (default 300 MB) | `<Terrain>` | tile cache ceiling; lower on low-memory phones |
 | `imageryCompositionBudgetMilliseconds` (default 2) | `<Terrain>` | main-thread time per frame for imagery composition; lower smooths panning, higher fills imagery faster |
 | `dpr={[1, 2]}` | `<Canvas>` | caps pixel ratio; 3x phones otherwise render 2.25 times the pixels |
-| `antialias` | `<Canvas renderer>` | MSAA costs fill rate on phones |
+| `antialias` | `<Canvas renderer>` | 4× MSAA costs fill rate: 0.5 ms of a 5 ms frame on an M4 at 2880×1800, and 13 ms with Gaussian splats. With an atmosphere, FXAA smooths the edges by itself: compare thin things in motion (wires, grass) before you turn MSAA off |
+| `<AtmosphereAerialPerspectiveVolume />` | `<Atmosphere>` | haze from a small volume rather than the model per pixel: about as much less, same picture |
 | `frameloop="demand"` | `<Canvas>` | no rendering when idle (see `react-hooks-and-frame-loop` for the controls caveat) |
 | atmosphere `textureSizesTexels` | `AtmosphereParameters` | smaller lookup textures generate faster |
 

@@ -236,8 +236,11 @@ const hash = (x: number, y: number, z: number, seed: number): number => {
   return (mixed >>> 0) / 4294967296
 }
 
+/** An integer wrapped to 0 up to `period`, on 32-bit integers: once a remainder is -0, V8 divides floats, four times slower. */
 const modulo = (value: number, period: number): number => {
-  return ((value % period) + period) % period
+  const remainder = ((value | 0) % (period | 0)) | 0
+
+  return remainder < 0 ? (remainder + period) | 0 : remainder
 }
 
 const fade = (parameter: number): number => {

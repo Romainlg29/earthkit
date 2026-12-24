@@ -3,7 +3,7 @@ import type { PluginContext } from '@earthkit/globe/plugin'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { GeoJSONProvider, Geocoder, type GeocoderService, type GeocoderResult, type GeocoderSearchOptions } from '../src/index.js'
+import { GeoJSONProvider, Geocoder, type GeocoderOptions, type GeocoderService, type GeocoderResult, type GeocoderSearchOptions } from '../src/index.js'
 
 import { local } from './helpers/places.js'
 
@@ -138,6 +138,18 @@ describe('Geocoder, providers and results', () => {
 
     expect(search).toHaveBeenCalledTimes(2)
     expect(geocoder.getState().results[0]?.name).toBe('gen')
+  })
+
+  it('asks again when the bounds changed', async () => {
+    const search = vi.fn((query: string) => Promise.resolve([result(query)]))
+    const options: GeocoderOptions = { provider: { name: 'counted', autocomplete: true, search } }
+    const geocoder = new Geocoder(options)
+
+    await geocoder.search('geneva')
+    options.bounds = { westDegrees: 6, southDegrees: 46, eastDegrees: 7, northDegrees: 47 }
+    await geocoder.search('geneva')
+
+    expect(search).toHaveBeenCalledTimes(2)
   })
 
   it('keeps the results of the providers that answered, and reports the one that failed', async () => {

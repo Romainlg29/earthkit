@@ -1,5 +1,33 @@
 # @earthkit/draw
 
+## 0.1.0-beta.6
+
+No changes: released with the other `@earthkit` packages.
+
+## 0.1.0-beta.5
+
+No changes: released with the other `@earthkit` packages.
+
+## 0.1.0-beta.4
+
+No changes: released with the other `@earthkit` packages.
+
+## 0.1.0-beta.3
+
+No changes: released with the other `@earthkit` packages.
+
+## 0.1.0-beta.2
+
+No changes: released with the other `@earthkit` packages.
+
+## 0.1.0-beta.1
+
+### Patch Changes
+
+- The drawing overlay triangulates a polygon once instead of on every camera move and looks terrain heights up by numbers instead of text; the WebGL2 waves convert to half floats with the browser's own `Float16Array` where it has one; `@earthkit/globe/geodesy` no longer pulls in `3d-tiles-renderer`. ([#409](https://github.com/Romainlg29/earthkit/pull/409))
+- One conversion from Earth-centred positions to latitude, longitude and height, about 2.5 times faster, shared by the terrain, the labels, drawing and the camera controllers; square roots instead of `Math.hypot` in per-frame code. ([#414](https://github.com/Romainlg29/earthkit/pull/414))
+- The package includes its `CHANGELOG.md`. ([#428](https://github.com/Romainlg29/earthkit/pull/428))
+
 ## 0.1.0-beta.0
 
 ### Minor Changes

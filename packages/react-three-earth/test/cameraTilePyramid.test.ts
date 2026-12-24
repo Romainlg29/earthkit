@@ -1,6 +1,6 @@
-import { WGS84_ELLIPSOID } from '3d-tiles-renderer'
+import { Ellipsoid, WGS84_ELLIPSOID } from '3d-tiles-renderer'
 import type { Vector3 } from 'three'
-import { PerspectiveCamera } from 'three'
+import { PerspectiveCamera, Raycaster, Vector2, Vector3 as Vector } from 'three'
 import { describe, expect, it } from 'vitest'
 
 import { setCameraView } from '../src/core/camera.js'
@@ -11,7 +11,10 @@ import { createCartographicTarget } from './helpers/cartographicTarget.js'
 const WIDTH = 1000
 const HEIGHT = 650
 
-const pyramidFor = (view: { center: [number, number]; distanceMeters: number; headingDegrees: number; pitchDegrees: number }): PyramidTile[] => {
+const pyramidFor = (
+  view: { center: [number, number]; distanceMeters: number; headingDegrees: number; pitchDegrees: number },
+  limits: { maximumZoom?: number; maximumTiles?: number; marginMeters?: number } = {},
+): PyramidTile[] => {
   const camera = new PerspectiveCamera(60, WIDTH / HEIGHT, 1, 1e8)
 
   setCameraView(camera, view)
@@ -26,6 +29,7 @@ const pyramidFor = (view: { center: [number, number]; distanceMeters: number; he
     visibleCap: horizonCap(cameraPosition),
     cameraHeightMeters: (WGS84_ELLIPSOID.getPositionToCartographic(cameraPosition, createCartographicTarget()) as { height: number }).height,
     maximumZoom: 22,
+    ...limits,
   })
 }
 
@@ -82,6 +86,66 @@ describe('computeCameraTilePyramid, pitched and from afar', () => {
 
     expect(covers(138, 36)).toBe(true)
     expect(covers(-30, 30)).toBe(false)
+  })
+})
+
+describe('computeCameraTilePyramid near the ground', () => {
+  const view = { center: [138.75, 35.4] as [number, number], distanceMeters: 600, headingDegrees: 30, pitchDegrees: -45 }
+
+  it.each([0, 150])('holds all the ground on the screen, up to its corners, %i m over the ellipsoid', heightMeters => {
+    const ground = new Ellipsoid(...(WGS84_ELLIPSOID.radius.toArray().map(radius => radius + heightMeters) as [number, number, number]))
+    const tiles = pyramidFor(view)
+    const camera = new PerspectiveCamera(60, WIDTH / HEIGHT, 1, 1e8)
+    const raycaster = new Raycaster()
+    const point = new Vector()
+
+    setCameraView(camera, view)
+    camera.updateMatrixWorld()
+    for (let step = 0; step < 121; step++) {
+      raycaster.setFromCamera(new Vector2((step % 11) / 5 - 1, Math.floor(step / 11) / 5 - 1), camera)
+      expect(ground.intersectRay(raycaster.ray, point)).not.toBeNull()
+      const up = WGS84_ELLIPSOID.getPositionToNormal(point, new Vector()) as Vector
+      const x = Math.atan2(up.y, up.x) / (2 * Math.PI) + 0.5
+      const y = 0.5 - Math.atanh(up.z) / (2 * Math.PI)
+
+      expect(tiles.some(tile => Math.floor(x * 2 ** tile.z) === tile.x && Math.floor(y * 2 ** tile.z) === tile.y)).toBe(true)
+    }
+  })
+
+  it('leaves out the tiles beside and behind the camera, but for the margin asked for', () => {
+    const tiles = pyramidFor(view).length
+
+    // 126 when a tile was in view as soon as the sphere around it was.
+    expect(tiles).toBeLessThan(110)
+    expect(pyramidFor(view, { marginMeters: 1000 }).length).toBeGreaterThan(tiles)
+  })
+})
+
+describe('computeCameraTilePyramid at its limits', () => {
+  const view = { center: [138.75, 35.4] as [number, number], distanceMeters: 5000, headingDegrees: 30, pitchDegrees: -40 }
+  const count = (tiles: PyramidTile[], zoom: number) => tiles.filter(tile => tile.z === zoom).length
+  const unsplit = (tiles: PyramidTile[]) => tiles.filter(tile => tile.unsplit === true)
+
+  it('spends the tiles it may return near the camera, and tells which it left whole', () => {
+    const free = pyramidFor(view, { maximumTiles: 10_000 })
+    const deepest = Math.max(...free.map(tile => tile.z))
+    const capped = pyramidFor(view, { maximumTiles: Math.round(free.length * 0.8) })
+
+    expect(unsplit(free)).toEqual([])
+    expect(capped.length).toBeLessThan(free.length)
+    expect(count(capped, deepest)).toBe(count(free, deepest))
+    expect(unsplit(capped).length).toBeGreaterThan(0)
+    expect(unsplit(capped).every(tile => tile.z < deepest)).toBe(true)
+    expect(overlapping(capped)).toBe(false)
+  })
+
+  it('tells the tiles the maximum zoom left whole from those small enough on the screen', () => {
+    const maximumZoom = Math.max(...pyramidFor(view).map(tile => tile.z)) - 1
+    const tiles = pyramidFor(view, { maximumZoom })
+
+    expect(unsplit(tiles).length).toBeGreaterThan(0)
+    expect(unsplit(tiles).length).toBeLessThan(count(tiles, maximumZoom))
+    expect(unsplit(tiles).every(tile => tile.z === maximumZoom)).toBe(true)
   })
 })
 

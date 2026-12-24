@@ -1,9 +1,10 @@
-import { HalfFloatType, LinearFilter, NoColorSpace, RenderTarget, RGBAFormat, Vector3, type Camera, type Texture } from 'three'
+import { HalfFloatType, RenderTarget, RGBAFormat, Vector3, type Camera, type Texture } from 'three'
 import { clamp, float, floor, Fn, fract, max, min, mix, mrt, screenUV, select, sqrt, struct, texture, uniform, vec2, vec3, vec4 } from 'three/tsl'
 import { NodeMaterial, QuadMesh, type Node, type Renderer, type UniformNode } from 'three/webgpu'
 
 import { createScreenCameraNodes, screenViewDirection, viewToWorldDirection } from '../core/screenNodes.js'
 import type { AerialPerspectiveNodes, AtmosphereCameraNodes, AtmosphereContext } from './AtmosphereContext.js'
+import { configureMapTexture, drawMap } from './fullScreenPass.js'
 
 /** Cells across and down the screen, and depth slices. Hillaire 2020 uses 32 × 32 × 32. */
 export const AERIAL_PERSPECTIVE_VOLUME_CELLS = 32
@@ -64,17 +65,8 @@ export class AerialPerspectiveVolume {
     this.target = new RenderTarget(width, AERIAL_PERSPECTIVE_VOLUME_CELLS, { depthBuffer: false, format: RGBAFormat, type: HalfFloatType, count: 2 })
     const [radiance, transmittance] = this.target.textures as [Texture, Texture]
 
-    for (const [texture, name] of [
-      [radiance, 'aerialPerspectiveRadiance'],
-      [transmittance, 'aerialPerspectiveTransmittance'],
-    ] as const) {
-      texture.name = name
-      texture.minFilter = LinearFilter
-      texture.magFilter = LinearFilter
-      texture.colorSpace = NoColorSpace
-      texture.generateMipmaps = false
-    }
-
+    configureMapTexture(radiance, 'aerialPerspectiveRadiance')
+    configureMapTexture(transmittance, 'aerialPerspectiveTransmittance')
     this.cameraNodes = context.createCameraNodes(camera)
     this.quad = new QuadMesh(this.createFillMaterial())
     this.quad.name = 'Aerial perspective volume'
@@ -112,20 +104,7 @@ export class AerialPerspectiveVolume {
     }
 
     this.filled.value = 1
-    const previousTarget = renderer.getRenderTarget()
-    const previousCubeFace = renderer.getActiveCubeFace()
-    const previousMipmapLevel = renderer.getActiveMipmapLevel()
-    const previousAutoClear = renderer.autoClear
-
-    // Every texel is written: no clear needed.
-    renderer.autoClear = false
-    try {
-      renderer.setRenderTarget(this.target)
-      this.quad.render(renderer)
-    } finally {
-      renderer.autoClear = previousAutoClear
-      renderer.setRenderTarget(previousTarget, previousCubeFace, previousMipmapLevel)
-    }
+    drawMap(renderer, this.target, this.quad)
   }
 
   /**

@@ -1,4 +1,4 @@
-import { PerspectiveCamera, type Camera, type Vector2 } from 'three'
+import { PerspectiveCamera, type Camera, type Vector2, type Vector3 } from 'three'
 
 import type { ExtrusionFrame } from '../../vector/extrusions/Extrusions.js'
 import type { ViewMorph } from '../../view/ViewMorph.js'
@@ -23,12 +23,10 @@ const EXTRUSION_ELEVATION_MILLISECONDS_PER_FRAME = 1
  * @internal
  */
 export class TerrainSymbolsFrame {
-  /** This frame's camera, set before `update`. */
-  camera: Camera | null = null
-  /** The camera's view on the ellipsoid (no terrain raycast), set before `update`. */
-  view: MapView | null = null
-  deltaSeconds = 0
-  timeMilliseconds = 0
+  protected camera: Camera | null = null
+  protected view: MapView | null = null
+  protected deltaSeconds = 0
+  protected timeMilliseconds = 0
   protected terrain: Terrain | null = null
   protected readonly symbolsBudget = { remaining: 0, milliseconds: 0 }
   protected readonly extrusionsBudget = { remaining: 0, milliseconds: 0 }
@@ -56,16 +54,29 @@ export class TerrainSymbolsFrame {
       deltaSeconds: 0,
       requestFrame,
       terrainVersion: 0,
+      sunDirection: null,
     }
+  }
+
+  /** This frame's camera and its view on the ellipsoid (no terrain raycast), before `update`. @hot */
+  setCamera(camera: Camera, view: MapView): void {
+    this.camera = camera
+    this.view = view
+  }
+
+  /** This frame's clock, before `update`. @hot */
+  setTime(deltaSeconds: number, timeMilliseconds: number): void {
+    this.deltaSeconds = deltaSeconds
+    this.timeMilliseconds = timeMilliseconds
   }
 
   /**
    * Places the labels and buildings of `terrain` for the camera and view set on this frame. Returns true while they
-   * need another frame.
+   * need another frame. `sunDirection` points to the sun in ECEF (null without an atmosphere): windows light up at night.
    *
    * @hot
    */
-  update(terrain: Terrain): boolean {
+  update(terrain: Terrain, sunDirection: Vector3 | null): boolean {
     const camera = this.camera
     const view = this.view
 
@@ -101,6 +112,7 @@ export class TerrainSymbolsFrame {
     this.extrusionsBudget.milliseconds = EXTRUSION_ELEVATION_MILLISECONDS_PER_FRAME
     frame.elevationBudget = this.extrusionsBudget
     frame.terrainVersion = terrain.visibleTilesVersion
+    frame.sunDirection = sunDirection
     const extrusionsNeedFrame = terrain.hasExtrusions && terrain.updateExtrusions(frame)
 
     return symbolsNeedFrame || extrusionsNeedFrame

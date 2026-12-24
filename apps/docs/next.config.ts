@@ -5,9 +5,18 @@ import { fileURLToPath } from 'node:url'
 // GitHub Pages serves a project site under /<repository>/, and the workflow says which. Locally it is the root.
 const basePath = (process.env.BASE_PATH ?? '/').replace(/\/$/, '')
 
-/** The part of webpack's configuration the docs change: how modules resolve. */
-interface WebpackResolveConfiguration {
+/** The part of webpack's configuration the docs change. */
+interface WebpackConfiguration {
+  cache: unknown
+  plugins: object[]
   resolve: { alias: Record<string, string | false | string[]>; extensionAlias?: Record<string, string[]> }
+}
+
+/** What Next.js passes beside webpack's configuration, as far as the docs read it. */
+interface WebpackContext {
+  dev: boolean
+  isServer: boolean
+  webpack: { IgnorePlugin: new (options: { resourceRegExp: RegExp }) => object }
 }
 
 /** A package's source, so the live examples always run the code in the tree, not a build. */
@@ -20,9 +29,14 @@ const PLUGINS = [
   { name: 'measure', react: 'ts' },
   { name: 'geocoder', react: 'ts' },
   { name: 'compare', react: 'ts' },
+  { name: 'tracks', react: 'tsx' },
+  { name: 'data-layers', react: 'tsx' },
+  { name: 'analysis', react: 'tsx' },
+  { name: 'geotiff', react: 'tsx' },
   { name: 'terrain-style', react: 'ts' },
   { name: 'water', react: 'tsx' },
   { name: 'boats', react: 'tsx' },
+  { name: 'physics', react: 'tsx' },
   { name: 'scatter', react: 'tsx' },
   { name: 'weather', react: 'ts' },
   { name: 'postprocessing', react: 'tsx' },
@@ -34,15 +48,21 @@ const PLUGIN_SUBPATHS: Record<string, Record<string, string>> = {
   water: { physics: 'physics.ts', nodes: 'nodes.ts' },
   draw: { geometry: 'geometry/index.ts' },
   boats: { hull: 'hull/index.ts' },
-  scatter: { placement: 'placement/index.ts' },
+  physics: { rapier: 'rapier.ts' },
+  scatter: { placement: 'placement/index.ts', grass: 'grass/index.ts' },
 }
 
 const config: NextConfig = {
   output: 'export',
+  // Only `out` is published: the server's code runs once, to write the pages
+  experimental: { serverMinification: false },
+  outputFileTracingExcludes: { '*': ['**/*'] },
   basePath,
   // Every page is a folder with an index.html, which any static host serves
   trailingSlash: true,
   images: { unoptimized: true },
+  // `pnpm typecheck` covers the site (CI runs it on every pull request), so the build does not check it again
+  typescript: { ignoreBuildErrors: true },
   // A second mount would create a second WebGPU device for every example
   reactStrictMode: false,
   env: {
@@ -51,7 +71,10 @@ const config: NextConfig = {
   },
   // webpack, not Turbopack: the libraries' source imports './Earth.js' for './Earth.ts', which only webpack's
   // extensionAlias maps (Turbopack has no equivalent yet)
-  webpack: (webpackConfig: WebpackResolveConfiguration) => {
+  webpack: (webpackConfig: WebpackConfiguration, { dev, isServer, webpack }: WebpackContext) => {
+    // Writing the cache takes 12 s and 1.4 GB, and CI does not keep it
+    if (!dev) webpackConfig.cache = false
+
     webpackConfig.resolve.extensionAlias = { '.js': ['.ts', '.tsx', '.js'] }
     webpackConfig.resolve.alias = {
       ...webpackConfig.resolve.alias,
@@ -64,6 +87,8 @@ const config: NextConfig = {
       '@earthkit/globe/tiles$': library('react-three-earth/src/tiles/index.ts'),
       '@earthkit/globe/vector$': library('react-three-earth/src/vector/index.ts'),
       '@earthkit/globe/geodesy$': library('react-three-earth/src/geodesy.ts'),
+      '@earthkit/globe/query$': library('react-three-earth/src/query/index.ts'),
+      '@earthkit/baked-atmosphere$': library('baked-atmosphere/src/index.ts'),
       '@earthkit/weather/effects/react$': library('weather/src/effects/react.tsx'),
       '@earthkit/weather/effects$': library('weather/src/effects/index.ts'),
       ...Object.fromEntries(
@@ -78,6 +103,15 @@ const config: NextConfig = {
         ]),
       ),
     }
+
+    // The globes run in the browser only, so the server's build leaves out their libraries. "Cannot find module 'three'" (or
+    // '@earthkit/globe') means a server component imports one: load it with `dynamic(…, { ssr: false })`
+    if (isServer) {
+      webpackConfig.plugins.push(new webpack.IgnorePlugin({ resourceRegExp: /^(?:@earthkit|@react-three|@dimforge|three)(?:\/|$)/ }))
+    }
+
+    // With `outputFileTracingExcludes`: no list of the files a Node server would need
+    webpackConfig.plugins = webpackConfig.plugins.filter(plugin => plugin.constructor.name !== 'TraceEntryPointsPlugin')
 
     return webpackConfig
   },
