@@ -156,7 +156,7 @@ export class CloudPass {
 
       If(visibility.greaterThan(0).and(this.shading.coverage.greaterThan(0)), () => {
         this.drawClouds(pass, { rayCoordinates, viewDirection, direction } as unknown as CloudPixelRay, result as unknown as Node<'vec4'>)
-        hideBehindUndrawn(this.shading, pass, result as unknown as Node<'vec4'>)
+        hideBehindUndrawn(this.shading, pass, direction as unknown as Node<'vec3'>, result as unknown as Node<'vec4'>)
       })
 
       return result

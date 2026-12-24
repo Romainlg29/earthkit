@@ -1,4 +1,4 @@
-import { Vector3 } from 'three'
+import { MathUtils, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 
 import { Clouds } from '../src/index.js'
@@ -57,6 +57,41 @@ describe('climbing through stacked cloud layers', () => {
     expect(occlusionAt(2000)).toBeLessThan(occlusionAt(0) - 0.05)
     // Over them all, the ground below is under both again.
     expect(occlusionAt(6000)).toBeCloseTo(occlusionAt(0), 5)
+  })
+})
+
+describe('the cover of an upper cloud layer, coming and going', () => {
+  it('changes the light and the sky of a camera between the two gradually, and its clear sky never turns grey', () => {
+    const atmosphere: FakeAtmosphere = { sunOcclusion: 0, overcastTopMeters: 0, sunDirectionECEF: new Vector3(1, 0, 0) }
+    const earth = { requestFrame: () => {}, atmosphere, date: new Date(0) }
+    const camera = groundCamera()
+
+    camera.position.set(6_378_137 + 2500, 0, 0)
+    const upper = new Clouds({ name: 'above', coverage: 0, altitudeMeters: 4000, thicknessMeters: 800, cloudType: 'stratus' })
+    const low = new Clouds({ coverage: 0.9, altitudeMeters: 700, thicknessMeters: 2500, cloudType: 'stratus' })
+    const layers = [low, upper].map(clouds => install(clouds, atmosphere, { earth, camera }))
+    let before = NaN
+    let greatestStep = 0
+    let greatestGrey = 0
+
+    for (let coverage = 0; coverage < 0.06; coverage += 0.0001) {
+      upper.setSettings({ ...upper.settings, coverage })
+
+      for (const layer of layers) layer.update()
+
+      const { sunOcclusion, overcastTopMeters } = atmosphere
+
+      if (!Number.isNaN(before)) greatestStep = Math.max(greatestStep, Math.abs(sunOcclusion - before))
+
+      before = sunOcclusion
+      // As `AtmosphereContext.getSeenOcclusion`.
+      greatestGrey = Math.max(greatestGrey, sunOcclusion * (1 - MathUtils.smoothstep(2500, overcastTopMeters - 500, overcastTopMeters)))
+      expect((upper as unknown as { shading: { undrawnInFront: { value: number } } }).shading.undrawnInFront.value).toBe(0)
+    }
+
+    expect(greatestStep).toBeLessThan(0.05)
+    expect(greatestGrey).toBeLessThan(0.1)
+    expect(atmosphere.overcastTopMeters).toBeGreaterThan(4000)
   })
 })
 

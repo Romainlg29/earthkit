@@ -1,5 +1,5 @@
 import { Matrix3, Matrix4, Quaternion, Vector3, type Camera } from 'three'
-import { float, Fn, If, inverseSqrt, max, mix, select, smoothstep, uniform, varying, vec3 } from 'three/tsl'
+import { float, Fn, If, inverseSqrt, max, mix, select, smoothstep, uniform, varying, vec3, vec4 } from 'three/tsl'
 import type { Node, NodeFrame, Renderer, UniformNode } from 'three/webgpu'
 
 import { AerialPerspectiveVolume } from './AerialPerspectiveVolume.js'
@@ -501,32 +501,34 @@ export class AtmosphereContext {
 
   /**
    * What an overcast changes in the clear sky's light near the horizon, to add to it: the air under the deck is lit by the
-   * deck, as the haze over the terrain and the clouds is. Without it the sky between them is a pale line.
+   * deck, as the haze over the terrain and the clouds is. Without it the sky between them is a pale line. In `a`, how much
+   * of the deck that air hides there (0 to 1).
    *
    * @internal
    */
-  getOvercastHorizonHaze(camera: AtmosphereCameraNodes, worldDirection: Node<'vec3'>): Node<'vec3'> {
+  getOvercastHorizonHaze(camera: AtmosphereCameraNodes, worldDirection: Node<'vec3'>): Node<'vec4'> {
     return Fn(() => {
-      const change = vec3(0).toVar()
+      const change = vec4(0).toVar()
       const radius = camera.atmospherePosition.length().toConst()
       const direction = camera.directionRotation.mul(worldDirection)
       const elevationSine = camera.atmospherePosition.dot(direction).div(radius).toConst()
-      const share = this.getSeenOcclusion(camera)
-        .mul(float(1).sub(smoothstep(HORIZON_HAZE_FULL_SINE, HORIZON_HAZE_END_SINE, elevationSine)))
+      const nearHorizon = float(1)
+        .sub(smoothstep(HORIZON_HAZE_FULL_SINE, HORIZON_HAZE_END_SINE, elevationSine))
         .toConst()
+      const share = this.getSeenOcclusion(camera).mul(nearHorizon).toConst()
 
       If(share.greaterThan(0), () => {
         const along = radius.mul(elevationSine).toConst()
         const topRadius = this.overcastTopKilometers.add(this.model.bottomRadiusKilometers)
         // As (top - r) (top + r): float32 rounds each radius' square to 4 km².
         const climbSquared = topRadius.sub(radius).mul(topRadius.add(radius))
-        const { clear, overcast } = this.getHaze(camera, worldDirection, along.mul(along).add(climbSquared).max(0).sqrt().sub(along))
+        const { clear, overcast, transmittance } = this.getHaze(camera, worldDirection, along.mul(along).add(climbSquared).max(0).sqrt().sub(along))
 
-        change.assign(overcast.sub(clear).mul(share))
+        change.assign(vec4(overcast.sub(clear).mul(share), float(1).sub(transmittance.y).mul(nearHorizon)))
       })
 
       return change
-    })() as Node<'vec3'>
+    })() as Node<'vec4'>
   }
 
   /**

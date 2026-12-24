@@ -146,7 +146,7 @@ export class Clouds implements EarthPlugin {
   /** The atmosphere whose overcast the clouds set while installed, with the earth's other layers. */
   protected overcastAtmosphere: Atmosphere | null = null
   /** What the clouds ask of that atmosphere's overcast, filled in place each frame. */
-  protected readonly overcastRequest = createOvercastRequest(this.shading.undrawnInFront)
+  protected readonly overcastRequest = createOvercastRequest(this.shading)
   /** Whether the frame being drawn is one of those: any other frame (tiles loading, the app's own changes) starts them. */
   protected drawingSettleFrame = false
 

@@ -2435,11 +2435,13 @@ Two causes, both in the `rain` weather, which stacks a stratus (top at 1,200 m) 
 A camera between two decks must see only the upper one's grey, so a layer's shade was dropped once the camera passed its top: in one
 frame at 1,200 m `sunOcclusion` went from 0.98 to 0.80, and the haze and the sky with it. `applyOvercast` now fades a lower layer's shade out over
 the last 500 m under its top (or from its base, if it is thinner), and brings it back over 500 m above the highest top, for the ground below.
+A layer counts as one over the others from 5 % of `sunOcclusion`, so an upper deck that comes or goes changes nothing at once either.
 
 Under 25 fps `quality: 'auto'` gives up the volume, and a flat sheet fades out within 1.5 km of the camera. The background then stood in for it with
 `getOvercastRadiance`, a deck of middling thickness, brighter than rain's; and the upper deck, still drawn, covered even that. From
 500 m the top half of the sky went from 171 (of 255) to 192. `AtmosphereContext.undrawnDeckBrightness` darkens the stand-in by the
-layers' own optical depth, and `hideBehindUndrawn` turns an upper layer towards it by the share of it the lower ones hide: 179 now. `storm`, one deck, reads 176 against 177.
+layers' own optical depth, and `hideBehindUndrawn` turns an upper layer towards it by the share of it the lower ones hide: 183 now. Both
+give way to the haze near the horizon, by the air up to the deck: darker than that haze, they would meet the far terrain in a step. `storm`, one deck, reads 176 against 177.
 
 ### Clouds: torn edges
 
