@@ -2,7 +2,7 @@ import { Mesh, Vector3, Vector4 } from 'three'
 import type { NodeMaterial } from 'three/webgpu'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { layerFlags } from '../src/tiles/wrapOverlaysNodeMaterial.js'
+import '../src/tiles/wrapOverlaysNodeMaterial.js'
 import { createHillshadeMaterial, createRasterMaterial } from '../src/vector/raster/rasterMaterials.js'
 
 interface UpdatedNode {
@@ -26,22 +26,31 @@ vi.mock('three/tsl', async importOriginal => {
   return { ...tsl, uniform }
 })
 
-/** Runs the per-object update of every uniform of the material `create` makes, as three does before it draws `mesh`. */
+/** The uniforms every terrain material shares, made as its module loads. */
+const overlayUniforms = [...(uniforms as UpdatedNode[])]
+
+/** Runs the per-object update of each uniform, as three does before it draws `object`. */
+const update = (nodes: readonly UpdatedNode[], object: Mesh, material: NodeMaterial): unknown[] =>
+  nodes.map(node => {
+    node.update({ object, material })
+
+    return node.value
+  })
+
 const updateUniforms = (create: () => NodeMaterial, mesh: Mesh): unknown[] => {
   uniforms.length = 0
   const material = create()
 
-  return (uniforms as UpdatedNode[]).map(node => {
-    node.update({ object: mesh, material })
-
-    return node.value
-  })
+  return update(uniforms as UpdatedNode[], mesh, material)
 }
 
 // V8 keeps three's arrays unboxed only while its shared `fromArray` never reads an array from a worker, and its uniform
 // groups never hold a boolean: `allocations/moving` in the browser checks measures what follows when they do.
 describe('uniforms that keep numbers unboxed', () => {
-  afterEach(() => void vi.restoreAllMocks())
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
 
   it("copies paint values from the worker without three's fromArray", () => {
     const readers = [vi.spyOn(Vector3.prototype, 'fromArray'), vi.spyOn(Vector4.prototype, 'fromArray')]
@@ -67,12 +76,12 @@ describe('uniforms that keep numbers unboxed', () => {
     for (const reader of readers) expect(reader).not.toHaveBeenCalled()
   })
 
-  it('writes a yes or no per layer as 1 or 0', () => {
-    const flags = layerFlags((_params, index) => index === 1) as unknown as UpdatedNode[]
-    const material = {} as NodeMaterial
+  it("writes the overlays' yes or no per layer as 1 or 0", () => {
+    // Node has none; any class no layer map is an instance of will do.
+    vi.stubGlobal('ImageBitmap', Blob)
+    const values = update(overlayUniforms, new Mesh(), {} as NodeMaterial)
 
-    for (const flag of flags) flag.update({ object: new Mesh(), material })
-
-    expect(flags.slice(0, 3).map(flag => flag.value)).toEqual([0, 1, 0])
+    expect(values.length).toBeGreaterThan(0)
+    expect(values.filter(value => typeof value === 'boolean')).toEqual([])
   })
 })

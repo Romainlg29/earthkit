@@ -59,10 +59,8 @@ const layerMap = Array.from({ length: MAX_LAYER_COUNT }, (_value, index) => {
 /**
  * A yes or no per layer for the shader, written as 1 or 0: three keeps a uniform group's values in one array, and a boolean in it
  * makes V8 box every number written to any uniform group, so each uniform that changes would allocate.
- *
- * @internal
  */
-export const layerFlags = (read: (params: OverlayParams | undefined, index: number) => boolean): UniformNode<'bool', number>[] =>
+const layerFlags = (read: (params: OverlayParams | undefined, index: number) => boolean): UniformNode<'bool', number>[] =>
   Array.from({ length: MAX_LAYER_COUNT }, (_value, index) => {
     const node = uniform('bool') as unknown as UniformNode<'bool', number>
 

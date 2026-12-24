@@ -5,10 +5,12 @@ const WARMUP_FRAMES = 900
 const MEASURED_FRAMES = 300
 
 /**
- * three.js's matrix methods and its uniform writers: they allocate only when V8 stores their arrays with boxed numbers. V8
- * charges what an inlined function allocates to its caller, so the uniform writers' callers are here too.
+ * three.js's matrix methods and its uniform writers: little garbage (the ranges to upload) unless V8 stores their arrays with
+ * boxed numbers. V8 charges what an inlined function allocates to its caller, so all from `Bindings._update` down are here.
  */
 const MATRIX_AND_UNIFORM_WRITERS = new Set([
+  '_update',
+  'addUniformUpdateRange',
   'compose',
   'copy',
   'decompose',
