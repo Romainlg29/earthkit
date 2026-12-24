@@ -56,8 +56,9 @@ const measure = (fn: () => void, iterations: number, chunkCalls: number): number
 }
 
 /**
- * Asserts that `fn` allocates nothing per call, so a per-frame path that starts allocating fails CI, not a phone. The
- * heap growth over `iterations` calls is summed after a collection: garbage still counts as growth until the engine collects, and the heap is read every few hundred calls, so a collection hides only its own chunk's growth. At least 5,000 calls run.
+ * Asserts that `fn` allocates nothing per call, so a per-frame path that starts allocating fails CI, not a phone. The heap
+ * growth over `iterations` calls (at least 5,000) is summed after a collection: garbage counts as growth until the engine
+ * collects, and the heap is read often, so a collection hides only the growth since the last reading.
  * `allowedBytesPerCall` is for what a library called by `fn` allocates; with it, `iterations` may be fewer.
  *
  * @example
