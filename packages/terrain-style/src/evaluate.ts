@@ -88,6 +88,13 @@ const evaluateMath = (node: MathNode, inputs: TerrainInputValues): number => {
       return Math.sin(values[0]!)
     case 'cos':
       return Math.cos(values[0]!)
+    case 'round':
+      // MapLibre rounds halves away from zero, unlike Math.round.
+      return Math.sign(values[0]!) * Math.floor(Math.abs(values[0]!) + 0.5)
+    case 'floor':
+      return Math.floor(values[0]!)
+    case 'ceil':
+      return Math.ceil(values[0]!)
   }
 
   throw new Error('TerrainStyle: unreachable expression node.')
