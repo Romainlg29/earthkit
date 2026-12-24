@@ -27,7 +27,7 @@ export class VolumeTest {
     return this
   }
 
-  /** Whether a position is in the volume, its limits included. One with a NaN is in none. @hot */
+  /** Whether a position is in the volume. One with a NaN is in none. @hot */
   contains(longitudeDegrees: number, latitudeDegrees: number, heightMeters: number): boolean {
     return this.prepared.contains(longitudeDegrees, latitudeDegrees, heightMeters)
   }

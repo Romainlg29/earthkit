@@ -38,6 +38,8 @@ export const positions = {
   heightsMeters: new Float64Array(CAPACITY),
   count: 0,
 } satisfies PositionColumns
+/** For the results of the queries. */
+export const found = new Uint32Array(CAPACITY)
 
 export const add = (longitudeDegrees: number, latitudeDegrees: number, heightMeters: number): void => {
   const index = positions.count++

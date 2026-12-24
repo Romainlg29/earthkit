@@ -180,7 +180,7 @@ export const findPerSector = (aircraft: Tracks, sectors: GeographicVolume[]): st
 ```
 
 The volumes, and the same search for positions the app holds in typed arrays without a `Tracks`, are in `@earthkit/globe/query`: see
-the same skill.
+the `query-positions-in-a-volume` skill.
 
 ### Heights
 
