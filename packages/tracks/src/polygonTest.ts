@@ -21,13 +21,18 @@ const wholeTurnDegrees = (ring: Ring, index: number): number => {
   return Math.abs(step) === 360 && from[1] === to[1] ? step : 0
 }
 
-/** Whether an outline goes a whole turn one way and back, as a box around the world does. One alone joins 180 to -180, at no distance. */
-const goesAroundAndBack = (ring: Ring): boolean => {
+/**
+ * Whether an outline is a box around the world: whole turns there and back, and up and down one meridian between them.
+ * Any other whole turn joins 180 to -180, at no distance.
+ */
+const isAroundTheWorld = (ring: Ring): boolean => {
   let turns = 0
   let isTurned = false
 
-  for (let index = 1; index < ring.length; index++) {
+  for (let index = 1; index <= ring.length; index++) {
     const turn = wholeTurnDegrees(ring, index)
+
+    if (turn === 0 && ring[index - 1]![0] !== ring[index % ring.length]![0]) return false
 
     turns += turn
     isTurned ||= turn !== 0
@@ -54,8 +59,6 @@ export class PolygonTest {
   northDegrees = -Infinity
   protected edges = new Float64Array(STRIDE * 64)
   protected edgeCount = 0
-  /** The latitude the outlines of one polygon that go round the Earth are closed at; 0 before the first. */
-  protected poleDegrees = 0
   protected bandCount = 1
   protected bandsPerDegree = 0
   /** Where each band's edges start in `bandEdges`. */
@@ -96,16 +99,25 @@ export class PolygonTest {
   }
 
   protected addPolygon(rings: readonly Ring[]): void {
-    this.poleDegrees = 0
-    for (const ring of rings) this.addRing(ring)
+    let pole = 0
+
+    for (const [index, ring] of rings.entries()) {
+      const closedAt = this.addRing(ring, pole)
+
+      // The holes of an outline round the Earth are closed at its pole, which leaves the band between them.
+      if (index === 0) pole = closedAt
+    }
   }
 
-  /** Adds an outline, with its longitudes each the short way from the one before. */
-  protected addRing(ring: Ring): void {
-    if (ring.length < 3) return
+  /**
+   * Adds an outline, with its longitudes each the short way from the one before. One round the Earth is closed at a pole: the
+   * one given, or for 0 the one on its side. Returns that pole, or 0.
+   */
+  protected addRing(ring: Ring, givenPole: number): number {
+    if (ring.length < 3) return 0
 
     const first = this.edgeCount
-    const keepsWholeTurns = goesAroundAndBack(ring)
+    const keepsWholeTurns = isAroundTheWorld(ring)
     const startLongitude = ring[0]![0]!
     const startLatitude = ring[0]![1]!
     let longitude = startLongitude
@@ -113,6 +125,7 @@ export class PolygonTest {
     let west = longitude
     let east = longitude
     let latitudes = 0
+    let pole = 0
 
     for (let index = 1; index <= ring.length; index++) {
       const position = ring[index % ring.length]!
@@ -135,12 +148,9 @@ export class PolygonTest {
     }
 
     // An outline that goes round the Earth holds the pole on its side: closed along the meridian it starts at,
-    // past the pole for the pole itself to be inside. Two of one polygon share a pole, and leave the band between them.
+    // past the pole for the pole itself to be inside.
     if (Math.abs(longitude - startLongitude) > 180) {
-      if (this.poleDegrees === 0) this.poleDegrees = latitudes < 0 ? -91 : 91
-
-      const pole = this.poleDegrees
-
+      pole = givenPole === 0 ? (latitudes < 0 ? -91 : 91) : givenPole
       this.addEdge(longitude, latitude, longitude, pole)
       this.addEdge(startLongitude, pole, startLongitude, startLatitude)
       this.southDegrees = Math.min(this.southDegrees, pole)
@@ -148,6 +158,8 @@ export class PolygonTest {
     }
 
     this.placeRing(first, west, east)
+
+    return pole
   }
 
   /** Moves an outline by whole turns to start from -180 to 180, and repeats it to the west for each turn it has past 180. */
