@@ -150,7 +150,7 @@ describe('what queryVolume refuses', () => {
     expect(() => find({ ...box, westDegrees: Number.NaN }, [])).toThrow(/finite westDegrees/)
     expect(() => find({ ...box, minimumHeightMeters: 2, maximumHeightMeters: 1 }, [])).toThrow(/minimumHeightMeters \(2\)/)
     expect(() => find({ center: [0, 0], radiusMeters: -1 }, [])).toThrow(/radiusMeters of 0 or more/)
-    expect(() => queryVolume(box, columnsOf([[0, 0, 0]]), new Uint32Array(0))).toThrow(/at least 1 values, the shortest holds 0/)
+    expect(() => queryVolume(box, columnsOf([[0, 0, 0]]), new Uint32Array(0))).toThrow(/target must hold at least 1 values, it holds 0/)
   })
 })
 
@@ -245,5 +245,35 @@ describe('what Tracks.queryVolume keeps right', () => {
     expect(tracks.queryVolume(box)).toEqual([])
     tracks.setSettings({ showOutsideSamples: true })
     expect(tracks.queryVolume(box)).toEqual(['landed'])
+  })
+})
+
+describe('Tracks.queryVolumes', () => {
+  it('gives the objects of many volumes as it gives those of each', () => {
+    const random = createRandom(3)
+    const clock = new TrackClock({ playing: false })
+    const tracks = new Tracks({ model, clock, showOutsideSamples: false })
+
+    for (let index = 0; index < 500; index++) {
+      const longitude = random() * 8 - 5
+      const samples = [0, 20 + random() * 60].map(timeSeconds => ({ timeSeconds, position: [longitude + timeSeconds / 20, random() * 4 - 2, 5000] as const }))
+
+      tracks.add(`${index}`, { samples })
+    }
+
+    const volumes = [box, { center: [2, 0, 5000] as const, radiusMeters: 80_000 }, { ...box, minimumHeightMeters: 6000 }]
+    const target = [['stale'], ['stale'], ['stale'], ['stale']]
+
+    for (const timeSeconds of [0, 30, 70, 10]) {
+      clock.seek(timeSeconds)
+      const found = tracks.queryVolumes(volumes, target)
+
+      expect(found).toBe(target)
+      expect(found[0]!.length).toBeGreaterThan(0)
+      expect(found.map(ids => ids.toSorted())).toEqual(volumes.map(volume => tracks.queryVolume(volume).toSorted()))
+      tracks.remove(`${timeSeconds}`)
+    }
+
+    expect(tracks.queryVolumes([])).toEqual([])
   })
 })

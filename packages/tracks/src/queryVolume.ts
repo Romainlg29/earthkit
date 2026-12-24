@@ -62,12 +62,13 @@ const point = new Float64Array(3)
  * @internal
  */
 export class VolumeTest {
-  protected middle = 0
-  protected halfWidth = 0
-  protected south = 0
-  protected north = 0
-  protected lowest = 0
-  protected highest = 0
+  /** The box around the volume: its middle longitude from -180 to 180, what it reaches on both sides, its latitudes and heights. */
+  middle = 0
+  halfWidth = 0
+  south = 0
+  north = 0
+  lowest = 0
+  highest = 0
   protected shape: 'box' | 'sphere' | 'polygon' = 'box'
   protected readonly polygon = new PolygonTest()
   protected centerX = 0
@@ -257,10 +258,26 @@ export class VolumeTest {
 const volumeTest = new VolumeTest()
 
 /**
- * Finds the positions in a volume (the aircraft over a region between two heights, everything within 50 km of a point, the ships in a zone), for
+ * How many positions there are to search.
+ *
+ * @internal
+ */
+export const countPositions = (
+  { longitudesDegrees, latitudesDegrees, heightsMeters, count = longitudesDegrees.length }: PositionColumns,
+  caller: string,
+): number => {
+  const shortest = Math.min(longitudesDegrees.length, latitudesDegrees.length, heightsMeters.length)
+
+  if (count > shortest) throw new Error(`${caller}: the position arrays must hold at least ${count} values, the shortest holds ${shortest}.`)
+
+  return count
+}
+
+/**
+ * Finds the positions in a volume (the aircraft over a region between two heights, everything within 50 km of a point), for
  * positions the app holds itself, up to millions. Writes their indices into `target`, in order, and returns how many. It tests
- * every position, so there is no index to keep as they move, and allocates nothing per position. For objects in a `Tracks`, use its own
- * `queryVolume`.
+ * every position, so there is no index to keep as they move, and allocates nothing per position. For many volumes at once,
+ * use a `PositionGrid`; for objects in a `Tracks`, its own `queryVolume`.
  *
  * @param target - As long as the positions searched: any number of them can be in the volume.
  * @example
@@ -282,10 +299,9 @@ const volumeTest = new VolumeTest()
  * ```
  */
 export const queryVolume = (volume: GeographicVolume, positions: PositionColumns, target: Uint32Array): number => {
-  const { longitudesDegrees, latitudesDegrees, heightsMeters, count = longitudesDegrees.length } = positions
-  const shortest = Math.min(longitudesDegrees.length, latitudesDegrees.length, heightsMeters.length, target.length)
+  const count = countPositions(positions, 'queryVolume')
 
-  if (count > shortest) throw new Error(`queryVolume: the position arrays and target must hold at least ${count} values, the shortest holds ${shortest}.`)
+  if (count > target.length) throw new Error(`queryVolume: target must hold at least ${count} values, it holds ${target.length}.`)
 
   return volumeTest.set(volume).search(positions, target)
 }

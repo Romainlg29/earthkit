@@ -18,6 +18,7 @@ sources:
   - 'Romainlg29/earthkit:packages/tracks/src/trackTrails.ts'
   - 'Romainlg29/earthkit:packages/tracks/src/queryVolume.ts'
   - 'Romainlg29/earthkit:packages/tracks/src/polygonTest.ts'
+  - 'Romainlg29/earthkit:packages/tracks/src/PositionGrid.ts'
   - 'Romainlg29/earthkit:packages/tracks/src/react/index.tsx'
   - 'Romainlg29/earthkit:apps/playground/src/examples/TracksExample.tsx'
 requires:
@@ -175,8 +176,36 @@ export const findNear = (positions: PositionColumns, center: [number, number, nu
 ```
 
 Both test every object: there is no index to update as they move. A `Tracks` first works out where each one is, some 0.3 ms per
-thousand on the machine it was measured on: with many thousands, query a few times a second rather than every frame. `pnpm --filter @earthkit/tracks bench` measures it against a grid,
-which only pays past several queries per update of the positions.
+thousand on the machine it was measured on: with many thousands, query a few times a second rather than every frame.
+
+#### Many volumes at once
+
+To know which sector each aircraft is in, or watch hundreds of geofences, give a `Tracks` all of them in one call. It works out the
+positions once and sorts them into a grid:
+
+```ts
+import type { GeographicVolume, Tracks } from '@earthkit/tracks'
+
+/** One list of ids per sector, in the order of the sectors; the ids in no order. */
+export const findPerSector = (aircraft: Tracks, sectors: GeographicVolume[]): string[][] => aircraft.queryVolumes(sectors)
+```
+
+A `PositionGrid` does the same for typed arrays. It pays from about 6 volumes per update of the positions (a dozen with 10,000 positions,
+ninety with 1000); below that `queryVolume` is faster. Call `update` after every change of the positions:
+
+```ts
+import { PositionGrid, type GeographicVolume, type PositionColumns } from '@earthkit/tracks'
+
+const grid = new PositionGrid({ cellDegrees: 2 })
+
+export const countPerSector = (positions: PositionColumns, sectors: GeographicVolume[], found: Uint32Array): number[] => {
+  grid.update(positions)
+
+  return sectors.map(sector => grid.query(sector, found))
+}
+```
+
+`pnpm --filter @earthkit/tracks bench` measures one against the other.
 
 ### Heights
 
