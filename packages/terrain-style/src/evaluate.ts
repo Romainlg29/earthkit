@@ -60,8 +60,22 @@ const mixValues = (start: Value, end: Value, progress: number): Value => {
 
 const evaluateNumber = (node: TerrainExpressionNode, inputs: TerrainInputValues): number => evaluateNode(node, inputs) as number
 
+const evaluateRounding = (operator: MathNode['operator'], value: number): number => {
+  switch (operator) {
+    case 'round':
+      // MapLibre rounds halves away from zero, unlike Math.round.
+      return Math.sign(value) * Math.floor(Math.abs(value) + 0.5)
+    case 'floor':
+      return Math.floor(value)
+    default:
+      return Math.ceil(value)
+  }
+}
+
 const evaluateMath = (node: MathNode, inputs: TerrainInputValues): number => {
   const values = node.operands.map(operand => evaluateNumber(operand, inputs))
+
+  if (['round', 'floor', 'ceil'].includes(node.operator)) return evaluateRounding(node.operator, values[0]!)
 
   switch (node.operator) {
     case '+':
@@ -88,13 +102,6 @@ const evaluateMath = (node: MathNode, inputs: TerrainInputValues): number => {
       return Math.sin(values[0]!)
     case 'cos':
       return Math.cos(values[0]!)
-    case 'round':
-      // MapLibre rounds halves away from zero, unlike Math.round.
-      return Math.sign(values[0]!) * Math.floor(Math.abs(values[0]!) + 0.5)
-    case 'floor':
-      return Math.floor(values[0]!)
-    case 'ceil':
-      return Math.ceil(values[0]!)
   }
 
   throw new Error('TerrainStyle: unreachable expression node.')
