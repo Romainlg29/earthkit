@@ -12,7 +12,7 @@ straight from where they lie, only the parts in view, in a worker. Pictures, sin
 Mercator, UTM or any projection proj4 knows.
 
 ```sh
-pnpm add -E @earthkit/geotiff@beta @earthkit/globe@beta three@0.187.0
+pnpm add -E @earthkit/geotiff @earthkit/globe three@0.187.0
 ```
 
 ```tsx no-check

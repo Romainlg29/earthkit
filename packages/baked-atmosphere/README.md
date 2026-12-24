@@ -12,7 +12,7 @@ one 3 MB file, so that a first visit downloads them instead of generating them (
 phone). It lives in its own package to keep `@earthkit/globe` small.
 
 ```sh
-pnpm add -E @earthkit/baked-atmosphere@beta @earthkit/globe@beta three@0.187.0
+pnpm add -E @earthkit/baked-atmosphere @earthkit/globe three@0.187.0
 ```
 
 ```tsx no-check

@@ -13,7 +13,7 @@ the other, side by side or top and bottom. Both sides are one earth with one cam
 clipped per pixel, so dragging the line costs nothing. It ships no UI: your app draws the slider's handle.
 
 ```sh
-pnpm add -E @earthkit/compare@beta @earthkit/globe@beta three@0.187.0
+pnpm add -E @earthkit/compare @earthkit/globe three@0.187.0
 ```
 
 ```tsx no-check

@@ -15,7 +15,7 @@ Screen effects for [`@earthkit/globe`](https://github.com/Romainlg29/earthkit), 
 Any package or app writes its own effects on `ScreenEffect` and adds them when it needs them.
 
 ```sh
-pnpm add -E @earthkit/postprocessing@beta @earthkit/globe@beta three@0.187.0
+pnpm add -E @earthkit/postprocessing @earthkit/globe three@0.187.0
 ```
 
 ```tsx no-check

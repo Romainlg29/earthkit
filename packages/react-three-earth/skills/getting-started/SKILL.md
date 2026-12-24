@@ -29,7 +29,7 @@ The packages are ESM only and built for ES2024.
 Install the exact versions the library is built against. three is pinned to r187, R3F to v10 alpha.
 
 ```sh
-pnpm add @earthkit/globe@beta three@0.187.0 @react-three/fiber@10.0.0-alpha.6 @react-three/tsl@10.0.0-alpha.6 react@19.3.1 react-dom@19.3.1
+pnpm add @earthkit/globe three@0.187.0 @react-three/fiber@10.0.0-alpha.6 @react-three/tsl@10.0.0-alpha.6 react@19.3.1 react-dom@19.3.1
 pnpm add -D @types/three@0.187.0
 ```
 

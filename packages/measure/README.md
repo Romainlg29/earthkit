@@ -13,7 +13,7 @@ areas are geodesic on the WGS84 ellipsoid. It is a plugin built on [`@earthkit/d
 public API, and it ships no UI: your app shows the figures and draws the toolbar.
 
 ```sh
-pnpm add -E @earthkit/measure@beta @earthkit/draw@beta @earthkit/globe@beta three@0.187.0
+pnpm add -E @earthkit/measure @earthkit/draw @earthkit/globe three@0.187.0
 ```
 
 ```tsx no-check

@@ -17,7 +17,7 @@ whole globe that needs no data:
 - shadows on the ground, the sea and lit models (`<CloudShadows>`).
 
 ```sh
-pnpm add -E @earthkit/clouds@beta @earthkit/globe@beta three@0.187.0
+pnpm add -E @earthkit/clouds @earthkit/globe three@0.187.0
 ```
 
 ```tsx no-check

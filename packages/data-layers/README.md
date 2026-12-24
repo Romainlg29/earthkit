@@ -11,7 +11,7 @@ Data layers for [`@earthkit/globe`](https://github.com/Romainlg29/earthkit): win
 columns, lines whose pulses show the way something flows, and a longitude and latitude grid. All hold on the globe and on the flat map.
 
 ```sh
-pnpm add -E @earthkit/data-layers@beta @earthkit/globe@beta three@0.187.0
+pnpm add -E @earthkit/data-layers @earthkit/globe three@0.187.0
 ```
 
 ```tsx no-check

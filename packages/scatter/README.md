@@ -22,7 +22,7 @@ your object (trees, rocks, anything) standing on the terrain.
 Apart from grass, it ships no objects: the geometry is yours.
 
 ```sh
-pnpm add -E @earthkit/scatter@beta @earthkit/globe@beta three@0.187.0
+pnpm add -E @earthkit/scatter @earthkit/globe three@0.187.0
 ```
 
 ```tsx no-check

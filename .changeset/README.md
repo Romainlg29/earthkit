@@ -45,7 +45,7 @@ Already done once; kept for a rebuild.
   ```sh
   npm login
   pnpm install && pnpm build
-  node scripts/publish.mjs --dry-run   # what would publish, and under which dist-tag
+  node scripts/publish.mjs --dry-run   # what would publish
   node scripts/publish.mjs
   ```
 
@@ -90,9 +90,9 @@ Then the Release workflow publishes the real version with provenance, like the o
 ## Prereleases (beta)
 
 The repository is in changesets' pre mode with the `beta` tag (`.changeset/pre.json`). While it is, the "Version
-packages" pull request produces `0.1.0-beta.0`, then `-beta.1` and so on, and publishing puts them on npm under the
-`beta` dist-tag (`npm i @earthkit/globe@beta`). npm's `latest` still points at an early version (`0.0.0` or `0.1.0-alpha.0`), so
-until a stable release, a plain `npm i @earthkit/globe` installs that: name the `beta` tag. Changesets stay
+packages" pull request produces `0.1.0-beta.0`, then `-beta.1` and so on. `scripts/publish.mjs` publishes them as npm's
+`latest`, so a plain `npm i @earthkit/globe` installs the newest release. The `beta` dist-tag stopped at `0.1.0-beta.7`,
+the last release published under it: do not name it in install commands. Changesets stay
 in the folder until pre mode ends; `pre.json` records which ones were already released (the alphas' included).
 
 To switch to another prerelease tag, run `pnpm changeset pre exit` then `pnpm changeset pre enter <tag>`: that keeps

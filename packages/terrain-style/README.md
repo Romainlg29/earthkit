@@ -12,7 +12,7 @@ by elevation, slope and aspect with MapLibre-style expressions, or pick a ready-
 with no imagery, and imagery layers blend over the style when you add some.
 
 ```sh
-pnpm add -E @earthkit/terrain-style@beta @earthkit/globe@beta three@0.187.0
+pnpm add -E @earthkit/terrain-style @earthkit/globe three@0.187.0
 ```
 
 ```tsx no-check

@@ -21,7 +21,7 @@ the terrain is water, over the imagery and any terrain style:
 - On the flat map, the sea takes a map colour.
 
 ```sh
-pnpm add -E @earthkit/water@beta @earthkit/globe@beta three@0.187.0
+pnpm add -E @earthkit/water @earthkit/globe three@0.187.0
 ```
 
 ```tsx no-check

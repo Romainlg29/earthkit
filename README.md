@@ -66,7 +66,7 @@ All packages share one version: keep every `@earthkit/*` package on the same one
 ## Install
 
 ```sh
-pnpm add -E @earthkit/globe@beta three@0.187.0 @react-three/fiber@10.0.0-alpha.6 @react-three/tsl@10.0.0-alpha.6 react react-dom
+pnpm add -E @earthkit/globe three@0.187.0 @react-three/fiber@10.0.0-alpha.6 @react-three/tsl@10.0.0-alpha.6 react react-dom
 ```
 
 - three is pinned to r187 and React Three Fiber to v10. Vanilla three.js needs only `@earthkit/globe` and `three@0.187.0`.

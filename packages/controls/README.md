@@ -18,7 +18,7 @@ Touch gestures, box zoom and the map's accessibility keep working around them.
 | `OrbitTargetController` | drag turns around the target, wheel closer or farther; follows a moving target, `autoRotateRadiansPerSecond` |
 
 ```sh
-pnpm add -E @earthkit/controls@beta @earthkit/globe@beta three@0.187.0
+pnpm add -E @earthkit/controls @earthkit/globe three@0.187.0
 ```
 
 ```tsx no-check

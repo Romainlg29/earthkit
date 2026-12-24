@@ -13,7 +13,7 @@ library's public API, with no UI and no CSS: `GeocoderInput` and `GeocoderResult
 your app styles.
 
 ```sh
-pnpm add -E @earthkit/geocoder@beta @earthkit/globe@beta three@0.187.0
+pnpm add -E @earthkit/geocoder @earthkit/globe three@0.187.0
 ```
 
 ```tsx no-check

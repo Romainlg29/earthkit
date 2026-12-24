@@ -17,7 +17,7 @@ Boats for an [`@earthkit/water`](../water) sea:
 It ships no model: put yours in `boat.hull`.
 
 ```sh
-pnpm add -E @earthkit/boats@beta @earthkit/water@beta @earthkit/globe@beta three@0.187.0
+pnpm add -E @earthkit/boats @earthkit/water @earthkit/globe three@0.187.0
 ```
 
 ```tsx no-check
