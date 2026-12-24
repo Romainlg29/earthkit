@@ -1,4 +1,3 @@
-import { useFrame } from '@react-three/fiber/extension'
 import { use, useCallback, useEffect, useEffectEvent, useLayoutEffect, useSyncExternalStore } from 'react'
 
 import type { Earth } from '../core/Earth.js'
@@ -6,7 +5,7 @@ import type { EarthCamera } from '../core/EarthCamera.js'
 import type { EarthEventMap, EarthEventType } from '../core/events.js'
 import type { EarthPlugin } from '../plugins/plugin.js'
 import { useEarth } from './context.js'
-import { useStableCallback } from './useStableCallback.js'
+import { useFrameJob } from './useFrameJob.js'
 
 /**
  * Runs every frame with the vanilla `Earth`. Never causes a React render.
@@ -26,9 +25,8 @@ import { useStableCallback } from './useStableCallback.js'
  */
 export const useEarthFrame = (callback: (earth: Earth, deltaSeconds: number) => void): void => {
   const earth = useEarth()
-  const onFrame = useStableCallback((deltaSeconds: number) => callback(earth, deltaSeconds))
 
-  useFrame((_state, deltaSeconds) => onFrame(deltaSeconds), { phase: 'update', after: 'earth:update' })
+  useFrameJob(deltaSeconds => callback(earth, deltaSeconds), { phase: 'update', after: 'earth:update' })
 }
 
 /** Options of `useEarthLoaded`. */

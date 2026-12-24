@@ -1,9 +1,10 @@
-import { useFrame, useThree } from '@react-three/fiber/extension'
+import { useStore, useThree } from '@react-three/fiber/extension'
 import { use, useLayoutEffect, type ReactNode } from 'react'
 import type { WebGPURenderer } from 'three/webgpu'
 
 import { EarthContext, usePointerElement } from './context.js'
 import { markConnected, markDisconnected } from './earthConnection.js'
+import { useFrameJob } from './useFrameJob.js'
 
 /**
  * The props of `<Earth>`: the children that join the map.
@@ -40,6 +41,7 @@ export const Earth = ({ children }: EarthProps) => {
   if (earth === null) throw new Error('<Earth> must sit inside <EarthProvider>, outside <Canvas>: wrap the canvas in <EarthProvider>.')
 
   const renderer = useThree(state => state.renderer) as unknown as WebGPURenderer
+  const store = useStore()
   const scene = useThree(state => state.scene)
   const invalidate = useThree(state => state.invalidate)
   const domElement = usePointerElement()
@@ -72,10 +74,10 @@ export const Earth = ({ children }: EarthProps) => {
     return () => earth.removeEventListener('framerequest', listener)
   }, [earth, invalidate])
 
-  useFrame(
-    ({ camera, invalidate }, deltaSeconds) => {
+  useFrameJob(
+    deltaSeconds => {
       // With frameloop="demand", a morph or a camera animation still gets every frame it needs.
-      if (earth.update(camera, renderer, deltaSeconds)) invalidate()
+      if (earth.update(store.getState().camera, renderer, deltaSeconds)) invalidate()
     },
     { id: 'earth:update', phase: 'update' },
   )

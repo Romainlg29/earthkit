@@ -1,4 +1,4 @@
-import { useFrame, useThree } from '@react-three/fiber/extension'
+import { useThree } from '@react-three/fiber/extension'
 import { useLayoutEffect, type ReactNode } from 'react'
 
 import type { CameraController } from '../core/CameraController.js'
@@ -6,6 +6,7 @@ import { EarthViewControls } from '../core/EarthViewControls.js'
 import { EarthControlsContext, useEarth, usePointerElement } from './context.js'
 import { EarthControlsDefaults } from './EarthControlsParts.js'
 import { useInstance } from './useInstance.js'
+import { useFrameJob } from './useFrameJob.js'
 
 /**
  * The props of `<EarthControls>`: the map's accessible name and the control parts it holds.
@@ -89,7 +90,7 @@ export const EarthControls = ({ enableDamping = true, maximumFlatMapTiltDegrees 
   }, [controls, maximumFlatMapTiltDegrees])
 
   // Before the Earth updates tiles, so tiles are chosen for this frame's camera.
-  useFrame(({ delta }) => controls.update(delta), { id: 'earth:controls', phase: 'update', before: 'earth:update' })
+  useFrameJob(deltaSeconds => controls.update(deltaSeconds), { id: 'earth:controls', phase: 'update', before: 'earth:update' })
 
   return <EarthControlsContext value={controls}>{children ?? <EarthControlsDefaults />}</EarthControlsContext>
 }

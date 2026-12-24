@@ -1,6 +1,7 @@
 import { WGS84_ELLIPSOID } from '3d-tiles-renderer'
-import { Frustum, Matrix4, Sphere, Vector3, Vector4, type Camera } from 'three'
+import { Frustum, Matrix4, Sphere, Vector3, type Camera } from 'three'
 
+import { WGS84_FIRST_ECCENTRICITY_SQUARED, WGS84_SEMI_MAJOR_AXIS_METERS } from '../core/geodesy.js'
 import type { ViewMorph } from '../view/ViewMorph.js'
 import { longitudeToMercatorX, mercatorScaleFactor, mercatorYToLatitude, wrapMercatorXNear } from '../view/webMercator.js'
 import { mercatorRowToLatitude } from '../view/webMercatorShared.js'
@@ -19,15 +20,17 @@ export interface CameraTilePyramidInput {
   widthPixels: number
   heightPixels: number
   /**
-   * Scene position of a point on the surface (height 0), on the globe or the flat map. Writes `target`. On the flat
-   * map, place every point of a tile on the world copy of `tileCenterLongitudeRadians`, so a tile never spans two copies.
+   * Scene position of a point on the surface, on the globe or the flat map. Writes `target`. On the flat
+   * map, place every point of a tile on the world copy of its `referenceLongitudeRadians`, so a tile never spans two copies.
    */
-  toScenePosition: (longitudeRadians: number, latitudeRadians: number, target: Vector3, tileCenterLongitudeRadians: number) => Vector3
+  toScenePosition: (place: Readonly<ScenePlace>, target: Vector3) => Vector3
   /**
    * On the globe, the part of the Earth the camera can see: a cap around the point under the camera, out to the
    * horizon (`horizonCap`). Null on the flat map, where tile bounds also lose the Earth's bulge.
    */
   visibleCap: VisibleCap | null
+  /** The ground's height above the ellipsoid, in metres. Default: 0. */
+  groundHeightMeters?: number
   /** Height of the camera above the ground, in scene metres: no tile is nearer than this. */
   cameraHeightMeters: number
   /** Deepest tile zoom. */
@@ -50,31 +53,37 @@ export interface VisibleCap {
   angleRadians: number
 }
 
+const createVisibleCap = (): VisibleCap => ({ longitudeRadians: 0, latitudeRadians: 0, angleRadians: 0 })
+
 /**
  * The cap of the globe a camera at this ECEF position can see, out to the horizon and a little past it, where
  * mountains still rise above it.
  */
-export const horizonCap = (cameraPosition: Vector3): VisibleCap => {
+export const horizonCap = (cameraPosition: Vector3, target: VisibleCap = createVisibleCap()): VisibleCap => {
   const distance = cameraPosition.length()
   const heightMeters = Math.max(1, distance - EARTH_RADIUS_METERS)
   const toHorizon = Math.acos(EARTH_RADIUS_METERS / (EARTH_RADIUS_METERS + heightMeters))
   const pastHorizon = Math.acos(EARTH_RADIUS_METERS / (EARTH_RADIUS_METERS + MAXIMUM_TERRAIN_HEIGHT_METERS))
 
-  return {
-    longitudeRadians: Math.atan2(cameraPosition.y, cameraPosition.x),
-    latitudeRadians: Math.asin(Math.max(-1, Math.min(1, cameraPosition.z / Math.max(distance, 1)))),
-    // Geocentric rather than geodetic latitude and a spherical Earth: a degree of slack covers the difference.
-    angleRadians: Math.min(Math.PI, toHorizon + pastHorizon + Math.PI / 180),
-  }
+  target.longitudeRadians = Math.atan2(cameraPosition.y, cameraPosition.x)
+  target.latitudeRadians = Math.asin(Math.max(-1, Math.min(1, cameraPosition.z / Math.max(distance, 1))))
+  // Geocentric rather than geodetic latitude and a spherical Earth: a degree of slack covers the difference.
+  target.angleRadians = Math.min(Math.PI, toHorizon + pastHorizon + Math.PI / 180)
+
+  return target
 }
 
-/** Angle along a sphere between two points, in radians (haversine). */
-const angleBetween = (longitudeA: number, latitudeA: number, longitudeB: number, latitudeB: number): number => {
-  const sinLatitude = Math.sin((latitudeB - latitudeA) / 2)
-  const sinLongitude = Math.sin((longitudeB - longitudeA) / 2)
-  const haversine = sinLatitude * sinLatitude + Math.cos(latitudeA) * Math.cos(latitudeB) * sinLongitude * sinLongitude
+/** A point on a sphere, in radians: scratch, since V8 allocates each fraction handed to a function it does not inline. */
+const nearestPoint = { longitude: 0, latitude: 0 }
 
-  return 2 * Math.asin(Math.min(1, Math.sqrt(haversine)))
+/** Whether `nearestPoint` lies out of the cap, by the haversine of the angle between them. @hot */
+const isNearestPointOutside = (cap: VisibleCap): boolean => {
+  const sinLatitude = Math.sin((nearestPoint.latitude - cap.latitudeRadians) / 2)
+  const sinLongitude = Math.sin((nearestPoint.longitude - cap.longitudeRadians) / 2)
+  const haversine = sinLatitude * sinLatitude + Math.cos(cap.latitudeRadians) * Math.cos(nearestPoint.latitude) * sinLongitude * sinLongitude
+  const sinReach = Math.sin(cap.angleRadians / 2)
+
+  return haversine > sinReach * sinReach
 }
 
 /**
@@ -86,31 +95,36 @@ const isOutsideCap = (cap: VisibleCap, bounds: TileBounds): boolean => {
   const { west, south, east, north } = bounds
   // The tile's point nearest the cap's centre: its longitude and latitude clamped into the tile.
   const eastOfWest = (((cap.longitudeRadians - west) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)
-  const inside = eastOfWest <= east - west
 
-  if (inside) {
-    return (
-      angleBetween(cap.longitudeRadians, cap.latitudeRadians, cap.longitudeRadians, Math.min(north, Math.max(south, cap.latitudeRadians))) > cap.angleRadians
-    )
+  if (eastOfWest <= east - west) {
+    nearestPoint.longitude = cap.longitudeRadians
+    nearestPoint.latitude = Math.min(north, Math.max(south, cap.latitudeRadians))
+
+    return isNearestPointOutside(cap)
   }
 
   // Outside its longitudes: the nearest point lies on one of its two meridian edges.
-  return Math.min(angleToMeridianEdge(cap, west, bounds), angleToMeridianEdge(cap, east, bounds)) > cap.angleRadians
+  nearestPoint.longitude = west
+  if (!isMeridianEdgeOutside(cap, bounds)) return false
+
+  nearestPoint.longitude = east
+
+  return isMeridianEdgeOutside(cap, bounds)
 }
 
 /**
- * Angle from the cap's centre to a meridian edge of the tile: where the great circle from the centre meets the
- * meridian at a right angle, clamped to the tile's latitudes.
+ * Whether the tile's meridian edge at `nearestPoint.longitude` lies out of the cap. Its nearest point is where the great
+ * circle from the cap's centre meets the meridian at a right angle, clamped to the tile's latitudes.
  *
  * @hot
  */
-const angleToMeridianEdge = (cap: VisibleCap, edge: number, bounds: TileBounds): number => {
-  const difference = wrapAngle(cap.longitudeRadians - edge)
-  const cosine = Math.cos(difference)
+const isMeridianEdgeOutside = (cap: VisibleCap, bounds: TileBounds): boolean => {
+  const cosine = Math.cos(cap.longitudeRadians - nearestPoint.longitude)
   const foot = cosine > 1e-9 ? Math.atan(Math.tan(cap.latitudeRadians) / cosine) : cap.latitudeRadians >= 0 ? Math.PI / 2 : -Math.PI / 2
-  const latitude = Math.min(bounds.north, Math.max(bounds.south, foot))
 
-  return angleBetween(cap.longitudeRadians, cap.latitudeRadians, edge, latitude)
+  nearestPoint.latitude = Math.min(bounds.north, Math.max(bounds.south, foot))
+
+  return isNearestPointOutside(cap)
 }
 
 /** A tile's edges, in radians. */
@@ -119,10 +133,6 @@ interface TileBounds {
   south: number
   east: number
   north: number
-}
-
-const wrapAngle = (radians: number): number => {
-  return radians - 2 * Math.PI * Math.round(radians / (2 * Math.PI))
 }
 
 /** Terrain can rise this far above the ellipsoid: tile bounds include it. */
@@ -143,10 +153,12 @@ const viewProjection = new Matrix4()
 const sphere = new Sphere()
 const alongRow = new Vector3()
 const columnUp = new Vector3()
-const clip = new Vector4()
 const cameraPosition = new Vector3()
 const samples = Array.from({ length: SAMPLES_PER_SIDE * SAMPLES_PER_SIDE }, () => new Vector3())
-const screen = Array.from({ length: SAMPLES_PER_SIDE * SAMPLES_PER_SIDE }, () => ({ x: 0, y: 0 }))
+/** The samples on the screen, in CSS pixels: x and y in turn. */
+const screen = new Float64Array(SAMPLES_PER_SIDE * SAMPLES_PER_SIDE * 2)
+/** The latitudes of the tile's rows of samples, in radians. */
+const rowLatitudes = new Float64Array(SAMPLES_PER_SIDE)
 const tileBounds: TileBounds = { west: 0, south: 0, east: 0, north: 0 }
 /** The sample indices at either end of each edge of the sample grid (half a tile edge long), in pairs. */
 const SAMPLE_EDGES = new Uint8Array(
@@ -165,6 +177,26 @@ export const tileRowToLatitude = (row: number, z: number): number => {
   return mercatorRowToLatitude(row / 2 ** z)
 }
 
+/** A tile of the pyramid under way, with its size on the screen in CSS pixels (Infinity for those that always split). */
+interface SizedTile {
+  x: number
+  y: number
+  z: number
+  unsplit: boolean
+  pixels: number
+}
+
+/** A list of tiles reused from one pyramid to the next: entries past `count` are left over. */
+interface TileList {
+  readonly tiles: SizedTile[]
+  count: number
+}
+
+const kept: TileList = { tiles: [], count: 0 }
+const waiting: TileList = { tiles: [], count: 0 }
+/** The tile being split. */
+const largest: SizedTile = { x: 0, y: 0, z: 0, unsplit: false, pixels: 0 }
+
 /**
  * The tiles symbols are laid out from, chosen from the camera rather than from terrain regions (whose levels vary
  * across the screen and would repeat or drop labels at their seams). Like MapLibre's source cache: one zoom per area
@@ -173,81 +205,129 @@ export const tileRowToLatitude = (row: number, z: number): number => {
  * returned tiles do not overlap. Shared with 3D extrusions (W12).
  */
 export const computeCameraTilePyramid = (input: CameraTilePyramidInput): PyramidTile[] => {
+  choosePyramidTiles(input)
+
+  return listKeptTiles()
+}
+
+const listKeptTiles = (): PyramidTile[] => {
+  return kept.tiles.slice(0, kept.count).map(({ x, y, z, unsplit }) => (unsplit ? { x, y, z, unsplit } : { x, y, z }))
+}
+
+/**
+ * Leaves the pyramid's tiles in `kept`.
+ *
+ * @hot
+ */
+const choosePyramidTiles = (input: CameraTilePyramidInput): void => {
   const { camera, maximumTiles = 128 } = input
 
   camera.updateMatrixWorld()
   cameraPosition.setFromMatrixPosition(camera.matrixWorld)
   viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
   frustum.setFromProjectionMatrix(viewProjection, camera.coordinateSystem, (camera as { reversedDepth?: boolean }).reversedDepth ?? false)
-  const result: PyramidTile[] = []
-  const waiting: SizedTile[] = []
-
-  addTile({ x: 0, y: 0, z: 0 }, input, result, waiting)
+  kept.count = 0
+  waiting.count = 0
+  addTile(0, 0, 0, input)
 
   // Largest on the screen first, so that past the limit the tiles left whole are far ones, not those under the camera.
-  while (waiting.length > 0 && result.length + waiting.length + 3 <= maximumTiles) {
-    const { x, y, z } = takeLargest(waiting)
+  while (waiting.count > 0 && kept.count + waiting.count + 3 <= maximumTiles) {
+    takeLargest()
+    const { x, y, z } = largest
 
-    for (let child = 0; child < 4; child++) addTile({ x: x * 2 + (child % 2), y: y * 2 + (child >> 1), z: z + 1 }, input, result, waiting)
+    for (let child = 0; child < 4; child++) addTile(x * 2 + (child % 2), y * 2 + (child >> 1), z + 1, input)
   }
 
-  for (const { x, y, z } of waiting) result.push({ x, y, z, unsplit: true })
+  for (let index = 0; index < waiting.count; index++) {
+    const { x, y, z } = waiting.tiles[index]!
 
-  return result
+    append(kept, x, y, z).unsplit = true
+  }
 }
 
-/** A tile to split, with its size on the screen in CSS pixels (Infinity for those that always split). */
-interface SizedTile extends PyramidTile {
-  pixels: number
+const createSizedTile = (): SizedTile => ({ x: 0, y: 0, z: 0, unsplit: false, pixels: 0 })
+
+/** Adds a tile at the end of a list, and returns it. @hot */
+const append = (list: TileList, x: number, y: number, z: number): SizedTile => {
+  const tile = (list.tiles[list.count] ??= createSizedTile())
+
+  list.count++
+  tile.x = x
+  tile.y = y
+  tile.z = z
+  tile.unsplit = false
+
+  return tile
 }
 
-/** Puts a tile with those to split or those kept, or leaves it out when it is out of view. */
-const addTile = (tile: PyramidTile, input: CameraTilePyramidInput, kept: PyramidTile[], waiting: SizedTile[]): void => {
-  const pixels = pixelsOnScreen(tile, input)
+/** Puts a tile with those to split or those kept, or leaves it out when it is out of view. @hot */
+const addTile = (x: number, y: number, z: number, input: CameraTilePyramidInput): void => {
+  if (!measureOnScreen(x, y, z, input)) return
 
-  if (pixels === null) return
-
-  if (pixels <= (input.splitPixels ?? 512)) kept.push(tile)
-  else if (tile.z >= input.maximumZoom) kept.push({ ...tile, unsplit: true })
-  else waiting.push({ ...tile, pixels })
+  if (measured.pixels <= (input.splitPixels ?? 512)) append(kept, x, y, z)
+  else if (z >= input.maximumZoom) append(kept, x, y, z).unsplit = true
+  else append(waiting, x, y, z).pixels = measured.pixels
 }
 
-/** Takes the largest tile out of the list; the list is at most `maximumTiles` long, so it is not kept sorted. */
-const takeLargest = (waiting: SizedTile[]): SizedTile => {
-  let largest = 0
+/** Takes the largest waiting tile into `largest`; the list is at most `maximumTiles` long, so it is not kept sorted. @hot */
+const takeLargest = (): void => {
+  const { tiles } = waiting
+  let position = 0
 
-  for (let index = 1; index < waiting.length; index++) if (waiting[index]!.pixels > waiting[largest]!.pixels) largest = index
+  for (let index = 1; index < waiting.count; index++) if (tiles[index]!.pixels > tiles[position]!.pixels) position = index
 
-  const taken = waiting[largest]!
-  const last = waiting.pop()!
-
-  if (largest < waiting.length) waiting[largest] = last
-
-  return taken
+  copyTile(tiles[position]!, largest)
+  waiting.count--
+  if (position < waiting.count) copyTile(tiles[waiting.count]!, tiles[position]!)
 }
+
+/** @hot */
+const copyTile = (source: SizedTile, target: SizedTile): void => {
+  target.x = source.x
+  target.y = source.y
+  target.z = source.z
+  target.unsplit = source.unsplit
+  target.pixels = source.pixels
+}
+
+/** The size of the last tile measured, in CSS pixels, and of its sample grid's longest edge: fields, since V8 allocates a fraction a function returns. */
+const measured = { pixels: 0, edgeMeters: 0 }
+/** How far the tile's ground may rise or fall, and the ground kept around the view: what `columnInView` reads. */
+const column = { reachMeters: 0, marginMeters: 0 }
 
 /**
- * The size of a tile on the screen in CSS pixels, or null when it is behind the horizon or out of view.
+ * Writes a tile's size on the screen to `measured`; false when it is behind the horizon or out of view.
  *
  * @hot
  */
-const pixelsOnScreen = (tile: PyramidTile, input: CameraTilePyramidInput): number | null => {
-  const { x, y, z } = tile
+const measureOnScreen = (x: number, y: number, z: number, input: CameraTilePyramidInput): boolean => {
   const count = 2 ** z
   const cap = input.visibleCap
 
   tileBounds.west = (x / count) * 2 * Math.PI - Math.PI
   tileBounds.east = ((x + 1) / count) * 2 * Math.PI - Math.PI
-  tileBounds.north = tileRowToLatitude(y, z)
-  tileBounds.south = tileRowToLatitude(y + 1, z)
-  if (cap !== null && isOutsideCap(cap, tileBounds)) return null
+  // `tileRowToLatitude`, its fractions kept in this function.
+  for (let row = 0; row < SAMPLES_PER_SIDE; row++) {
+    rowLatitudes[row] = Math.atan(Math.sinh(Math.PI * (1 - (2 * (y + row / (SAMPLES_PER_SIDE - 1))) / count)))
+  }
 
-  if (z < ALWAYS_SPLIT_BELOW_ZOOM) return Infinity
+  tileBounds.north = rowLatitudes[0]!
+  tileBounds.south = rowLatitudes[SAMPLES_PER_SIDE - 1]!
+  if (cap !== null && isOutsideCap(cap, tileBounds)) return false
 
-  sampleTile(tile, input)
-  if (!boundsInView(tile, input)) return null
+  if (z < ALWAYS_SPLIT_BELOW_ZOOM) {
+    measured.pixels = Infinity
 
-  return projectSamples(input) ? longestScreenEdge() : behindCameraPixels(input)
+    return true
+  }
+
+  sampleTile(x, z, input)
+  if (!boundsInView(z, input)) return false
+
+  if (projectSamples(input)) measureScreenEdges()
+  else measureBehindCamera(input)
+
+  return true
 }
 
 /**
@@ -255,17 +335,19 @@ const pixelsOnScreen = (tile: PyramidTile, input: CameraTilePyramidInput): numbe
  *
  * @hot
  */
-const sampleTile = ({ x, y, z }: PyramidTile, input: CameraTilePyramidInput): void => {
+const sampleTile = (x: number, z: number, input: CameraTilePyramidInput): void => {
   const count = 2 ** z
-  const centerLongitude = (tileBounds.west + tileBounds.east) / 2
 
+  samplePlace.referenceLongitudeRadians = (tileBounds.west + tileBounds.east) / 2
+  samplePlace.heightMeters = input.groundHeightMeters ?? 0
   for (let row = 0; row < SAMPLES_PER_SIDE; row++) {
-    const latitude = tileRowToLatitude(y + row / (SAMPLES_PER_SIDE - 1), z)
+    samplePlace.latitudeRadians = rowLatitudes[row]!
 
     for (let column = 0; column < SAMPLES_PER_SIDE; column++) {
       const longitude = ((x + column / (SAMPLES_PER_SIDE - 1)) / count) * 2 * Math.PI - Math.PI
 
-      input.toScenePosition(longitude, latitude, samples[row * SAMPLES_PER_SIDE + column]!, centerLongitude)
+      samplePlace.longitudeRadians = longitude
+      input.toScenePosition(samplePlace, samples[row * SAMPLES_PER_SIDE + column]!)
     }
   }
 }
@@ -275,8 +357,9 @@ const sampleTile = ({ x, y, z }: PyramidTile, input: CameraTilePyramidInput): vo
  *
  * @hot
  */
-const boundsInView = ({ z }: PyramidTile, { visibleCap, marginMeters = 0 }: CameraTilePyramidInput): boolean => {
-  const tileSize = longestSampleEdge() * 2
+const boundsInView = (z: number, { visibleCap, marginMeters = 0 }: CameraTilePyramidInput): boolean => {
+  measureSampleEdges()
+  const tileSize = measured.edgeMeters * 2
   // The ground bulges between samples on the globe, and terrain rises above the ellipsoid.
   const bulge = visibleCap === null ? 0 : EARTH_RADIUS_METERS * (1 - Math.cos(Math.min(Math.PI / 2, Math.PI / 2 ** z) / 2))
 
@@ -285,7 +368,10 @@ const boundsInView = ({ z }: PyramidTile, { visibleCap, marginMeters = 0 }: Came
   if (z >= FLAT_FROM_ZOOM) {
     const reach = Math.min(MAXIMUM_TERRAIN_HEIGHT_METERS, tileSize * RELIEF_SHARE) + bulge
 
-    return columnInView(reach, Math.max(marginMeters, tileSize * MARGIN_SHARE))
+    column.reachMeters = reach
+    column.marginMeters = Math.max(marginMeters, tileSize * MARGIN_SHARE)
+
+    return columnInView()
   }
 
   sphere.setFromPoints(samples)
@@ -300,7 +386,9 @@ const boundsInView = ({ z }: PyramidTile, { visibleCap, marginMeters = 0 }: Came
  *
  * @hot
  */
-const columnInView = (reach: number, margin: number): boolean => {
+const columnInView = (): boolean => {
+  const { reachMeters, marginMeters } = column
+
   const corner = samples[0]!
 
   alongRow.subVectors(samples[SAMPLES_PER_SIDE - 1]!, corner)
@@ -308,12 +396,19 @@ const columnInView = (reach: number, margin: number): boolean => {
     .subVectors(samples[samples.length - SAMPLES_PER_SIDE]!, corner)
     .cross(alongRow)
     .normalize()
-  for (const plane of frustum.planes) {
+  for (let planeIndex = 0; planeIndex < frustum.planes.length; planeIndex++) {
+    const { normal, constant } = frustum.planes[planeIndex]!
     let nearest = -Infinity
 
-    for (const sample of samples) nearest = Math.max(nearest, plane.distanceToPoint(sample))
+    for (let index = 0; index < samples.length; index++) {
+      const { x, y, z } = samples[index]!
 
-    if (nearest < -Math.abs(plane.normal.dot(columnUp)) * reach - margin) return false
+      nearest = Math.max(nearest, normal.x * x + normal.y * y + normal.z * z + constant)
+    }
+
+    const leaning = Math.abs(normal.x * columnUp.x + normal.y * columnUp.y + normal.z * columnUp.z)
+
+    if (nearest < -leaning * reachMeters - marginMeters) return false
   }
 
   return true
@@ -325,65 +420,81 @@ const columnInView = (reach: number, margin: number): boolean => {
  * @hot
  */
 const projectSamples = ({ widthPixels, heightPixels }: CameraTilePyramidInput): boolean => {
-  for (let index = 0; index < samples.length; index++) {
-    clip.set(samples[index]!.x, samples[index]!.y, samples[index]!.z, 1).applyMatrix4(viewProjection)
-    if (clip.w <= 1e-6) return false
+  const { elements } = viewProjection
 
-    screen[index]!.x = ((clip.x / clip.w + 1) / 2) * widthPixels
-    screen[index]!.y = ((1 - clip.y / clip.w) / 2) * heightPixels
+  // Local numbers, not a `Vector4`: V8 allocated each fraction written to one.
+  for (let index = 0; index < samples.length; index++) {
+    const { x, y, z } = samples[index]!
+    const depth = elements[3] * x + elements[7] * y + elements[11] * z + elements[15]
+
+    if (depth <= 1e-6) return false
+
+    screen[index * 2] = (((elements[0] * x + elements[4] * y + elements[8] * z + elements[12]) / depth + 1) / 2) * widthPixels
+    screen[index * 2 + 1] = ((1 - (elements[1] * x + elements[5] * y + elements[9] * z + elements[13]) / depth) / 2) * heightPixels
   }
 
   return true
 }
 
 /**
- * The size on the screen of a tile reaching behind the camera, where projected sizes mean nothing: estimated from its
+ * Measures a tile reaching behind the camera, where projected sizes mean nothing: estimated from its
  * distance, never nearer than the camera's height.
  *
  * @hot
  */
-const behindCameraPixels = (input: CameraTilePyramidInput): number => {
-  const halfEdge = longestSampleEdge()
+const measureBehindCamera = (input: CameraTilePyramidInput): void => {
+  measureSampleEdges()
+  const halfEdge = measured.edgeMeters
   let nearest = Infinity
 
-  for (const sample of samples) nearest = Math.min(nearest, sample.distanceTo(cameraPosition))
+  for (let index = 0; index < samples.length; index++) {
+    const sample = samples[index]!
+    const x = sample.x - cameraPosition.x
+    const y = sample.y - cameraPosition.y
+    const z = sample.z - cameraPosition.z
+
+    nearest = Math.min(nearest, Math.sqrt(x * x + y * y + z * z))
+  }
 
   const focalLengthPixels = (input.camera.projectionMatrix.elements[5]! * input.heightPixels) / 2
 
-  return (halfEdge * focalLengthPixels) / Math.max(nearest - halfEdge, input.cameraHeightMeters, 1)
+  measured.pixels = (halfEdge * focalLengthPixels) / Math.max(nearest - halfEdge, input.cameraHeightMeters, 1)
 }
 
 /**
- * The longest edge of the sample grid in the scene, in metres.
+ * Measures the longest edge of the sample grid in the scene.
  *
  * @hot
  */
-const longestSampleEdge = (): number => {
+const measureSampleEdges = (): void => {
   let longestSquared = 0
 
   for (let edge = 0; edge < SAMPLE_EDGES.length / 2; edge++) {
-    longestSquared = Math.max(longestSquared, samples[SAMPLE_EDGES[edge * 2]!]!.distanceToSquared(samples[SAMPLE_EDGES[edge * 2 + 1]!]!))
+    const from = samples[SAMPLE_EDGES[edge * 2]!]!
+    const to = samples[SAMPLE_EDGES[edge * 2 + 1]!]!
+
+    longestSquared = Math.max(longestSquared, (from.x - to.x) ** 2 + (from.y - to.y) ** 2 + (from.z - to.z) ** 2)
   }
 
-  return Math.sqrt(longestSquared)
+  measured.edgeMeters = Math.sqrt(longestSquared)
 }
 
 /**
- * The longest edge of the sample grid on the screen (`screen`), in CSS pixels.
+ * Measures the longest edge of the sample grid on the screen (`screen`).
  *
  * @hot
  */
-const longestScreenEdge = (): number => {
+const measureScreenEdges = (): void => {
   let longestSquared = 0
 
   for (let edge = 0; edge < SAMPLE_EDGES.length / 2; edge++) {
-    const from = screen[SAMPLE_EDGES[edge * 2]!]!
-    const to = screen[SAMPLE_EDGES[edge * 2 + 1]!]!
+    const from = SAMPLE_EDGES[edge * 2]! * 2
+    const to = SAMPLE_EDGES[edge * 2 + 1]! * 2
 
-    longestSquared = Math.max(longestSquared, (from.x - to.x) ** 2 + (from.y - to.y) ** 2)
+    longestSquared = Math.max(longestSquared, (screen[from]! - screen[to]!) ** 2 + (screen[from + 1]! - screen[to + 1]!) ** 2)
   }
 
-  return Math.sqrt(longestSquared)
+  measured.pixels = Math.sqrt(longestSquared)
 }
 
 /** What `computeViewTilePyramid` chooses tiles from. */
@@ -404,30 +515,69 @@ export interface ViewTilePyramidInput {
  * extrusions, with the ground taken at `groundHeightMeters` (the terrain at the screen centre): on a plateau tiles are
  * nearer than the ellipsoid, so deeper. Not meant for frames inside the morph, where the ground is between the two.
  */
-export const computeViewTilePyramid = (input: ViewTilePyramidInput): PyramidTile[] => {
-  const { camera, widthPixels, heightPixels, view, maximumZoom, groundHeightMeters = 0, marginMeters } = input
-  const flat = view.morph === 1
+export const computeViewTilePyramid = (input: ViewTilePyramidInput): readonly PyramidTile[] => new ViewTilePyramid().follow(input).tiles
 
-  camera.updateMatrixWorld()
-  const position = new Vector3().setFromMatrixPosition(camera.matrixWorld)
+/** `computeViewTilePyramid`, frame after frame: its list stays the same object while the camera's tiles do. */
+export class ViewTilePyramid {
+  /** The camera's tiles at the last `follow`: a new array when they changed. */
+  tiles: readonly PyramidTile[] = []
+  protected view: ViewMorph | null = null
+  protected flat = false
+  protected readonly cap = createVisibleCap()
+  protected input: CameraTilePyramidInput | null = null
+  protected readonly placeSample = (place: Readonly<ScenePlace>, target: Vector3): Vector3 => toScenePosition(this.view!, this.flat, place, target)
 
-  return computeCameraTilePyramid({
-    camera,
-    widthPixels,
-    heightPixels,
-    toScenePosition: (longitude, latitude, target, centerLongitude) => {
-      samplePlace.longitudeRadians = longitude
-      samplePlace.latitudeRadians = latitude
-      samplePlace.heightMeters = groundHeightMeters
-      samplePlace.referenceLongitudeRadians = centerLongitude
+  /** @hot */
+  follow({ camera, widthPixels, heightPixels, view, maximumZoom, groundHeightMeters = 0, marginMeters }: ViewTilePyramidInput): this {
+    const flat = view.morph === 1
+    const input = (this.input ??= createPyramidInput(camera, this.placeSample))
 
-      return toScenePosition(view, flat, samplePlace, target)
-    },
-    visibleCap: flat ? null : horizonCap(position),
-    cameraHeightMeters: Math.max(1, cameraHeightAboveSurface(view, flat, position) - groundHeightMeters * (flat ? flatHeightScale(view, position) : 1)),
-    maximumZoom,
-    marginMeters,
-  })
+    camera.updateMatrixWorld()
+    viewPosition.setFromMatrixPosition(camera.matrixWorld)
+    this.view = view
+    this.flat = flat
+    input.camera = camera
+    input.widthPixels = widthPixels
+    input.heightPixels = heightPixels
+    input.visibleCap = flat ? null : horizonCap(viewPosition, this.cap)
+    input.groundHeightMeters = groundHeightMeters
+    input.cameraHeightMeters = Math.max(
+      1,
+      cameraHeightAboveSurface(view, flat, viewPosition) - groundHeightMeters * (flat ? flatHeightScale(view, viewPosition) : 1),
+    )
+    input.maximumZoom = maximumZoom
+    input.marginMeters = marginMeters
+    choosePyramidTiles(input)
+    if (!keptTilesAre(this.tiles)) this.tiles = listKeptTiles()
+
+    return this
+  }
+}
+
+const createPyramidInput = (camera: Camera, placeSample: CameraTilePyramidInput['toScenePosition']): CameraTilePyramidInput => ({
+  camera,
+  widthPixels: 0,
+  heightPixels: 0,
+  toScenePosition: placeSample,
+  visibleCap: null,
+  groundHeightMeters: 0,
+  cameraHeightMeters: 1,
+  maximumZoom: 0,
+  marginMeters: undefined,
+})
+
+/** @hot */
+const keptTilesAre = (tiles: readonly PyramidTile[]): boolean => {
+  if (tiles.length !== kept.count) return false
+
+  for (let index = 0; index < tiles.length; index++) {
+    const tile = tiles[index]!
+    const other = kept.tiles[index]!
+
+    if (tile.x !== other.x || tile.y !== other.y || tile.z !== other.z || (tile.unsplit === true) !== other.unsplit) return false
+  }
+
+  return true
 }
 
 /** A geographic point to place in the scene. */
@@ -439,16 +589,30 @@ export interface ScenePlace {
   referenceLongitudeRadians: number
 }
 
+/** `geodeticToEarthCentered` from and into objects: V8 allocates each fraction handed to a function it does not inline. @hot */
+const placeOnGlobe = (place: Readonly<ScenePlace>, target: Vector3): Vector3 => {
+  const sinLatitude = Math.sin(place.latitudeRadians)
+  const cosLatitude = Math.cos(place.latitudeRadians)
+  const primeVerticalRadius = WGS84_SEMI_MAJOR_AXIS_METERS / Math.sqrt(1 - WGS84_FIRST_ECCENTRICITY_SQUARED * sinLatitude * sinLatitude)
+  const axisDistance = (primeVerticalRadius + place.heightMeters) * cosLatitude
+
+  target.x = axisDistance * Math.cos(place.longitudeRadians)
+  target.y = axisDistance * Math.sin(place.longitudeRadians)
+  target.z = (primeVerticalRadius * (1 - WGS84_FIRST_ECCENTRICITY_SQUARED) + place.heightMeters) * sinLatitude
+
+  return target
+}
+
 const samplePlace: ScenePlace = { longitudeRadians: 0, latitudeRadians: 0, heightMeters: 0, referenceLongitudeRadians: 0 }
 
 /**
  * Scene position of a geographic point: on the globe, or on the flat map's world copy nearest the camera (the copy of
  * `referenceLongitudeRadians`, so points of one tile stay together).
  */
-export const toScenePosition = (view: ViewMorph, flat: boolean, place: ScenePlace, target: Vector3): Vector3 => {
-  const { longitudeRadians, latitudeRadians, heightMeters, referenceLongitudeRadians } = place
+export const toScenePosition = (view: ViewMorph, flat: boolean, place: Readonly<ScenePlace>, target: Vector3): Vector3 => {
+  if (!flat) return placeOnGlobe(place, target)
 
-  if (!flat) return WGS84_ELLIPSOID.getCartographicToPosition(latitudeRadians, longitudeRadians, heightMeters, target) as Vector3
+  const { longitudeRadians, latitudeRadians, heightMeters, referenceLongitudeRadians } = place
 
   const flatPoint = view.geodeticToFlat(longitudeRadians, latitudeRadians, heightMeters, target)
   const referenceX = longitudeToMercatorX(referenceLongitudeRadians)
@@ -459,6 +623,7 @@ export const toScenePosition = (view: ViewMorph, flat: boolean, place: ScenePlac
 }
 
 const surfacePoint = new Vector3()
+const viewPosition = new Vector3()
 // 3d-tiles-renderer's getPositionToCartographic writes this target's `lat`, `lon` and `height`.
 const cartographic = { ['lat']: 0, lon: 0, height: 0 }
 

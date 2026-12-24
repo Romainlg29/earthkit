@@ -55,13 +55,14 @@ const measure = (fn: () => void, iterations: number): number => {
 /**
  * Asserts that `fn` allocates nothing per call, so a per-frame path that starts allocating fails CI, not a phone. The
  * heap growth over `iterations` calls is summed after a collection: garbage still counts as growth until the engine collects, and the heap is read every few hundred calls, so a collection hides only its own chunk's growth. At least 5,000 calls run.
+ * `allowedBytesPerCall` is for what a library called by `fn` allocates.
  *
  * @example
  * ```ts
  * expectNoAllocations(() => placement.place(candidates, 1280, 720), 2_000)
  * ```
  */
-export const expectNoAllocations = (fn: () => void, iterations = MINIMUM_ITERATIONS): void => {
+export const expectNoAllocations = (fn: () => void, iterations = MINIMUM_ITERATIONS, allowedBytesPerCall = 0): void => {
   const calls = Math.max(iterations, MINIMUM_ITERATIONS)
   const warmupEnd = performance.now() + WARMUP_MILLISECONDS
 
@@ -72,7 +73,7 @@ export const expectNoAllocations = (fn: () => void, iterations = MINIMUM_ITERATI
   for (let window = 0; window < WINDOWS; window++) {
     collect()
     grown = measure(fn, calls)
-    if (grown <= NOISE_BYTES) return
+    if (grown <= NOISE_BYTES + allowedBytesPerCall * calls) return
   }
 
   throw new Error(

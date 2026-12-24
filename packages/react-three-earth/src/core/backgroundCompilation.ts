@@ -30,6 +30,8 @@ const MAXIMUM_RETAINED_PIPELINES = 64
 
 /** The pipelines and stages of one renderer that three released, kept until `releaseUnusedPipelines` lets them go. */
 interface RetainedPipelines {
+  /** Whether a pipeline or a stage came or went since `releaseUnheldPrograms` last looked: only then can a stage have lost its last holder. */
+  changed: boolean
   pipelines: Map<ReleasedPipeline, number>
   programs: Map<UsedProgram, number>
   releasePipeline: (pipeline: ReleasedPipeline) => void
@@ -335,6 +337,7 @@ export const enableBackgroundCompilation = (renderer: WebGPURenderer): boolean =
  */
 const retainReleasedPipelines = (pipelines: RenderPipelines): void => {
   const retained: RetainedPipelines = {
+    changed: false,
     pipelines: new Map(),
     programs: new Map(),
     releasePipeline: pipelines._releasePipeline,
@@ -346,12 +349,14 @@ const retainReleasedPipelines = (pipelines: RenderPipelines): void => {
   pipelines._releasePipeline = pipeline => {
     retained.pipelines.delete(pipeline)
     retained.pipelines.set(pipeline, performance.now())
+    retained.changed = true
     // Bounded even with no earth updating the renderer any more (one unmounted while the renderer draws on).
     if (retained.pipelines.size > MAXIMUM_RETAINED_PIPELINES) releaseRetained(pipelines, retained, Infinity, MAXIMUM_RETAINED_PIPELINES)
   }
   pipelines._releaseProgram = program => {
     retained.programs.delete(program)
     retained.programs.set(program, performance.now())
+    retained.changed = true
   }
   const dispose = pipelines.dispose
 
@@ -387,21 +392,28 @@ export const releaseUnusedPipelines = (
 /** Releases the kept pipelines released at or before `releasedBy`, and the oldest past `maximumRetained`; then their stages. */
 const releaseRetained = (pipelines: RenderPipelines, retained: RetainedPipelines, releasedBy: number, maximumRetained: number): void => {
   // Those used again first, so that they do not count against the most kept.
-  for (const pipeline of retained.pipelines.keys()) if (pipeline.usedTimes > 0) retained.pipelines.delete(pipeline)
+  for (const pipeline of retained.pipelines.keys()) {
+    if (pipeline.usedTimes === 0) continue
+
+    retained.pipelines.delete(pipeline)
+    retained.changed = true
+  }
 
   // Oldest first (in order of release), so the overflow goes from the front.
   let excess = retained.pipelines.size - maximumRetained
 
-  for (const [pipeline, since] of retained.pipelines) {
-    if (excess <= 0 && since > releasedBy) break
+  for (const pipeline of retained.pipelines.keys()) {
+    if (excess <= 0 && retained.pipelines.get(pipeline)! > releasedBy) break
 
     retained.pipelines.delete(pipeline)
+    retained.changed = true
     excess--
     retained.releasePipeline.call(pipelines, pipeline)
   }
 
-  if (retained.programs.size === 0) return
+  if (!retained.changed) return
 
+  retained.changed = false
   releaseUnheldPrograms(pipelines, retained)
 }
 
