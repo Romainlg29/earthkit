@@ -2379,6 +2379,10 @@ weather, and `'varied'` clouds blend the two by how heaped they are. It goes by 
 flank within a few hundred metres pales a little from clear air too: fair clouds looked at from
 900 m under their base average 0.3 of 255 apart, 0.6 from 400 m, and 9 from 50 m, where the base fills the view.
 
+The lights are taken once per ray, at its middle. From outside the layer that is at mid-height, but from inside, the rays that climb had
+it high in the cloud and those that go down low: in a storm's haze the picture stepped along the horizon, 5 levels at midday and 11
+in blue with a low sun. The middle is now moved to mid-height; late in the afternoon, inside a storm at 2,300 m also reads 162 instead of 147.
+
 ### Clouds: silhouettes
 
 The clouds are drawn at a third or half of the resolution, each ray up to the scene's depth. Blended across an object's edge, the

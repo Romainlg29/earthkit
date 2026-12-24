@@ -3,9 +3,40 @@ import { writeFileSync } from 'node:fs'
 import { cloudsSettled } from './clouds.mjs'
 import { OUT, analyse, open, results } from './harness.mjs'
 
+// From 2,300 m, inside an unbroken storm without wind, how far the picture above the horizon is from the one below it: all
+// that shows is the cloud around the camera, the same either way.
+const stepInsideStorm = async page => {
+  await page.evaluate(() => {
+    const { camera } = window
+
+    window.setWeatherSettings({ preset: 'storm', windSpeedMetersPerSecond: 0, cloudCover: 1, lightningFlashesPerMinute: 0 })
+    camera.position.addScaledVector(camera.position.clone().normalize(), 1500)
+    camera.updateMatrixWorld()
+  })
+  await cloudsSettled(page, 24)
+  const png = await page.screenshot()
+
+  writeFileSync(new URL('clouds-storm-inside.png', OUT), png)
+
+  return analyse(
+    page,
+    png,
+    `
+    // Between the map's controls, which cover the corners.
+    const mean = (from, to) => {
+      let sum = 0
+      for (let y = from; y < to; y++) for (let x = 110; x < 330; x++) sum += px[(y * width + x) * 4 + 1] + px[(y * width + x) * 4]
+      return sum / (2 * (to - from) * 220)
+    }
+    const quarter = (height / 4) | 0
+    return +Math.abs(mean(0, quarter) - mean(height - quarter, height)).toFixed(1)
+  `,
+  )
+}
+
 /**
  * The horizon under a storm (`clouds/horizon`), from 800 m, level: the strip of sky between the ground and the farthest clouds
- * is hazed by the deck's light as they are, not a pale line lit by the sun.
+ * is hazed by the deck's light as they are, not a pale line lit by the sun. From inside it, the horizon does not show.
  */
 export const stormHorizon = async () => {
   const { page, errors } = await open('/?fixtures&example=weather&weather=storm&details=0&date=2026-06-21T18:00:00Z&camera=-75,-3,800,100,100,0', {
@@ -53,6 +84,8 @@ export const stormHorizon = async () => {
   `,
   )
 
+  const insideStep = await stepInsideStorm(page)
+
   await page.close()
-  results.push({ check: 'clouds, storm horizon', ...lines, errors })
+  results.push({ check: 'clouds, storm horizon', ...lines, insideStep, errors })
 }

@@ -244,9 +244,10 @@ export class CloudMarch {
     const coverageAlong = this.shading.weatherAlongRay(span)
     const heapingAlong = this.shading.heapingAlongRay(span)
     const noiseAlong = cloudNoiseAlongRay(this.shading, span)
-    const halfway = start.add(end).mul(0.5).toConst()
-    // The light at the ray's middle, at mid-height: the same over the volume.
-    const middle = cameraKilometers.add(direction.mul(halfway)).toConst()
+    // The light at the ray's middle, the same over the volume. Moved to mid-height: from inside a cloud, the middle of the rays
+    // that climb is high and of those that go down low, and in haze the light changed along the horizon.
+    const alongRay = cameraKilometers.add(direction.mul(start.add(end).mul(0.5))).toConst()
+    const middle = alongRay.div(alongRay.mul(this.shading.inverseRadii).length()).toConst()
     const up = middle.mul(this.shading.inverseSquaredRadii).normalize().toConst()
     const lights = this.volumeLighting.volumeLights(atmosphere, middle, up, direction)
     // The steps spread over the ray, shorter near the camera, each pixel offset by its own share of a step (a fine, even
