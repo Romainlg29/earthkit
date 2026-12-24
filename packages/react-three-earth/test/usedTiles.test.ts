@@ -105,7 +105,7 @@ describe('EarthTilesRenderer hooks', () => {
 
   it('lets a plugin mask tiles', () => {
     const tiles = new EarthTilesRenderer()
-    const target: TileViewError = { inView: true, error: 3, distanceFromCamera: 10 }
+    const target: TileViewError = { inView: false, error: 0, distanceFromCamera: Infinity }
 
     tiles.calculateTileViewError = (_tile, viewError) => {
       viewError.inView = true

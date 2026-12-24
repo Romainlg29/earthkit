@@ -3,13 +3,13 @@ import {
   BackSide,
   FrontSide,
   Matrix4,
+  Mesh,
   Ray,
   Sphere,
   Vector3,
   type BufferGeometry,
   type Intersection,
   type Material,
-  type Mesh,
   type Object3D,
   type Raycaster,
 } from 'three'
@@ -26,7 +26,8 @@ interface RaycastTile {
 /** The raycast under way and the nearest hit so far: scratch, so a raycast allocates nothing. */
 const cast = {
   raycaster: null as unknown as Raycaster,
-  flatMap: null as FlatMapPlugin | null,
+  flatMap: null as unknown as FlatMapPlugin,
+  tile: null as unknown as Tile,
   distance: Infinity,
   point: new Vector3(),
 }
@@ -34,6 +35,8 @@ const cast = {
 const shear = { kx: 0, ky: 1, kz: 2, x: 0, y: 0, z: 1, originX: 0, originY: 0, originZ: 0 }
 
 const localRay = new Ray()
+const directionAxes = new Float64Array(3)
+const originAxes = new Float64Array(3)
 const inverseMatrix = new Matrix4()
 const worldSphere = new Sphere()
 const point = new Vector3()
@@ -51,8 +54,16 @@ export const raycastTerrainTiles = (tiles: EarthTilesRenderer, flatMap: FlatMapP
   cast.raycaster = raycaster
   cast.flatMap = flatMap
   cast.distance = Infinity
-  if (hasTileRaycast(tiles, flatMap)) raycastGroup(tiles.group)
-  else for (const tile of tiles.activeTiles as Set<Tile>) raycastTile(tile)
+  try {
+    if (hasTileRaycast(tiles, flatMap)) raycastGroup(tiles.group)
+    else for (const tile of tiles.activeTiles as Set<Tile>) raycastTile(tile)
+  } finally {
+    // Scratch that outlives the terrain would keep its whole tile tree.
+    cast.raycaster = null as unknown as Raycaster
+    cast.flatMap = null as unknown as FlatMapPlugin
+    cast.tile = null as unknown as Tile
+    stockHits.length = 0
+  }
 
   if (cast.distance !== Infinity) target.copy(cast.point)
 
@@ -72,7 +83,10 @@ const hasTileRaycast = (tiles: EarthTilesRenderer, flatMap: FlatMapPlugin): bool
 const raycastTile = (tile: Tile): void => {
   const { engineData, traversal } = tile as unknown as RaycastTile
 
-  if (traversal?.used === true && engineData?.scene != null) raycastObject(engineData.scene)
+  if (traversal?.used !== true || engineData?.scene == null) return
+
+  cast.tile = tile
+  raycastObject(engineData.scene)
 }
 
 /** @hot */
@@ -87,11 +101,12 @@ const raycastObject = (object: Object3D): void => {
 
 /** @hot */
 const raycastMesh = (mesh: Mesh): void => {
-  const geometry = cast.flatMap?.raycastGeometry(mesh.geometry) ?? mesh.geometry
+  const geometry = cast.flatMap.raycastGeometry(mesh.geometry)
   const { index } = geometry
   const position = geometry.getAttribute('position')
 
   if (
+    mesh.raycast !== Mesh.prototype.raycast ||
     Array.isArray(mesh.material) ||
     index === null ||
     position === undefined ||
@@ -114,9 +129,13 @@ const raycastMesh = (mesh: Mesh): void => {
   intersectTriangles(position.array, index.array, first, end, mesh.material, mesh.matrixWorld)
 }
 
-/** An object the triangle test does not read (a source's own points, a mesh of several materials): three's raycast. */
+/**
+ * An object the triangle test does not read (points, a mesh of several materials or with a raycast of its own): the stock
+ * raycast, against the heights as drawn when they are exaggerated.
+ */
 const raycastStock = (object: Object3D): void => {
-  object.raycast(cast.raycaster, stockHits)
+  if (!cast.flatMap.raycastTile(cast.tile, object, cast.raycaster, stockHits)) object.raycast(cast.raycaster, stockHits)
+
   keepStockHits()
 }
 
@@ -161,11 +180,18 @@ const mayHoldNearerHit = (geometry: BufferGeometry, matrixWorld: Matrix4): boole
 /** Fills `shear` from `localRay`. @hot */
 const shearRay = (): void => {
   const { origin, direction } = localRay
+
+  directionAxes[0] = direction.x
+  directionAxes[1] = direction.y
+  directionAxes[2] = direction.z
+  originAxes[0] = origin.x
+  originAxes[1] = origin.y
+  originAxes[2] = origin.z
   const absoluteX = Math.abs(direction.x)
   const absoluteY = Math.abs(direction.y)
   const absoluteZ = Math.abs(direction.z)
   const kz = absoluteX >= absoluteY && absoluteX >= absoluteZ ? 0 : absoluteY >= absoluteZ ? 1 : 2
-  const along = direction.getComponent(kz)
+  const along = directionAxes[kz]!
   // Swapped for a ray that runs down its axis, so triangles keep their winding.
   const kx = (kz + (along >= 0 ? 1 : 2)) % 3
   const ky = (kz + (along >= 0 ? 2 : 1)) % 3
@@ -173,12 +199,12 @@ const shearRay = (): void => {
   shear.kx = kx
   shear.ky = ky
   shear.kz = kz
-  shear.x = direction.getComponent(kx) / along
-  shear.y = direction.getComponent(ky) / along
+  shear.x = directionAxes[kx]! / along
+  shear.y = directionAxes[ky]! / along
   shear.z = 1 / along
-  shear.originX = origin.getComponent(kx)
-  shear.originY = origin.getComponent(ky)
-  shear.originZ = origin.getComponent(kz)
+  shear.originX = originAxes[kx]!
+  shear.originY = originAxes[ky]!
+  shear.originZ = originAxes[kz]!
 }
 
 /**

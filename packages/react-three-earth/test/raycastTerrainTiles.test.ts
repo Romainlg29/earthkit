@@ -9,18 +9,21 @@ import {
   MeshBasicMaterial,
   Raycaster,
   Vector3,
+  type Intersection,
   type Object3D,
   type Side,
 } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 
+import type { Tile } from '3d-tiles-renderer'
+
 import type { EarthTilesRenderer } from '../src/tiles/EarthTilesRenderer.js'
-import type { FlatMapPlugin } from '../src/tiles/FlatMapPlugin.js'
+import { FlatMapPlugin, HEIGHT_OFFSET_ATTRIBUTE } from '../src/tiles/FlatMapPlugin.js'
 import { raycastTerrainTiles } from '../src/tiles/raycastTerrainTiles.js'
 
 const CELLS = 8
 const TILE_SIZE = 100
-const flatMap = { raycastGeometry: (geometry: BufferGeometry) => geometry } as unknown as FlatMapPlugin
+const flatMap = new FlatMapPlugin()
 
 /** Repeatable pseudo-random numbers in [0, 1). */
 const createRandom = (seed: number) => {
@@ -144,5 +147,75 @@ describe('raycastTerrainTiles', () => {
     expect(raycastTerrainTiles(tiles, flatMap, new Raycaster(), point)).toBe(12)
     expect(point.toArray()).toEqual([1, 2, 3])
     intersectObject.mockRestore()
+  })
+})
+
+describe('raycastTerrainTiles, meshes it cannot read itself', () => {
+  it('meets the ground at its exaggerated heights, in a mesh the triangle test does not read too', () => {
+    const exaggerated = new FlatMapPlugin()
+    const { group, tiles } = createTiles(FrontSide)
+
+    vi.spyOn(exaggerated, 'exaggeration', 'get').mockReturnValue(3)
+    group.traverse(object => {
+      if (!(object instanceof Mesh)) return
+
+      const geometry = object.geometry as BufferGeometry
+      const heights = geometry.getAttribute('position')
+      const offsets = new Float32Array(heights.count * 3)
+
+      for (let index = 0; index < heights.count; index++) offsets[index * 3 + 2] = heights.getZ(index)
+
+      geometry.setAttribute(HEIGHT_OFFSET_ATTRIBUTE, new BufferAttribute(offsets, 3))
+    })
+    // One tile of the four without an index.
+    const plain = group.children[0]!.children[0] as Mesh
+
+    plain.geometry = plain.geometry.toNonIndexed()
+    const random = createRandom(5)
+    const raycaster = new Raycaster()
+    let hits = 0
+
+    for (let round = 0; round < 200; round++) {
+      aimRandomly(raycaster, group, random)
+      const expected: Intersection[] = []
+
+      exaggerated.raycastTile({} as Tile, group, raycaster, expected)
+      const nearest = Math.min(Infinity, ...expected.map(hit => hit.distance))
+      const distance = raycastTerrainTiles(tiles, exaggerated, raycaster, new Vector3())
+
+      if (nearest === Infinity) expect(distance).toBe(Infinity)
+      else {
+        hits++
+        expect(distance).toBeCloseTo(nearest, 6)
+      }
+    }
+
+    expect(hits).toBeGreaterThan(20)
+  })
+
+  it("follows a mesh's own raycast", () => {
+    const { group, tiles } = createTiles(DoubleSide)
+    const raycaster = new Raycaster()
+
+    raycaster.set(new Vector3(-50, -50, 500).applyMatrix4(group.matrixWorld), new Vector3(0, 0, -1).transformDirection(group.matrixWorld))
+    expect(raycastTerrainTiles(tiles, flatMap, raycaster, new Vector3())).toBeLessThan(Infinity)
+    group.children[0]!.children[0]!.raycast = () => {}
+    expect(raycastTerrainTiles(tiles, flatMap, raycaster, new Vector3())).toBe(Infinity)
+  })
+
+  it('leaves nothing behind when a raycast fails', () => {
+    const { group, tiles } = createTiles(DoubleSide)
+    const raycaster = new Raycaster()
+    const mesh = group.children[0]!.children[0]!
+
+    raycaster.set(new Vector3(0, 0, 1), new Vector3(0, 0, 1))
+    mesh.raycast = (_raycaster, intersects) => {
+      intersects.push({ distance: 1, point: new Vector3(), object: mesh })
+
+      throw new Error('broken mesh')
+    }
+    expect(() => raycastTerrainTiles(tiles, flatMap, raycaster, new Vector3())).toThrow('broken mesh')
+    mesh.raycast = () => {}
+    expect(raycastTerrainTiles(tiles, flatMap, raycaster, new Vector3())).toBe(Infinity)
   })
 })
