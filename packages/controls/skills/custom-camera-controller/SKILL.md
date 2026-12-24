@@ -48,7 +48,7 @@ on the flat map, keep the default `FlatMapController`.
 ## Setup
 
 ```sh
-pnpm add @earthkit/controls@beta
+pnpm add @earthkit/controls
 ```
 
 ```tsx

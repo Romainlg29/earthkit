@@ -1,6 +1,6 @@
 # @earthkit/weather
 
-[![npm](https://img.shields.io/npm/v/@earthkit/weather/beta?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/weather)
+[![npm](https://img.shields.io/npm/v/@earthkit/weather?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/weather)
 ![status: beta](https://img.shields.io/badge/status-beta-yellow)
 [![docs](https://img.shields.io/badge/docs-earthkit-blue)](https://romainlg29.github.io/earthkit/)
 
@@ -17,7 +17,7 @@ turned into the settings of each part so that they agree:
 - rain, snow, lightning and drops on the lens (`@earthkit/weather/effects`, on [`@earthkit/postprocessing`](https://github.com/Romainlg29/earthkit/tree/master/packages/postprocessing)).
 
 ```sh
-pnpm add -E @earthkit/weather@beta @earthkit/clouds@beta @earthkit/water@beta @earthkit/globe@beta three@0.187.0
+pnpm add -E @earthkit/weather @earthkit/clouds @earthkit/water @earthkit/globe three@0.187.0
 ```
 
 ```tsx no-check

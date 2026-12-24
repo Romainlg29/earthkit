@@ -1,5 +1,5 @@
-// Publishes every public package whose version is not on npm yet, under the pre-mode tag or `latest`, without its scripts and
-// dev dependencies. The Release workflow runs it with `--provenance --built <folder>` in a job that installs nothing: only
+// Publishes every public package whose version is not on npm yet, as npm's `latest`, without its scripts and dev
+// dependencies. The Release workflow runs it with `--provenance --built <folder>` in a job that installs nothing: only
 // `dist` comes from the build job, everything else from the checkout. `--dry-run` publishes nothing.
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, cpSync, existsSync, lstatSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -15,9 +15,8 @@ const provenance = process.argv.includes('--provenance')
 const builtArgument = process.argv.indexOf('--built')
 const builtDirectory = builtArgument === -1 ? undefined : resolve(process.argv[builtArgument + 1])
 
-const preStatePath = join(root, '.changeset/pre.json')
-const preState = existsSync(preStatePath) ? JSON.parse(readFileSync(preStatePath, 'utf8')) : undefined
-const distTag = preState?.mode === 'pre' ? preState.tag : 'latest'
+// Prereleases too, so a plain install gets the newest release. npm wants the tag named for them
+const distTag = 'latest'
 
 const isOnNpm = (name, version) => {
   try {

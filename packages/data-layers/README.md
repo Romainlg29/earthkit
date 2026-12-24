@@ -1,6 +1,6 @@
 # @earthkit/data-layers
 
-[![npm](https://img.shields.io/npm/v/@earthkit/data-layers/beta?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/data-layers)
+[![npm](https://img.shields.io/npm/v/@earthkit/data-layers?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/data-layers)
 ![status: beta](https://img.shields.io/badge/status-beta-yellow)
 [![docs](https://img.shields.io/badge/docs-earthkit-blue)](https://romainlg29.github.io/earthkit/)
 
@@ -11,7 +11,7 @@ Data layers for [`@earthkit/globe`](https://github.com/Romainlg29/earthkit): win
 columns, lines whose pulses show the way something flows, and a longitude and latitude grid. All hold on the globe and on the flat map.
 
 ```sh
-pnpm add -E @earthkit/data-layers@beta @earthkit/globe@beta three@0.187.0
+pnpm add -E @earthkit/data-layers @earthkit/globe three@0.187.0
 ```
 
 ```tsx no-check

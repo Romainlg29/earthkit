@@ -65,7 +65,7 @@ How it works, in short:
 ## Setup
 
 ```sh
-pnpm add @earthkit/scatter@beta @earthkit/globe@beta three@0.187.0
+pnpm add @earthkit/scatter @earthkit/globe three@0.187.0
 ```
 
 ```tsx

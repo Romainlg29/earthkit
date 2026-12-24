@@ -1,6 +1,6 @@
 # @earthkit/postprocessing
 
-[![npm](https://img.shields.io/npm/v/@earthkit/postprocessing/beta?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/postprocessing)
+[![npm](https://img.shields.io/npm/v/@earthkit/postprocessing?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/postprocessing)
 ![status: beta](https://img.shields.io/badge/status-beta-yellow)
 [![docs](https://img.shields.io/badge/docs-earthkit-blue)](https://romainlg29.github.io/earthkit/)
 
@@ -15,7 +15,7 @@ Screen effects for [`@earthkit/globe`](https://github.com/Romainlg29/earthkit), 
 Any package or app writes its own effects on `ScreenEffect` and adds them when it needs them.
 
 ```sh
-pnpm add -E @earthkit/postprocessing@beta @earthkit/globe@beta three@0.187.0
+pnpm add -E @earthkit/postprocessing @earthkit/globe three@0.187.0
 ```
 
 ```tsx no-check
