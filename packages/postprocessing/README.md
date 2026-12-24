@@ -1,6 +1,6 @@
 # @earthkit/postprocessing
 
-[![npm](https://img.shields.io/npm/v/@earthkit/postprocessing/beta?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/postprocessing)
+[![npm](https://img.shields.io/npm/v/@earthkit/postprocessing?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/postprocessing)
 ![status: beta](https://img.shields.io/badge/status-beta-yellow)
 [![docs](https://img.shields.io/badge/docs-earthkit-blue)](https://romainlg29.github.io/earthkit/)
 

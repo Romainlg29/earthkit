@@ -1,6 +1,6 @@
 # @earthkit/globe
 
-[![npm](https://img.shields.io/npm/v/@earthkit/globe/beta?label=%40earthkit%2Fglobe&color=cb3837)](https://www.npmjs.com/package/@earthkit/globe)
+[![npm](https://img.shields.io/npm/v/@earthkit/globe?label=%40earthkit%2Fglobe&color=cb3837)](https://www.npmjs.com/package/@earthkit/globe)
 ![status: beta](https://img.shields.io/badge/status-beta-yellow)
 [![CI](https://github.com/Romainlg29/earthkit/actions/workflows/ci.yml/badge.svg)](https://github.com/Romainlg29/earthkit/actions/workflows/ci.yml)
 [![docs](https://img.shields.io/badge/docs-earthkit-blue)](https://romainlg29.github.io/earthkit/)

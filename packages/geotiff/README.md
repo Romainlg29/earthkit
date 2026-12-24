@@ -1,6 +1,6 @@
 # @earthkit/geotiff
 
-[![npm](https://img.shields.io/npm/v/@earthkit/geotiff/beta?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/geotiff)
+[![npm](https://img.shields.io/npm/v/@earthkit/geotiff?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/geotiff)
 ![status: beta](https://img.shields.io/badge/status-beta-yellow)
 [![docs](https://img.shields.io/badge/docs-earthkit-blue)](https://romainlg29.github.io/earthkit/)
 

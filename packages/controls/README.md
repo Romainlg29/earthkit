@@ -1,6 +1,6 @@
 # @earthkit/controls
 
-[![npm](https://img.shields.io/npm/v/@earthkit/controls/beta?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/controls)
+[![npm](https://img.shields.io/npm/v/@earthkit/controls?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/controls)
 ![status: beta](https://img.shields.io/badge/status-beta-yellow)
 [![docs](https://img.shields.io/badge/docs-earthkit-blue)](https://romainlg29.github.io/earthkit/)
 

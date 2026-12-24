@@ -1,6 +1,6 @@
 # @earthkit/compare
 
-[![npm](https://img.shields.io/npm/v/@earthkit/compare/beta?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/compare)
+[![npm](https://img.shields.io/npm/v/@earthkit/compare?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/compare)
 ![status: beta](https://img.shields.io/badge/status-beta-yellow)
 [![docs](https://img.shields.io/badge/docs-earthkit-blue)](https://romainlg29.github.io/earthkit/)
 

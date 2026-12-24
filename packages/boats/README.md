@@ -1,6 +1,6 @@
 # @earthkit/boats
 
-[![npm](https://img.shields.io/npm/v/@earthkit/boats/beta?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/boats)
+[![npm](https://img.shields.io/npm/v/@earthkit/boats?label=npm&color=cb3837)](https://www.npmjs.com/package/@earthkit/boats)
 ![status: beta](https://img.shields.io/badge/status-beta-yellow)
 [![docs](https://img.shields.io/badge/docs-earthkit-blue)](https://romainlg29.github.io/earthkit/)
 
