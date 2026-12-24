@@ -30,7 +30,7 @@ const MAXIMUM_RETAINED_PIPELINES = 64
 
 /** The pipelines and stages of one renderer that three released, kept until `releaseUnusedPipelines` lets them go. */
 interface RetainedPipelines {
-  /** Whether a pipeline or a stage came or went since `releaseUnheldPrograms` last looked: only then can a stage be left alone. */
+  /** Whether a pipeline or a stage came or went since `releaseUnheldPrograms` last looked: only then can a stage have lost its last holder. */
   changed: boolean
   pipelines: Map<ReleasedPipeline, number>
   programs: Map<UsedProgram, number>

@@ -1,16 +1,10 @@
-import { Frustum, PerspectiveCamera } from 'three'
-import { afterEach, expect, it } from 'vitest'
+import { PerspectiveCamera } from 'three'
+import { expect, it } from 'vitest'
 
 import { setCameraView } from '../src/core/camera.js'
 import { computeViewTilePyramid, ViewTilePyramid } from '../src/vector/CameraTilePyramid.js'
 import { ViewMorph } from '../src/view/ViewMorph.js'
 import { expectNoAllocations } from './helpers/expectNoAllocations.js'
-
-const { setFromProjectionMatrix } = Frustum.prototype
-
-afterEach(() => {
-  Frustum.prototype.setFromProjectionMatrix = setFromProjectionMatrix
-})
 
 const createInput = () => {
   const camera = new PerspectiveCamera(60, 1000 / 650, 1, 1e8)
@@ -37,14 +31,11 @@ it('keeps its list while the camera sees the same tiles, and makes another when 
   expect(moved).toEqual(computeViewTilePyramid(input))
 })
 
-it('allocates nothing for a camera that sees the same tiles', () => {
+it('allocates nothing per tile for a camera that sees the same tiles', () => {
   const input = createInput()
   const pyramid = new ViewTilePyramid()
 
   pyramid.follow(input)
-  // three's own allocates about 200 bytes. The camera stands still, so the planes just set hold.
-  Frustum.prototype.setFromProjectionMatrix = function () {
-    return this
-  }
-  expectNoAllocations(() => void pyramid.follow(input))
+  // three's frustum takes about 200 bytes, and V8 may box a few numbers a call. A number boxed per tile would take thousands.
+  expectNoAllocations(() => void pyramid.follow(input), 5000, 1000)
 })
