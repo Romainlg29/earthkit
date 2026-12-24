@@ -137,8 +137,8 @@ export const followOnClick = (earth: Earth, tracks: Tracks) => {
 
 ### Find the objects in a volume
 
-`tracks.queryVolume(volume)` gives the ids of the objects in a volume at the clock's time: a longitude-latitude box between
-two heights, or a sphere (`center`, `radiusMeters`, in a straight line). A box whose west is greater than its east crosses the
+`tracks.queryVolume(volume)` gives the ids of the objects in a volume at the clock's time: a longitude-latitude box or
+a polygon between two heights, or a sphere (`center`, `radiusMeters`, in a straight line). A box whose west is greater than its east crosses the
 antimeridian. Heights are above the `heightReference`, as in `getState`: with `'ground'`, a sphere
 measures as if the terrain were flat.
 
@@ -152,7 +152,8 @@ export const countCruisingOverFrance = (aircraft: Tracks): number =>
   aircraft.queryVolume({ westDegrees: -5, southDegrees: 42, eastDegrees: 9, northDegrees: 51, minimumHeightMeters: 8000 }, ids).length
 ```
 
-A region of any outline, such as an airspace, is a GeoJSON `Polygon` or `MultiPolygon` geometry between two heights:
+A region of any outline, such as an airspace, is a GeoJSON `Polygon` or `MultiPolygon` geometry between two heights. Holes are outside. For
+how its sides run, see the `query-positions-in-a-volume` skill of `@earthkit/globe`:
 
 ```ts
 import type { PolygonGeometry } from '@earthkit/globe/query'
@@ -179,7 +180,7 @@ export const findPerSector = (aircraft: Tracks, sectors: GeographicVolume[]): st
 ```
 
 The volumes, and the same search for positions the app holds in typed arrays without a `Tracks`, are in `@earthkit/globe/query`: see
-the `query-positions-in-a-volume` skill of `@earthkit/globe`, for how a polygon's sides run too.
+the same skill.
 
 ### Heights
 

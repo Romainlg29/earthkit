@@ -57,26 +57,14 @@ export interface PositionColumns {
 const point = new Float64Array(3)
 
 /**
- * A volume made ready to test positions one at a time, for those the app does not hold in typed arrays. For arrays,
- * `queryVolume` is faster. One test can be set to another volume, and allocates nothing per position.
+ * A volume made ready to search positions: a box for all, then the distance for a sphere or the outline of a polygon.
  *
- * @example
- * ```ts
- * import { VolumeTest } from '@earthkit/globe/query'
- *
- * const nearParis = new VolumeTest().set({ center: [2.35, 48.86], radiusMeters: 50_000 })
- *
- * console.log(nearParis.contains(2.55, 49.01, 1200)) // true
- * ```
+ * @internal
  */
-export class VolumeTest {
-  /**
-   * The box around the volume: its middle longitude from -180 to 180, what it reaches on both sides, its latitudes and heights.
-   *
-   * @internal
-   */
+export class PreparedVolume {
+  /** The box around the volume: its middle longitude from -180 to 180, what it reaches on both sides, its latitudes and heights. Nothing until `set`. */
   middle = 0
-  halfWidth = 0
+  halfWidth = -1
   south = 0
   north = 0
   lowest = 0
@@ -88,7 +76,6 @@ export class VolumeTest {
   protected centerZ = 0
   protected squaredRadius = 0
 
-  /** The volume to test positions against from now on. Before the first, a single point. */
   set(volume: GeographicVolume): this {
     if ('radiusMeters' in volume) this.setSphere(volume)
     else if ('polygon' in volume) this.setPolygon(volume)
@@ -97,7 +84,7 @@ export class VolumeTest {
     return this
   }
 
-  /** Whether a position is in the volume. One with a NaN is in none. @hot */
+  /** @hot */
   contains(longitudeDegrees: number, latitudeDegrees: number, heightMeters: number): boolean {
     const across = Math.abs(longitudeDegrees - this.middle)
 
@@ -111,12 +98,7 @@ export class VolumeTest {
     )
   }
 
-  /**
-   * Writes the indices of the positions in the volume, in order, and returns how many. Checks no length: `queryVolume` does.
-   *
-   * @internal
-   * @hot
-   */
+  /** Writes the indices of the positions in the volume, in order, and returns how many. Checks no length. @hot */
   search(positions: PositionColumns, target: Uint32Array): number {
     const found = this.searchBox(positions, target)
 
@@ -190,11 +172,11 @@ export class VolumeTest {
 
     if (!isFinite) {
       throw new Error(
-        `queryVolume: a box needs finite westDegrees, southDegrees, eastDegrees and northDegrees, got ${westDegrees}, ${southDegrees}, ${eastDegrees} and ${northDegrees}.`,
+        `A box volume needs finite westDegrees, southDegrees, eastDegrees and northDegrees, got ${westDegrees}, ${southDegrees}, ${eastDegrees} and ${northDegrees}.`,
       )
     }
 
-    if (!(southDegrees <= northDegrees)) throw new Error(`queryVolume: southDegrees (${southDegrees}) must not be above northDegrees (${northDegrees}).`)
+    if (!(southDegrees <= northDegrees)) throw new Error(`A volume's southDegrees (${southDegrees}) must not be above northDegrees (${northDegrees}).`)
 
     const width = eastDegrees - westDegrees
     const halfWidth = width >= 360 ? 180 : (width - 360 * Math.floor(width / 360)) / 2
@@ -225,7 +207,7 @@ export class VolumeTest {
     const isFinite = Number.isFinite(longitudeDegrees) && Number.isFinite(latitudeDegrees) && Number.isFinite(heightMeters)
 
     if (!isFinite || !(radiusMeters >= 0)) {
-      throw new Error(`queryVolume: a sphere needs a finite center and a radiusMeters of 0 or more, got [${center.join(', ')}] and ${radiusMeters}.`)
+      throw new Error(`A sphere volume needs a finite center and a radiusMeters of 0 or more, got [${center.join(', ')}] and ${radiusMeters}.`)
     }
 
     geodeticToEarthCentered(longitudeDegrees * DEGREES, latitudeDegrees * DEGREES, heightMeters, point)
@@ -260,7 +242,7 @@ export class VolumeTest {
 
   protected setHeights({ minimumHeightMeters = -Infinity, maximumHeightMeters = Infinity }: HeightLimits): void {
     if (!(minimumHeightMeters <= maximumHeightMeters)) {
-      throw new Error(`queryVolume: minimumHeightMeters (${minimumHeightMeters}) must not be above maximumHeightMeters (${maximumHeightMeters}).`)
+      throw new Error(`A volume's minimumHeightMeters (${minimumHeightMeters}) must not be above maximumHeightMeters (${maximumHeightMeters}).`)
     }
 
     this.lowest = minimumHeightMeters - ROUNDING_METERS
@@ -273,7 +255,7 @@ export class VolumeTest {
   }
 }
 
-const volumeTest = new VolumeTest()
+const preparedVolume = new PreparedVolume()
 
 /**
  * How many positions there are to search.
@@ -294,9 +276,8 @@ export const countPositions = (
 /**
  * Finds the positions in a volume (the aircraft over a region between two heights, everything within 50 km of a point), for
  * positions the app holds itself, up to millions. Writes their indices into `target`, in order, and returns how many. It tests
- * every position, so there is no index to keep as they move, and allocates nothing per position. For many volumes at once,
- * use a `PositionGrid`; for objects in an `@earthkit/tracks`
- * `Tracks`, its own `queryVolume`.
+ * every position, so there is no index to keep as they move, and allocates nothing per position. For many volumes at once, use a
+ * `PositionGrid`; for the objects of an `@earthkit/tracks` layer, `Tracks.queryVolume`.
  *
  * @param target - As long as the positions searched: any number of them can be in the volume.
  * @example
@@ -322,5 +303,5 @@ export const queryVolume = (volume: GeographicVolume, positions: PositionColumns
 
   if (count > target.length) throw new Error(`queryVolume: target must hold at least ${count} values, it holds ${target.length}.`)
 
-  return volumeTest.set(volume).search(positions, target)
+  return preparedVolume.set(volume).search(positions, target)
 }

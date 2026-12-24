@@ -13,6 +13,7 @@ sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/query/queryVolume.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/query/polygonTest.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/query/PositionGrid.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/query/VolumeTest.ts'
 ---
 
 # Query positions in a volume
@@ -23,7 +24,31 @@ runs in a worker or in Node too. For objects drawn by `@earthkit/tracks`, use `t
 
 ## Setup
 
-Positions are one typed array per coordinate (`PositionColumns`). `queryVolume` writes the indices of those in the volume, in order,
+Positions are one typed array per coordinate (`PositionColumns`), `Float64Array` or `Float32Array`. Longitudes go from -180 to 180 or from
+0 to 360, and heights are in metres. In arrays longer than what they hold, `count` says how many positions to search:
+
+```ts
+import type { PositionColumns } from '@earthkit/globe/query'
+
+const CAPACITY = 100_000
+
+export const positions = {
+  longitudesDegrees: new Float64Array(CAPACITY),
+  latitudesDegrees: new Float64Array(CAPACITY),
+  heightsMeters: new Float64Array(CAPACITY),
+  count: 0,
+} satisfies PositionColumns
+
+export const add = (longitudeDegrees: number, latitudeDegrees: number, heightMeters: number): void => {
+  const index = positions.count++
+
+  positions.longitudesDegrees[index] = longitudeDegrees
+  positions.latitudesDegrees[index] = latitudeDegrees
+  positions.heightsMeters[index] = heightMeters
+}
+```
+
+`queryVolume` writes the indices of those in the volume, in order,
 into an array as long as the positions, and returns how many:
 
 ```ts

@@ -145,7 +145,7 @@ export class PolygonTest {
       const nextLongitude = longitude + (wholeTurn === 0 ? stepDegrees(ring[index - 1]![0]!, position[0]!) : wholeTurn)
 
       if (!Number.isFinite(nextLongitude) || !Number.isFinite(nextLatitude)) {
-        throw new Error(`queryVolume: a polygon needs finite positions, got [${position.join(', ')}].`)
+        throw new Error(`A polygon volume needs finite positions, got [${position.join(', ')}].`)
       }
 
       this.addEdge(longitude, latitude, nextLongitude, nextLatitude)

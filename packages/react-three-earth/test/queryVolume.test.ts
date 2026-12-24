@@ -155,7 +155,8 @@ describe('what queryVolume refuses', () => {
 
 describe('VolumeTest', () => {
   it('tests one position at a time, of one volume after another', () => {
-    const test = new VolumeTest().set({ westDegrees: 170, southDegrees: -10, eastDegrees: -170, northDegrees: 10, maximumHeightMeters: 5000 })
+    expect(new VolumeTest().contains(0, 0, 0)).toBe(false)
+    const test = new VolumeTest({ westDegrees: 170, southDegrees: -10, eastDegrees: -170, northDegrees: 10, maximumHeightMeters: 5000 })
 
     expect(test.contains(-175, 0, 1000)).toBe(true)
     expect(test.contains(-175, 0, 6000)).toBe(false)

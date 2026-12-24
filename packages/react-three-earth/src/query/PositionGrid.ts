@@ -1,4 +1,4 @@
-import { countPositions, VolumeTest, type GeographicVolume, type PositionColumns } from './queryVolume.js'
+import { countPositions, PreparedVolume, type GeographicVolume, type PositionColumns } from './queryVolume.js'
 
 const SMALLEST_CELL_DEGREES = 0.25
 const LARGEST_CELL_DEGREES = 90
@@ -48,7 +48,7 @@ export class PositionGrid {
   protected sorted = new Uint32Array(0)
   protected positions: PositionColumns | null = null
   protected count = 0
-  protected readonly test = new VolumeTest()
+  protected readonly test = new PreparedVolume()
 
   constructor({ cellDegrees = 2 }: PositionGridOptions = {}) {
     if (!(cellDegrees >= SMALLEST_CELL_DEGREES && cellDegrees <= LARGEST_CELL_DEGREES)) {
