@@ -147,7 +147,7 @@ import type { Tracks } from '@earthkit/tracks'
 
 const ids: string[] = []
 
-/** Reuses one array: nothing to collect when it runs often. */
+/** Reuses one array between calls. */
 export const countCruisingOverFrance = (aircraft: Tracks): number =>
   aircraft.queryVolume({ westDegrees: -5, southDegrees: 42, eastDegrees: 9, northDegrees: 51, minimumHeightMeters: 8000 }, ids).length
 ```

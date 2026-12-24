@@ -180,7 +180,7 @@ export class VolumeTest {
     this.centerX = point[0]!
     this.centerY = point[1]!
     this.centerZ = point[2]!
-    this.squaredRadius = radiusMeters * radiusMeters
+    this.squaredRadius = (radiusMeters + ROUNDING_METERS) ** 2
     this.setBoxAround(longitudeDegrees, latitudeDegrees, heightMeters, radiusMeters)
   }
 

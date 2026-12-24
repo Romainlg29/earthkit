@@ -143,6 +143,12 @@ describe('queryVolume in a sphere', () => {
     expect(find({ center, radiusMeters: 6_500_000 }, [[180, -80, -6_300_000]])).toEqual([0])
   })
 
+  it('finds what lies on its surface', () => {
+    for (let longitude = -180; longitude < 180; longitude += 7) {
+      expect(find({ center: [longitude, -53, 0], radiusMeters: 1000 }, [[longitude, -53, 1000]])).toEqual([0])
+    }
+  })
+
   it('finds the center itself with no radius', () => {
     expect(
       find({ center: [12.3, 45.6, 789], radiusMeters: 0 }, [
