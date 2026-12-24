@@ -57,6 +57,17 @@ export interface ExtrusionsHost {
   acquireExtrusionTile(request: TileRequest): Lease<{ bucket: TileBucket }>
 }
 
+/** Whether a tile overlaps one of `others` from the same source. @hot */
+const overlapsAny = (tile: ExtrusionTile, others: readonly ExtrusionTile[]): boolean => {
+  for (let index = 0; index < others.length; index++) {
+    const other = others[index]!
+
+    if (other.request.sourceId === tile.request.sourceId && tilesOverlap(tile, other)) return true
+  }
+
+  return false
+}
+
 /** The pyramid of a style without buildings. Never written. */
 const NO_TILES: ViewTilePyramid['tiles'] = []
 
@@ -86,6 +97,9 @@ export class Extrusions implements FlatMorphHost {
   /** The lights in the buildings' windows at night (`MapStyleSource.windowLights`). */
   readonly windows = new BuildingWindows(() => this.requestFrame?.())
   protected requestedKeys = new Set<string>()
+  /** The requested tiles not ready yet, and the older ones drawn in their place: scratch of `chooseDrawnTiles`. */
+  protected readonly waiting: ExtrusionTile[] = []
+  protected readonly standIns: ExtrusionTile[] = []
   protected readonly pyramid = new ViewTilePyramid()
   /** What `requestedKeys` was made from. */
   protected requestedPyramid: ViewTilePyramid['tiles'] | null = null
@@ -427,7 +441,7 @@ export class Extrusions implements FlatMorphHost {
     const previousUnknown = tile.gridUnknown
 
     tile.gridUnknown = 0
-    for (const height of tile.grid) if (Number.isNaN(height)) tile.gridUnknown++
+    for (let index = 0; index < tile.grid.length; index++) if (Number.isNaN(tile.grid[index]!)) tile.gridUnknown++
 
     // Unknown points take their nearest known neighbour (or 0) and are read again soon. A retry that made none known
     // leaves the grid as already written, so the fill and the elevation pass are skipped.
@@ -458,22 +472,21 @@ export class Extrusions implements FlatMorphHost {
    * never draw the same building twice. Releases the rest.
    */
   protected chooseDrawnTiles(): void {
-    const waiting: ExtrusionTile[] = []
+    this.waiting.length = 0
+    this.standIns.length = 0
 
     for (const key of this.requestedKeys) {
       const tile = this.tiles.get(key)
 
-      if (tile !== undefined && !isReady(tile)) waiting.push(tile)
+      if (tile !== undefined && !isReady(tile)) this.waiting.push(tile)
     }
 
-    const kept = this.releaseUnneededTiles(waiting)
+    this.releaseUnneededTiles()
     let drawnCount = 0
     let buildings = 0
 
-    for (const [key, tile] of this.tiles) {
-      const drawn = this.requestedKeys.has(key)
-        ? isReady(tile) && !kept.some(other => other.request.sourceId === tile.request.sourceId && tilesOverlap(tile, other))
-        : true
+    for (const tile of this.tiles.values()) {
+      const drawn = this.requestedKeys.has(tile.key) ? isReady(tile) && !overlapsAny(tile, this.standIns) : true
 
       tile.drawn = drawn
       if (tile.group !== null) tile.group.visible = drawn && tile.extrusions !== null
@@ -486,27 +499,24 @@ export class Extrusions implements FlatMorphHost {
 
     this.statistics.tilesDrawn = drawnCount
     this.statistics.buildings = buildings
+    // Held past this pass, they would keep released tiles in memory.
+    this.waiting.length = 0
+    this.standIns.length = 0
   }
 
-  /** Releases the tiles not requested, except those standing in for a requested tile still loading: returns the ones kept. */
-  protected releaseUnneededTiles(waiting: readonly ExtrusionTile[]): ExtrusionTile[] {
-    const kept: ExtrusionTile[] = []
+  /** Releases the tiles not requested, except those standing in for a requested tile still loading: `standIns` takes them. */
+  protected releaseUnneededTiles(): void {
+    for (const tile of this.tiles.values()) {
+      if (this.requestedKeys.has(tile.key)) continue
 
-    for (const [key, tile] of this.tiles) {
-      if (this.requestedKeys.has(key)) continue
-
-      const keep = isReady(tile) && tile.drawn && waiting.some(other => other.request.sourceId === tile.request.sourceId && tilesOverlap(tile, other))
-
-      if (keep) {
-        kept.push(tile)
+      if (isReady(tile) && tile.drawn && overlapsAny(tile, this.waiting)) {
+        this.standIns.push(tile)
         continue
       }
 
       this.releaseTile(tile)
-      this.tiles.delete(key)
+      this.tiles.delete(tile.key)
     }
-
-    return kept
   }
 
   /**

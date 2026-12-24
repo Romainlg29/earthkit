@@ -103,14 +103,19 @@ export const extrusionTileKey = ({ sourceId, x, y, z, zoom }: TileRequest): stri
  * when none is known. A copy: the grid keeps NaN where the terrain is still to be read.
  */
 export const fillUnknownGridPoints = (grid: Float64Array, cells: number): Float64Array | null => {
+  let hasUnknown = false
+
+  for (let index = 0; index < grid.length && !hasUnknown; index++) hasUnknown = Number.isNaN(grid[index]!)
+
+  // The usual case, with no list to make.
+  if (!hasUnknown) return grid
+
   const side = cells + 1
   const known: number[] = []
 
   for (let index = 0; index < grid.length; index++) if (!Number.isNaN(grid[index]!)) known.push(index)
 
   if (known.length === 0) return null
-
-  if (known.length === grid.length) return grid
 
   const filled = new Float64Array(grid)
 

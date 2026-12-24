@@ -152,6 +152,20 @@ const NEON_PIXELS = `
   return { greenShare: share(green), magentaShare: share(magenta), standardShare: share(standard) }
 `
 
+/** Labels go on appearing after the first one: counted before they stop, the towns differ from one count to the next. */
+const labelsStopAppearing = async page => {
+  let previous = -1
+
+  for (let attempt = 0; attempt < 40; attempt++) {
+    await page.waitForTimeout(1500)
+    const shown = await page.evaluate(() => window.earth.inspect().terrain.symbols?.labelsShown ?? 0)
+
+    if (shown === previous) return
+
+    previous = shown
+  }
+}
+
 /**
  * The symbol effect example (`src/symbolEffects/`, `?map=labels&neon=late`): the town labels name the `neon` effect in
  * their metadata. Before its plugin is installed they draw the standard look (one warning names the missing effect);
@@ -183,7 +197,7 @@ export const symbolEffects = async (name, query) => {
       null,
       { timeout: 240_000, polling: 500 },
     )
-    await page.waitForTimeout(1500)
+    await labelsStopAppearing(page)
   }
   const measure = async label => {
     const png = await page.screenshot()

@@ -205,15 +205,27 @@ const followMaterial = (material: Material, values: DrawnValues): void => {
   values.follow(displacementBias ?? 0)
 }
 
+/** A caster's centre, and how far each of its axes reaches: scratch. */
+const casterPlace = new Float64Array(12)
+
 /**
  * Follows where a caster stands, by its centre and how far each of its axes reaches: a move that takes none of them
  * farther than the tolerance does not count, so a crane turning far away does not have a city's shadows drawn every frame.
  *
  * @hot
  */
-const followPlace = ({ mesh, sphere, unbounded }: ShadowCaster, values: DrawnValues, toleranceMeters: number): void => {
+const followPlace = ({ mesh, sphere, unbounded }: ShadowCaster, values: DrawnValues): void => {
   const { elements } = mesh.matrixWorld
-  const reach = sphere.radius / maximumScale(mesh.matrixWorld)
+  // `maximumScale`, whose result V8 would allocate for each caster.
+  const reach =
+    sphere.radius /
+    Math.sqrt(
+      Math.max(
+        elements[0] * elements[0] + elements[1] * elements[1] + elements[2] * elements[2],
+        elements[4] * elements[4] + elements[5] * elements[5] + elements[6] * elements[6],
+        elements[8] * elements[8] + elements[9] * elements[9] + elements[10] * elements[10],
+      ),
+    )
 
   // Its bounds do not tell how far its vertices are.
   if (unbounded || !(reach > 0 && reach < Infinity)) {
@@ -222,20 +234,24 @@ const followPlace = ({ mesh, sphere, unbounded }: ShadowCaster, values: DrawnVal
     return
   }
 
-  values.follow(sphere.center.x, toleranceMeters)
-  values.follow(sphere.center.y, toleranceMeters)
-  values.follow(sphere.center.z, toleranceMeters)
-  for (let index = 0; index < 11; index++) if (index % 4 !== 3) values.follow(elements[index]! * reach, toleranceMeters)
+  casterPlace[0] = sphere.center.x
+  casterPlace[1] = sphere.center.y
+  casterPlace[2] = sphere.center.z
+  for (let axis = 0; axis < 3; axis++) {
+    for (let component = 0; component < 3; component++) casterPlace[3 + axis * 3 + component] = elements[axis * 4 + component]! * reach
+  }
+
+  values.followPlace(casterPlace)
 }
 
 /**
  * Follows everything of a caster that its shadow shows, but for what `animated` stands for, and for moves of less than
- * `toleranceMeters`.
+ * `values.placeToleranceMeters`.
  *
  * @internal
  * @hot
  */
-export const followCaster = (caster: ShadowCaster, values: DrawnValues, toleranceMeters = 0): void => {
+export const followCaster = (caster: ShadowCaster, values: DrawnValues): void => {
   const { mesh, revision } = caster
   const { geometry, material } = mesh
   const position = geometry.attributes.position as { version?: number; data?: { version: number } } | undefined
@@ -247,12 +263,12 @@ export const followCaster = (caster: ShadowCaster, values: DrawnValues, toleranc
   values.follow(position?.version ?? position?.data?.version ?? 0)
   values.follow(geometry.index?.version ?? 0)
   values.follow(geometry.drawRange.start)
-  // Infinity, its default, is never near itself.
-  values.follow(Math.min(geometry.drawRange.count, Number.MAX_SAFE_INTEGER))
+  // Infinity, its default, is never near itself; a small whole number, unlike a large one, V8 passes without allocating.
+  values.follow(geometry.drawRange.count === Infinity ? -1 : geometry.drawRange.count)
   values.follow(instanceMatrix?.version ?? 0)
   values.follow(count ?? 1)
   if (Array.isArray(material)) for (const part of material) followMaterial(part, values)
   else followMaterial(material, values)
 
-  followPlace(caster, values, toleranceMeters)
+  followPlace(caster, values)
 }

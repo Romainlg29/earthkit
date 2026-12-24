@@ -133,7 +133,10 @@ export class WaveProbe {
       throw new Error(`WaveProbe: ${points.length} points given, but it holds ${this.capacity}; create it with a larger \`capacity\`.`)
     }
 
-    for (const [longitudeDegrees, latitudeDegrees] of points) {
+    for (let index = 0; index < points.length; index++) {
+      const longitudeDegrees = points[index]![0]
+      const latitudeDegrees = points[index]![1]
+
       if (!Number.isFinite(longitudeDegrees) || !Number.isFinite(latitudeDegrees)) {
         throw new Error(`WaveProbe: points need finite [longitudeDegrees, latitudeDegrees], got [${longitudeDegrees}, ${latitudeDegrees}].`)
       }
@@ -143,11 +146,10 @@ export class WaveProbe {
     let moved = points.length === this.points.length
 
     for (let index = 0; moved && index < points.length; index++) {
-      const [longitudeDegrees, latitudeDegrees] = points[index]!
+      const point = points[index]!
       const converted = (this.converted[index] ??= new Vector3())
 
-      moved =
-        earthCenteredFromGeographic(longitudeDegrees, latitudeDegrees, 0, converted).distanceTo(this.earthCentered[index]!) < WAVE_PROBE_KEPT_READING_METERS
+      moved = earthCenteredFromGeographic(point[0], point[1], 0, converted).distanceTo(this.earthCentered[index]!) < WAVE_PROBE_KEPT_READING_METERS
     }
 
     if (moved) {
