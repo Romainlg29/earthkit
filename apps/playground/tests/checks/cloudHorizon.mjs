@@ -45,8 +45,12 @@ const warmthUnderRain = async page => {
     camera.position.addScaledVector(camera.position.clone().normalize(), -1660)
     camera.updateMatrixWorld()
   })
-  // The rain preset draws a second layer.
-  await page.waitForFunction(() => window.earth.inspect().shadersCompiling === 0, null, { timeout: 240_000, polling: 500 })
+  // The rain preset draws a second layer, whose shaders are asked for a few frames later, and loads its own haze.
+  await cloudsSettled(page, 4)
+  await page.waitForFunction(() => window.earth.inspect().shadersCompiling === 0 && window.earth.inspect().atmosphere?.ready, null, {
+    timeout: 240_000,
+    polling: 500,
+  })
   await cloudsSettled(page, 24)
   const png = await page.screenshot()
 

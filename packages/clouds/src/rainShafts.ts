@@ -17,7 +17,7 @@ import type { CloudShading } from './cloudShading.js'
 const SHAFT_STEPS = 10
 /** How far from the camera shafts are drawn, kilometres: beyond, the haze has hidden them. */
 const SHAFT_RANGE_KILOMETERS = 40
-/** Where the rain ends without a ground, kilometres under the ellipsoid: below any sea, which lies up to 107 m under it (south of India). */
+/** Where the rain ends without a ground, kilometres under the ellipsoid: below any ocean, which lies up to 107 m under it (south of India). */
 const LOWEST_SEA_KILOMETERS = 0.11
 /** A scene farther than this is the sky, kilometres. */
 const SKY_KILOMETERS = 1e8
