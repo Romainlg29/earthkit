@@ -47,7 +47,7 @@ const warmthUnderRain = async page => {
   })
   // The rain preset draws a second layer, whose shaders are asked for a few frames later, and loads its own haze.
   await cloudsSettled(page, 4)
-  await page.waitForFunction(() => window.earth.inspect().shadersCompiling === 0 && window.earth.inspect().atmosphere?.ready, null, {
+  await page.waitForFunction(() => window.earth.inspect().shadersCompiling === 0 && window.earth.atmosphere?.generating === false, null, {
     timeout: 240_000,
     polling: 500,
   })
@@ -81,6 +81,9 @@ export const stormHorizon = async () => {
     height: 240,
   })
 
+  // At once: a slow load otherwise lets the wind drift a gap between the clouds over the camera.
+  await page.waitForFunction(() => window.setWeatherSettings !== undefined, null, { timeout: 60_000 })
+  await page.evaluate(() => window.setWeatherSettings({ preset: 'storm', windSpeedMetersPerSecond: 0 }))
   await page.waitForFunction(
     () => {
       const { atmosphere, shadersCompiling, terrain } = window.earth?.inspect() ?? {}
