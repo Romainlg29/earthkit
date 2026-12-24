@@ -1,5 +1,11 @@
 # @earthkit/globe
 
+## 0.1.0-beta.5
+
+### Patch Changes
+
+- Rain and storm skies change much less when `quality: 'auto'` gives up the volume on a slow computer: clouds that do not show are now as dark as their own thickness makes them, and hide the brighter deck above them. Climbing through one of two stacked cloud layers no longer changes the haze and the sky in a single frame at its top. New on `AtmosphereContext`: `undrawnDeckBrightness`, which `@earthkit/clouds` sets. ([#449](https://github.com/Romainlg29/earthkit/pull/449))
+
 ## 0.1.0-beta.4
 
 ### Patch Changes
