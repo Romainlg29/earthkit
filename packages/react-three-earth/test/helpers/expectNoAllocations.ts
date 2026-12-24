@@ -7,6 +7,9 @@ const MINIMUM_ITERATIONS = 5_000
 /** Calls between two heap readings. */
 const CHUNK_CALLS = 250
 
+/** The same when an allowance is given: `fn` allocates, so collections are frequent and each would hide a long chunk. */
+const CHUNK_CALLS_WITH_ALLOWANCE = 20
+
 /** The warm-up: at least this many calls and this long, so V8's optimising compiler has run on `fn` and what it calls. */
 const WARMUP_CALLS = 1_000
 const WARMUP_MILLISECONDS = 400
@@ -36,13 +39,13 @@ const collect = (): number => {
  * Calls `fn` `iterations` times in chunks; the heap growth summed over the chunks that grew. Garbage counts until the
  * engine collects, and a collection inside a chunk only hides that chunk's growth, not the others'.
  */
-const measure = (fn: () => void, iterations: number): number => {
+const measure = (fn: () => void, iterations: number, chunkCalls: number): number => {
   let grown = 0
 
-  for (let done = 0; done < iterations; done += CHUNK_CALLS) {
+  for (let done = 0; done < iterations; done += chunkCalls) {
     const before = process.memoryUsage().heapUsed
 
-    for (let index = 0; index < CHUNK_CALLS; index++) fn()
+    for (let index = 0; index < chunkCalls; index++) fn()
 
     const delta = process.memoryUsage().heapUsed - before
 
@@ -55,7 +58,7 @@ const measure = (fn: () => void, iterations: number): number => {
 /**
  * Asserts that `fn` allocates nothing per call, so a per-frame path that starts allocating fails CI, not a phone. The
  * heap growth over `iterations` calls is summed after a collection: garbage still counts as growth until the engine collects, and the heap is read every few hundred calls, so a collection hides only its own chunk's growth. At least 5,000 calls run.
- * `allowedBytesPerCall` is for what a library called by `fn` allocates.
+ * `allowedBytesPerCall` is for what a library called by `fn` allocates; with it, `iterations` may be fewer.
  *
  * @example
  * ```ts
@@ -63,16 +66,17 @@ const measure = (fn: () => void, iterations: number): number => {
  * ```
  */
 export const expectNoAllocations = (fn: () => void, iterations = MINIMUM_ITERATIONS, allowedBytesPerCall = 0): void => {
-  const calls = Math.max(iterations, MINIMUM_ITERATIONS)
+  const calls = allowedBytesPerCall > 0 ? iterations : Math.max(iterations, MINIMUM_ITERATIONS)
   const warmupEnd = performance.now() + WARMUP_MILLISECONDS
 
   for (let index = 0; index < WARMUP_CALLS || performance.now() < warmupEnd; index++) fn()
 
+  const chunkCalls = allowedBytesPerCall > 0 ? CHUNK_CALLS_WITH_ALLOWANCE : CHUNK_CALLS
   let grown = 0
 
   for (let window = 0; window < WINDOWS; window++) {
     collect()
-    grown = measure(fn, calls)
+    grown = measure(fn, calls, chunkCalls)
     if (grown <= NOISE_BYTES + allowedBytesPerCall * calls) return
   }
 

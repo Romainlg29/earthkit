@@ -37,5 +37,5 @@ it('allocates nothing per tile for a camera that sees the same tiles', () => {
 
   pyramid.follow(input)
   // three's frustum takes about 200 bytes, and V8 may box a few numbers a call. A number boxed per tile would take thousands.
-  expectNoAllocations(() => void pyramid.follow(input), 5000, 1000)
+  expectNoAllocations(() => void pyramid.follow(input), 1000, 1000)
 })
