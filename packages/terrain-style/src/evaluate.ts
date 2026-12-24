@@ -62,8 +62,7 @@ const evaluateNumber = (node: TerrainExpressionNode, inputs: TerrainInputValues)
 
 type RoundingOperator = 'round' | 'floor' | 'ceil'
 
-const isRoundingOperator = (operator: MathNode['operator']): operator is RoundingOperator =>
-  operator === 'round' || operator === 'floor' || operator === 'ceil'
+const isRoundingOperator = (operator: MathNode['operator']): operator is RoundingOperator => operator === 'round' || operator === 'floor' || operator === 'ceil'
 
 const evaluateRounding = (operator: RoundingOperator, value: number): number => {
   switch (operator) {
