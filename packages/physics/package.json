@@ -1,6 +1,6 @@
 {
   "name": "@earthkit/physics",
-  "version": "0.1.0-beta.4",
+  "version": "0.1.0-beta.5",
   "description": "Ground collision for physics engines on @earthkit/globe: the terrain around each moving body as heightfields in a local frame, with an adapter for Rapier",
   "keywords": [
     "earthkit",
