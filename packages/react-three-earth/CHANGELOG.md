@@ -1,5 +1,13 @@
 # @earthkit/globe
 
+## 0.1.0-beta.7
+
+### Patch Changes
+
+- Fewer heap allocations in `Earth.update` when the camera is at rest: a bare `Earth` given `deltaSeconds` makes none of its own. ([#403](https://github.com/Romainlg29/earthkit/pull/403))
+
+  For subclasses of `Earth`: `lastUpdateTimestamp` is a number that starts at `NaN`, `prepareFrame` no longer takes the time, the camera's limits are applied in `applyCameraLimits`, and `updateAnchors` is gone.
+
 ## 0.1.0-beta.6
 
 ### Minor Changes
