@@ -2345,10 +2345,12 @@ that lets weak rain evaporate before the ground. Light: the irradiance at the ba
 at four times its depth (a raining cell is thicker than the mean), times 0.4 of a white diffuser's (drops scatter forward).
 They have their own low-resolution pass, composed over
 the terrain in front of the layer too, where the clouds' pass draws nothing. The pass renders only while it rains under the base.
-Where nothing is drawn below the horizon (the ground has not loaded yet), a ray stops at the ellipsoid: it used to run 40 km underground, and the rain
-there covered the lower half of the picture in pale grey until the ground came. The pale bluish band that stays under the horizon is meant: rain a few
-kilometres off, seen through air that is thicker in blue. They fade on the flat map only, not near the base as the clouds do: the rain presets' bases are 600 to 800 m up. Through the fixtures' haze they darken the horizon by about 30 levels at a visibility of 1.5 km. Not
+They fade on the flat map only, not near the base as the clouds do: the rain presets' bases are 600 to 800 m up. Through the fixtures' haze they darken the horizon by about 30 levels at a visibility of 1.5 km. Not
 drawn from above the base yet. The weather maps its rate: rain 0.25 R^0.63 per km, snow about 1.3 S^0.7.
+
+Where nothing is drawn below the horizon (the ground has not loaded yet), a ray stops 110 m under the ellipsoid, below any sea: it used to run 40 km underground, and the rain
+there covered the lower half of the picture in pale grey until the ground came. At the ellipsoid itself, the sky just over a sea that lies under it would lose its rain. The pale
+bluish band that stays under the horizon is meant: rain a few kilometres off, seen through air that is thicker in blue.
 
 ### Clouds: dense volume
 

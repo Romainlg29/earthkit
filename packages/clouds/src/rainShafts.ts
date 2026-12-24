@@ -17,6 +17,8 @@ import type { CloudShading } from './cloudShading.js'
 const SHAFT_STEPS = 10
 /** How far from the camera shafts are drawn, kilometres: beyond, the haze has hidden them. */
 const SHAFT_RANGE_KILOMETERS = 40
+/** Where the rain ends without a ground, kilometres under the ellipsoid: below any sea, which lies up to 107 m under it (south of India). */
+const LOWEST_SEA_KILOMETERS = 0.11
 /** A scene farther than this is the sky, kilometres. */
 const SKY_KILOMETERS = 1e8
 /** The cloud field is read this coarse under the base, kilometres a pixel: cells, not their small lumps, rain. */
@@ -66,7 +68,7 @@ export const rainShafts = (shading: CloudShading, { view, direction, sceneKilome
       const base = shellCrossing(scaledCameraBase, scaledOffsetBase, direction.mul(shading.inverseBaseRadii))
       // Upwards it meets the base; downwards the ground, the scene.
       const reach = min(select(base.hits, base.far, float(SHAFT_RANGE_KILOMETERS)), SHAFT_RANGE_KILOMETERS)
-      // Until the ground there has loaded, sea level stands for it: carried on underground, the rain paled that part of the view.
+      // Until the ground there has loaded, the lowest sea stands for it: carried on underground, the rain paled that part of the view.
       const end = min(select(sceneKilometers.lessThan(SKY_KILOMETERS), sceneKilometers, seaLevelKilometers(shading, view, direction)), reach).toConst()
       const lit = shaftLight(shading, cameraKilometers, atmosphere)
       const transmittance = float(1).toVar()
@@ -126,10 +128,13 @@ export const rainShafts = (shading: CloudShading, { view, direction, sceneKilome
   })() as unknown as Node<'vec4'>
 }
 
-/** How far along a ray from under the base the ellipsoid is, kilometres; past any shaft where the ray misses it, or from below it. */
+/** How far along a ray from under the base the lowest sea is, kilometres; past any shaft where the ray misses it, or from below it. */
 const seaLevelKilometers = (shading: CloudShading, { cameraKilometers, scaledOffsetBase }: CloudViewNodes, direction: Node<'vec3'>): Node<'float'> => {
   // From the offset the CPU found in double precision: the camera's own position in 32 bits is off by half a metre.
-  const heightKilometers = shading.baseKilometers.add(scaledOffsetBase.mul(EARTH_RADIUS_KILOMETERS / 2)).toConst()
+  const heightKilometers = shading.baseKilometers
+    .add(scaledOffsetBase.mul(EARTH_RADIUS_KILOMETERS / 2))
+    .add(LOWEST_SEA_KILOMETERS)
+    .toConst()
   const fall = dot(direction, cameraKilometers.mul(shading.inverseSquaredRadii).normalize()).negate().toConst()
   const discriminant = fall
     .mul(fall)
