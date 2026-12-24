@@ -138,6 +138,17 @@ describe('an outline that goes round the Earth', () => {
     expect(inside([pole], [-175, 64], [-173, 62], [-172, 62], [-172, 80], [0, 69])).toEqual([0, 1, 3])
   })
 
+  it('holds the pole its outline has points at, wherever its other side is', () => {
+    const coast = Array.from({ length: 19 }, (_unused, index): [number, number] => [index * 20 - 180, 15])
+    const southOf15 = [[-180, -90], ...coast, [180, -90], [-180, -90]] as Array<[number, number]>
+
+    for (const outline of [southOf15, southOf15.toReversed()]) {
+      expect(inside([outline], [5, 10], [5, -50], [5, -90], [5, 20], [5, 80])).toEqual([0, 1, 2])
+    }
+
+    expect(inside([southOf15.map(([longitude, latitude]) => [longitude, -latitude])], [5, -10], [5, 50], [5, -20])).toEqual([0, 1])
+  })
+
   it('holds the pole its outline goes round', () => {
     const round = [0, 90, 180, -90, 0]
 

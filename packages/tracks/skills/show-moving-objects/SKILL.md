@@ -155,7 +155,7 @@ export const countCruisingOverFrance = (aircraft: Tracks): number =>
 
 A region of any outline, such as an airspace, is a GeoJSON `Polygon` or `MultiPolygon` geometry between two heights. Holes are outside. Its sides run
 straight in longitude and latitude, not along great circles, and the short way round: put points along a side of more than 180°
-(a four-cornered box from -180 to 180 needs none).
+(a four-cornered box from -180 to 180 needs none; in one with points along it, put them on both long sides).
 
 ```ts
 import type { PolygonGeometry, Tracks } from '@earthkit/tracks'

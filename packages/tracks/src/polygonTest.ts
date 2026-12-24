@@ -2,6 +2,8 @@
 const MOST_BANDS = 256
 /** Numbers held per edge: its south and north latitude, its longitude in the south, and the longitude it gains per degree north. */
 const STRIDE = 4
+/** Outlines round a pole are closed past it, for the pole itself to be inside. */
+const PAST_POLE_DEGREES = 91
 
 type Ring = readonly (readonly number[])[]
 
@@ -21,9 +23,19 @@ const wholeTurnDegrees = (ring: Ring, index: number): number => {
   return Math.abs(step) === 360 && from[1] === to[1] ? step : 0
 }
 
+/** The pole an outline round the Earth holds: the one it has points at, or else the one on its side of the equator. */
+const poleOf = (ring: Ring): number => {
+  const isAtSouth = ring.some(position => position[1] === -90)
+  const isAtNorth = ring.some(position => position[1] === 90)
+
+  if (isAtSouth !== isAtNorth) return isAtSouth ? -PAST_POLE_DEGREES : PAST_POLE_DEGREES
+
+  return ring.reduce((sum, position) => sum + position[1]!, 0) < 0 ? -PAST_POLE_DEGREES : PAST_POLE_DEGREES
+}
+
 /**
  * Whether an outline is a box around the world: whole turns there and back, and up and down one meridian between them.
- * Any other whole turn joins 180 to -180, at no distance.
+ * Any other whole turn is taken as joining 180 to -180, at no distance.
  */
 const isAroundTheWorld = (ring: Ring): boolean => {
   let turns = 0
@@ -111,7 +123,7 @@ export class PolygonTest {
 
   /**
    * Adds an outline, with its longitudes each the short way from the one before. One round the Earth is closed at a pole: the
-   * one given, or for 0 the one on its side. Returns that pole, or 0.
+   * one given, or for 0 the one it holds. Returns that pole, or 0.
    */
   protected addRing(ring: Ring, givenPole: number): number {
     if (ring.length < 3) return 0
@@ -124,7 +136,6 @@ export class PolygonTest {
     let latitude = startLatitude
     let west = longitude
     let east = longitude
-    let latitudes = 0
     let pole = 0
 
     for (let index = 1; index <= ring.length; index++) {
@@ -140,17 +151,15 @@ export class PolygonTest {
       this.addEdge(longitude, latitude, nextLongitude, nextLatitude)
       longitude = nextLongitude
       latitude = nextLatitude
-      latitudes += latitude
       west = Math.min(west, longitude)
       east = Math.max(east, longitude)
       this.southDegrees = Math.min(this.southDegrees, latitude)
       this.northDegrees = Math.max(this.northDegrees, latitude)
     }
 
-    // An outline that goes round the Earth holds the pole on its side: closed along the meridian it starts at,
-    // past the pole for the pole itself to be inside.
+    // One that goes round the Earth, closed along the meridian it starts at.
     if (Math.abs(longitude - startLongitude) > 180) {
-      pole = givenPole === 0 ? (latitudes < 0 ? -91 : 91) : givenPole
+      pole = givenPole === 0 ? poleOf(ring) : givenPole
       this.addEdge(longitude, latitude, longitude, pole)
       this.addEdge(startLongitude, pole, startLongitude, startLatitude)
       this.southDegrees = Math.min(this.southDegrees, pole)
