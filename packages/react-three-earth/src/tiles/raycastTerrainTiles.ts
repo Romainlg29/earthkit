@@ -1,18 +1,5 @@
 import type { Tile } from '3d-tiles-renderer'
-import {
-  BackSide,
-  FrontSide,
-  Matrix4,
-  Mesh,
-  Ray,
-  Sphere,
-  Vector3,
-  type BufferGeometry,
-  type Intersection,
-  type Material,
-  type Object3D,
-  type Raycaster,
-} from 'three'
+import { BackSide, FrontSide, Matrix4, Mesh, Ray, Vector3, type BufferGeometry, type Intersection, type Material, type Object3D, type Raycaster } from 'three'
 
 import type { EarthTilesRenderer } from './EarthTilesRenderer.js'
 import type { FlatMapPlugin } from './FlatMapPlugin.js'
@@ -29,6 +16,7 @@ const cast = {
   flatMap: null as unknown as FlatMapPlugin,
   tile: null as unknown as Tile,
   distance: Infinity,
+  localDistance: 0,
   point: new Vector3(),
 }
 /** The mesh's ray, its axes permuted and sheared so that it runs along z (Woop, Benthin and Wald, 2013). */
@@ -40,9 +28,7 @@ const localRay = new Ray()
 const directionAxes = new Float64Array(3)
 const originAxes = new Float64Array(3)
 const inverseMatrix = new Matrix4()
-const worldSphere = new Sphere()
 const point = new Vector3()
-const toCenter = new Vector3()
 const stockHits: Intersection[] = []
 
 /**
@@ -53,6 +39,19 @@ const stockHits: Intersection[] = []
  * @hot
  */
 export const raycastTerrainTiles = (tiles: EarthTilesRenderer, flatMap: FlatMapPlugin, raycaster: Raycaster, target: Vector3): number => {
+  castRay(tiles, flatMap, raycaster)
+  if (cast.distance !== Infinity) target.copy(cast.point)
+
+  return cast.distance
+}
+
+/**
+ * Leaves the nearest hit in `cast`, as the functions below do: V8 allocates a fraction passed to, or returned from, a
+ * function it does not inline, so they hand theirs over in fields.
+ *
+ * @hot
+ */
+const castRay = (tiles: EarthTilesRenderer, flatMap: FlatMapPlugin, raycaster: Raycaster): void => {
   cast.raycaster = raycaster
   cast.flatMap = flatMap
   cast.distance = Infinity
@@ -70,10 +69,6 @@ export const raycastTerrainTiles = (tiles: EarthTilesRenderer, flatMap: FlatMapP
     cast.tile = null as unknown as Tile
     stockHits.length = 0
   }
-
-  if (cast.distance !== Infinity) target.copy(cast.point)
-
-  return cast.distance
 }
 
 /** Whether a source's plugin meets rays its own way (3DTilesRenderer's `raycastTile` hook). @hot */
@@ -178,16 +173,24 @@ const keepStockHits = (): void => {
 const mayHoldNearerHit = (geometry: BufferGeometry, matrixWorld: Matrix4): boolean => {
   if (geometry.boundingSphere === null) geometry.computeBoundingSphere()
 
-  worldSphere.copy(geometry.boundingSphere!).applyMatrix4(matrixWorld)
+  const { center, radius } = geometry.boundingSphere!
+  const { elements } = matrixWorld
   const { ray, near, far } = cast.raycaster
-  const { radius } = worldSphere
+  const { origin, direction } = ray
+  const x = elements[0] * center.x + elements[4] * center.y + elements[8] * center.z + elements[12] - origin.x
+  const y = elements[1] * center.x + elements[5] * center.y + elements[9] * center.z + elements[13] - origin.y
+  const z = elements[2] * center.x + elements[6] * center.y + elements[10] * center.z + elements[14] - origin.z
+  const scaleSquared = Math.max(
+    elements[0] * elements[0] + elements[1] * elements[1] + elements[2] * elements[2],
+    elements[4] * elements[4] + elements[5] * elements[5] + elements[6] * elements[6],
+    elements[8] * elements[8] + elements[9] * elements[9] + elements[10] * elements[10],
+  )
+  const worldRadius = radius * Math.sqrt(scaleSquared)
+  const along = x * direction.x + y * direction.y + z * direction.z
 
-  toCenter.subVectors(worldSphere.center, ray.origin)
-  const along = toCenter.dot(ray.direction)
+  if (along + worldRadius < near || along - worldRadius > Math.min(far, cast.distance)) return false
 
-  if (along + radius < near || along - radius > Math.min(far, cast.distance)) return false
-
-  return toCenter.lengthSq() - along * along <= radius * radius
+  return x * x + y * y + z * z - along * along <= worldRadius * worldRadius
 }
 
 /** Fills `shear` from `localRay`. @hot */
@@ -266,15 +269,27 @@ const intersectTriangles = (
 
     const distance = (shearZ * (weightA * az + weightB * bz + weightC * cz)) / determinant
 
-    if (distance >= 0) keepHit(distance, matrixWorld)
+    if (distance < 0) continue
+
+    cast.localDistance = distance
+    keepHit(matrixWorld)
   }
 }
 
-/** Keeps the point this far along `localRay` when it lies in the raycaster's range, before the nearest hit so far. @hot */
-const keepHit = (localDistance: number, matrixWorld: Matrix4): void => {
-  localRay.at(localDistance, point).applyMatrix4(matrixWorld)
+/** Keeps the point `cast.localDistance` along `localRay` when it lies in the raycaster's range, before the nearest hit so far. @hot */
+const keepHit = (matrixWorld: Matrix4): void => {
+  const { origin, direction } = localRay
+  const { localDistance } = cast
   const { ray, near, far } = cast.raycaster
-  const distance = ray.origin.distanceTo(point)
+
+  point.x = origin.x + direction.x * localDistance
+  point.y = origin.y + direction.y * localDistance
+  point.z = origin.z + direction.z * localDistance
+  point.applyMatrix4(matrixWorld)
+  const x = point.x - ray.origin.x
+  const y = point.y - ray.origin.y
+  const z = point.z - ray.origin.z
+  const distance = Math.sqrt(x * x + y * y + z * z)
 
   if (distance < near || distance > far || distance >= cast.distance) return
 
