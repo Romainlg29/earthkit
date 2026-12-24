@@ -6,6 +6,7 @@ import { Box3, Color, Matrix4, Sphere, Vector3, type ColorRepresentation, type O
 import { VolumeTest, type GeographicVolume } from './queryVolume.js'
 import { Track, type TrackInterpolation, type TrackSample, type TrackState } from './Track.js'
 import { TrackClock } from './TrackClock.js'
+import { TrackVolumes } from './trackVolumes.js'
 import { TrackTrails, type Trail, type TrackTrailOptions } from './trackTrails.js'
 
 /** The settings of a `Tracks` that can change while it runs (`setSettings`). */
@@ -157,6 +158,8 @@ export class Tracks implements EarthPlugin {
   /** Counts the changes of the terrain in view, for heights above it; -1 for heights above the ellipsoid. */
   protected groundVersion = -1
   protected lastEdits: unknown = null
+  /** Made by the first `queryVolumes`. */
+  protected volumes: TrackVolumes | null = null
 
   constructor(options: TracksOptions) {
     const { name = 'tracks', model, clock = new TrackClock(), interpolation, extrapolateSeconds, historySeconds, trail = null, ...settings } = options
@@ -417,6 +420,38 @@ export class Tracks implements EarthPlugin {
     target.length = found
 
     return target
+  }
+
+  /**
+   * The ids of the objects in each of many volumes at the clock's time, such as which sector each aircraft is in: one list per
+   * volume, written into `target`, its ids in no order. Works out where the objects are once and sorts them into a grid, so a
+   * hundred volumes take little longer than one. Otherwise as `queryVolume`.
+   *
+   * @example
+   * ```ts
+   * import type { GeographicVolume, Tracks } from '@earthkit/tracks'
+   *
+   * declare const aircraft: Tracks
+   * declare const sectors: Map<string, GeographicVolume>
+   *
+   * const found = aircraft.queryVolumes([...sectors.values()])
+   *
+   * for (const [index, name] of [...sectors.keys()].entries()) console.log(name, found[index])
+   * ```
+   */
+  queryVolumes(volumes: readonly GeographicVolume[], target: string[][] = []): string[][] {
+    const { timeSeconds } = this.clock
+    const placed = (this.volumes ??= new TrackVolumes())
+
+    placed.begin(this.objects.length)
+    for (const { id, track } of this.objects) {
+      if (!this.isShownAt(track, timeSeconds)) continue
+
+      track.read(timeSeconds, queryState)
+      placed.add(id, queryState)
+    }
+
+    return placed.query(volumes, target)
   }
 
   protected changed(): void {
