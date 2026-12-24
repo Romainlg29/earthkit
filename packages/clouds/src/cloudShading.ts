@@ -118,8 +118,6 @@ export class CloudShading {
 
   /** The share of this layer behind clouds nearer the camera that are not drawn: those show there as the atmosphere's deck. */
   readonly undrawnInFront = uniform(0)
-  /** How high those stand over the camera, kilometres. */
-  readonly undrawnHeightKilometers = uniform(0)
 
   /** 1 while `shadows` is on: the sun shadow is read only then. */
   readonly shadowsOn = uniform(1)

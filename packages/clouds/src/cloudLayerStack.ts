@@ -1,7 +1,7 @@
 import { getHeightAboveEllipsoidMeters, type TranslucentOnScreen } from '@earthkit/globe/nodes'
 import { type Camera, Vector3 } from 'three'
 import type { Node, UniformNode } from 'three/webgpu'
-import { Fn, If, exp, float, max, min, mix, uniform, varying, vec3, vec4 } from 'three/tsl'
+import { Fn, If, exp, float, max, mix, uniform, vec3, vec4 } from 'three/tsl'
 import type { CloudPassFrame } from './cloudPassTypes.js'
 import type { CloudShading } from './cloudShading.js'
 
@@ -156,30 +156,26 @@ export const over = (front: Node<'vec4'>, back: Node<'vec4'>): Node<'vec4'> => f
 
 /**
  * Turns `clouds` (premultiplied) towards the grey of the nearer clouds that do not show, by the share of them those hide:
- * a bright upper deck would otherwise shine through a low one that is no longer drawn. They are hazed
- * by the air up to them, so they meet the haze of the ground at the horizon.
+ * a bright upper deck would otherwise shine through a low one that is no longer drawn. The same grey as the sky's between
+ * the clouds, with the haze taking over near the horizon.
  *
  * @internal
  */
 export const hideBehindUndrawn = (
-  { undrawnInFront, undrawnHeightKilometers }: CloudShading,
-  pass: CloudPassFrame,
+  { undrawnInFront }: CloudShading,
+  { atmosphere, camera }: CloudPassFrame,
   direction: Node<'vec3'>,
   clouds: Node<'vec4'>,
 ): void => {
-  const { atmosphere, view, alongRay } = pass
-
-  if (atmosphere === null || alongRay === null) return
+  if (atmosphere === null) return
 
   const { context } = atmosphere
-  // The same over the whole screen: per vertex, as the atmosphere's own.
-  const deck = varying(context.getOvercastRadiance(view.cameraKilometers)) as unknown as Node<'vec3'>
+  const cameraNodes = context.createCameraNodes(camera)
+  const deck = cameraNodes.overcastRadiance ?? context.getOvercastRadiance(cameraNodes.positionKilometers)
 
   If(undrawnInFront.greaterThan(0).and(clouds.a.greaterThan(0)), () => {
-    const climb = view.cameraKilometers.normalize().dot(direction).max(1e-3)
-    const air = alongRay(min(undrawnHeightKilometers.div(climb), pass.cloudKilometers).mul(1000), direction)
-    const hazed = deck.mul(context.undrawnDeckBrightness).mul(air.transmittance).add(air.radiance)
+    const brightness = mix(context.undrawnDeckBrightness, 1, context.getOvercastHorizonHaze(cameraNodes, direction).a)
 
-    clouds.rgb.assign(mix(clouds.rgb, hazed.mul(clouds.a), undrawnInFront))
+    clouds.rgb.assign(mix(clouds.rgb, deck.mul(brightness).mul(clouds.a), undrawnInFront))
   })
 }

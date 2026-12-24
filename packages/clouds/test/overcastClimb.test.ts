@@ -61,12 +61,12 @@ describe('climbing through stacked cloud layers', () => {
 })
 
 describe('the cover of an upper cloud layer, coming and going', () => {
-  it('changes the light and the sky of a camera between the two gradually, and its clear sky never turns grey', () => {
+  it.each([1300, 2500, 3500])('changes the light on a camera between the two at %i m gradually, and its clear sky never turns grey', heightMeters => {
     const atmosphere: FakeAtmosphere = { sunOcclusion: 0, overcastTopMeters: 0, sunDirectionECEF: new Vector3(1, 0, 0) }
     const earth = { requestFrame: () => {}, atmosphere, date: new Date(0) }
     const camera = groundCamera()
 
-    camera.position.set(6_378_137 + 2500, 0, 0)
+    camera.position.set(6_378_137 + heightMeters, 0, 0)
     const upper = new Clouds({ name: 'above', coverage: 0, altitudeMeters: 4000, thicknessMeters: 800, cloudType: 'stratus' })
     const low = new Clouds({ coverage: 0.9, altitudeMeters: 700, thicknessMeters: 2500, cloudType: 'stratus' })
     const layers = [low, upper].map(clouds => install(clouds, atmosphere, { earth, camera }))
@@ -85,13 +85,13 @@ describe('the cover of an upper cloud layer, coming and going', () => {
 
       before = sunOcclusion
       // As `AtmosphereContext.getSeenOcclusion`.
-      greatestGrey = Math.max(greatestGrey, sunOcclusion * (1 - MathUtils.smoothstep(2500, overcastTopMeters - 500, overcastTopMeters)))
-      expect((upper as unknown as { shading: { undrawnInFront: { value: number } } }).shading.undrawnInFront.value).toBe(0)
+      greatestGrey = Math.max(greatestGrey, sunOcclusion * (1 - MathUtils.smoothstep(heightMeters, overcastTopMeters - 500, overcastTopMeters)))
     }
 
-    expect(greatestStep).toBeLessThan(0.05)
+    expect(greatestStep).toBeLessThan(0.01)
     expect(greatestGrey).toBeLessThan(0.1)
     expect(atmosphere.overcastTopMeters).toBeGreaterThan(4000)
+    expect((upper as unknown as { shading: { undrawnInFront: { value: number } } }).shading.undrawnInFront.value).toBe(0)
   })
 })
 
