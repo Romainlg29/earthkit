@@ -250,7 +250,7 @@ export class CloudMarch {
     const middle = alongRay.div(alongRay.mul(this.shading.inverseRadii).length()).toConst()
     const up = middle.mul(this.shading.inverseSquaredRadii).normalize().toConst()
     const lights = this.volumeLighting.volumeLights(atmosphere, middle, up, direction)
-    // The steps spread over the ray, shorter near the camera, each pixel offset by its own share of a step (a fine, even
+    // The steps spread over the ray, shorter near the camera, each pixel offset by its own share of a step (a fine
     // grain). How: docs/spike/SPIKE.md, "Clouds: the volume's steps".
     const length = end.sub(start).toConst()
     const steps = clamp(ceil(length.div(VOLUME_SHORTEST_STEP_KILOMETERS)), Math.min(VOLUME_FEWEST_STEPS, maximumSteps), maximumSteps).toConst()

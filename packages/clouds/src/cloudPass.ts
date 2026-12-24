@@ -10,20 +10,14 @@ import type { CloudPassFrame, CloudPixelRay, CloudRayAim, CloudSheetFind } from 
 import type { CloudPassHost } from './cloudPassHost.js'
 import type { CloudShading } from './cloudShading.js'
 import { CloudTemporalNode, cloudFrameJitter, cloudFrameOffset, type CloudSceneDistance } from './temporal.js'
+import { pixelStepShare } from './pixelStepShare.js'
 import { drawWithDistances, nearestCloudKilometers, NO_CLOUD_KILOMETERS } from './cloudDistances.js'
 import { DEPTH_SAMPLE_OFFSET_PIXELS, depthSlackKilometers, shellPixel } from './shellPixel.js'
 import { rainShafts } from './rainShafts.js'
 import { Fn, If, float, isBackgroundDepth, max, min, property, rtt, saturate, screenSize, screenUV, select, uniform, vec3, vec4 } from 'three/tsl'
 import { type RenderPassInputs } from '@earthkit/globe/plugin'
 import { compileInBackground } from '@earthkit/globe/rendering'
-import {
-  createScreenCameraNodes,
-  getTranslucentOnScreen,
-  interleavedGradientNoise,
-  screenViewDirection,
-  viewToWorldDirection,
-  viewZFromDepth,
-} from '@earthkit/globe/nodes'
+import { createScreenCameraNodes, getTranslucentOnScreen, screenViewDirection, viewToWorldDirection, viewZFromDepth } from '@earthkit/globe/nodes'
 
 /** Where the shafts' frames are reprojected, kilometres along the ray. */
 const SHAFT_REPROJECTION_KILOMETERS = 4
@@ -117,7 +111,7 @@ export class CloudPass {
     const frameOffset = uniform(new Vector2()).onFrameUpdate(({ frameId }, self) => void cloudFrameOffset(frameId, self.value))
     const frameShare = uniform(0).onFrameUpdate(({ frameId }) => cloudFrameJitter(frameId))
     // Moved by a share each frame, so that the frames rebuilt together see different steps.
-    const jitter = interleavedGradientNoise(frameShare)
+    const jitter = pixelStepShare(frameShare)
     // The clouds near the camera are a volume, and the layer is only drawn beyond, where the volume
     // fades into it.
     const farStartKilometers = this.shading.volumeRangeKilometers.mul(1 - CLOUD_VOLUME_FADE_SHARE)
