@@ -32,8 +32,8 @@ const clock = new TrackClock({ range: [0, 3600], rate: 60, loop: true })
 - `new TrackClock({ liveDelaySeconds: 10 })` runs behind the real time, so objects pass between positions already received.
 - `tracks.pick(screen)` tells which object was clicked, and `earth.camera.follow(tracks.target(id))` follows it.
 - `tracks.queryVolume({ westDegrees, southDegrees, eastDegrees, northDegrees, minimumHeightMeters })` lists the objects in a region between two
-  heights, in a GeoJSON polygon, or in a sphere; the `queryVolume` function does it for millions of positions in typed arrays.
-- `tracks.queryVolumes(sectors)` tells which objects are in each of hundreds of regions at once, and `PositionGrid` does it for typed arrays.
+  heights, in a GeoJSON polygon, or in a sphere.
+- `tracks.queryVolumes(sectors)` tells which objects are in each of hundreds of regions at once. For positions in typed arrays, see `@earthkit/globe/query`.
 - Trails are drawn on the GPU and stay right when the clock jumps or runs backwards.
 
 ## Agent skill

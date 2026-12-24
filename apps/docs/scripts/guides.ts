@@ -33,6 +33,7 @@ const SECTIONS: Section[] = [
       'heatmap-layers',
       'anchors',
       'query-features-and-layer-events',
+      'query-positions-in-a-volume',
       'camera-and-events',
       'map-controls',
       'flat-map-2d',

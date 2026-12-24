@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { PositionGrid, queryVolume, type GeographicVolume } from '../src/index.js'
-import { columnsOf, createRandom } from './findInVolume.js'
+import { PositionGrid, queryVolume, type GeographicVolume } from '../src/query/index.js'
+import { columnsOf, createRandom } from './helpers/findInVolume.js'
 
 const random = createRandom(19)
 

@@ -1,4 +1,4 @@
-import { queryVolume, type GeographicVolume } from '../src/index.js'
+import { queryVolume, type GeographicVolume } from '../../src/query/index.js'
 
 export const createRandom = (seed: number) => () => {
   seed = (seed * 16_807) % 2_147_483_647

@@ -10,7 +10,8 @@
       "@earthkit/globe/atmosphere": ["../react-three-earth/src/atmosphere/index.ts"],
       "@earthkit/globe/tiles": ["../react-three-earth/src/tiles/index.ts"],
       "@earthkit/globe/vector": ["../react-three-earth/src/vector/index.ts"],
-      "@earthkit/globe/geodesy": ["../react-three-earth/src/geodesy.ts"]
+      "@earthkit/globe/geodesy": ["../react-three-earth/src/geodesy.ts"],
+      "@earthkit/globe/query": ["../react-three-earth/src/query/index.ts"]
     }
   },
   "include": [

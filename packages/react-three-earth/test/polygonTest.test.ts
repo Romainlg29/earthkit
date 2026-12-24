@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { createRandom, find } from './findInVolume.js'
+import { createRandom, find } from './helpers/findInVolume.js'
 
 const at = (...positions: Array<[number, number]>) => positions.map(([longitude, latitude]) => [longitude, latitude, 1000] as const)
 const inside = (coordinates: Array<Array<[number, number]>>, ...positions: Array<[number, number]>) =>

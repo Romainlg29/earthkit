@@ -29,6 +29,9 @@
       "@earthkit/globe/geodesy": [
         "../react-three-earth/src/geodesy.ts"
       ],
+      "@earthkit/globe/query": [
+        "../react-three-earth/src/query/index.ts"
+      ],
       "@earthkit/globe/react": [
         "../react-three-earth/src/react/index.tsx"
       ]

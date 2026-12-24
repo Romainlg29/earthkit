@@ -1,5 +1,5 @@
-import type { GeographicBounds } from '@earthkit/globe'
-import { geodeticToEarthCentered } from '@earthkit/globe/geodesy'
+import type { GeographicBounds } from '../core/camera.js'
+import { geodeticToEarthCentered } from '../core/geodesy.js'
 
 import { PolygonTest, type PolygonGeometry } from './polygonTest.js'
 
@@ -41,7 +41,7 @@ export interface SphereVolume {
   radiusMeters: number
 }
 
-/** What `queryVolume` and `Tracks.queryVolume` search: a box or a sphere, its limits included, or a polygon. */
+/** What `queryVolume` searches: a box or a sphere, its limits included, or a polygon. */
 export type GeographicVolume = BoxVolume | SphereVolume | PolygonVolume
 
 /** Positions as one array per coordinate, the fastest to search. A position with a NaN is in no volume. */
@@ -57,12 +57,24 @@ export interface PositionColumns {
 const point = new Float64Array(3)
 
 /**
- * A volume made ready to test positions: a box for all, then the distance for a sphere or the outline of a polygon.
+ * A volume made ready to test positions one at a time, for those the app does not hold in typed arrays. For arrays,
+ * `queryVolume` is faster. One test can be set to another volume, and allocates nothing per position.
  *
- * @internal
+ * @example
+ * ```ts
+ * import { VolumeTest } from '@earthkit/globe/query'
+ *
+ * const nearParis = new VolumeTest().set({ center: [2.35, 48.86], radiusMeters: 50_000 })
+ *
+ * console.log(nearParis.contains(2.55, 49.01, 1200)) // true
+ * ```
  */
 export class VolumeTest {
-  /** The box around the volume: its middle longitude from -180 to 180, what it reaches on both sides, its latitudes and heights. */
+  /**
+   * The box around the volume: its middle longitude from -180 to 180, what it reaches on both sides, its latitudes and heights.
+   *
+   * @internal
+   */
   middle = 0
   halfWidth = 0
   south = 0
@@ -76,6 +88,7 @@ export class VolumeTest {
   protected centerZ = 0
   protected squaredRadius = 0
 
+  /** The volume to test positions against from now on. Before the first, a single point. */
   set(volume: GeographicVolume): this {
     if ('radiusMeters' in volume) this.setSphere(volume)
     else if ('polygon' in volume) this.setPolygon(volume)
@@ -84,7 +97,7 @@ export class VolumeTest {
     return this
   }
 
-  /** @hot */
+  /** Whether a position is in the volume. One with a NaN is in none. @hot */
   contains(longitudeDegrees: number, latitudeDegrees: number, heightMeters: number): boolean {
     const across = Math.abs(longitudeDegrees - this.middle)
 
@@ -98,7 +111,12 @@ export class VolumeTest {
     )
   }
 
-  /** Writes the indices of the positions in the volume, in order, and returns how many. @hot */
+  /**
+   * Writes the indices of the positions in the volume, in order, and returns how many. Checks no length: `queryVolume` does.
+   *
+   * @internal
+   * @hot
+   */
   search(positions: PositionColumns, target: Uint32Array): number {
     const found = this.searchBox(positions, target)
 
@@ -277,12 +295,13 @@ export const countPositions = (
  * Finds the positions in a volume (the aircraft over a region between two heights, everything within 50 km of a point), for
  * positions the app holds itself, up to millions. Writes their indices into `target`, in order, and returns how many. It tests
  * every position, so there is no index to keep as they move, and allocates nothing per position. For many volumes at once,
- * use a `PositionGrid`; for objects in a `Tracks`, its own `queryVolume`.
+ * use a `PositionGrid`; for objects in an `@earthkit/tracks`
+ * `Tracks`, its own `queryVolume`.
  *
  * @param target - As long as the positions searched: any number of them can be in the volume.
  * @example
  * ```ts
- * import { queryVolume } from '@earthkit/tracks'
+ * import { queryVolume } from '@earthkit/globe/query'
  *
  * const positions = {
  *   longitudesDegrees: new Float64Array([2.35, -73.78]),

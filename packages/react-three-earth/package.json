@@ -69,6 +69,10 @@
       "types": "./dist/geodesy.d.ts",
       "default": "./dist/geodesy.js"
     },
+    "./query": {
+      "types": "./dist/query.d.ts",
+      "default": "./dist/query.js"
+    },
     "./vector-worker": {
       "types": "./dist/vector-worker.d.ts",
       "default": "./dist/vector-worker.js"
@@ -94,6 +98,7 @@
     "build": "tsdown",
     "typecheck": "node ../../node_modules/tsrs/bin/tsrs --noEmit",
     "test": "vitest run",
+    "bench": "vitest bench --run",
     "test:changed": "vitest run --changed origin/master --passWithNoTests"
   },
   "devDependencies": {
