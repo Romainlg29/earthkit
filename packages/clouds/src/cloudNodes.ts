@@ -750,6 +750,9 @@ export const cloudOpacity = (viewOpticalDepth: Node<'float'>): Node<'float'> => 
   return float(1).sub(pow(transmitted, 3)) as unknown as Node<'float'>
 }
 
+/** The Earth's mean radius: near enough for a layer's curve over the clouds' reach. */
+export const EARTH_RADIUS_KILOMETERS = 6371
+
 /**
  * A ray from a camera against a shell scaled to a unit sphere (`scaledCamera`, `scaledOffset` from the CPU in double
  * precision; `scaledDirection` the direction over the shell's radii): whether it meets it and both roots, near and far.
