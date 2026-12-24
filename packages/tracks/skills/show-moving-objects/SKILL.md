@@ -3,8 +3,8 @@ name: show-moving-objects
 description: >
   Use when ships, aircraft, vehicles, animals or players should move on an earthkit globe or flat map from timed
   positions: live feeds (AIS, ADS-B, a WebSocket), recorded GPS tracks played back with a time slider, thousands of objects at
-  once, trails behind them, headings, a camera that follows one, clicking one. Covers Tracks, TrackClock, TrackedObject,
-  smoothing, the delay of a live clock, trails, minimum sizes and picking.
+  once, trails behind them, headings, a camera that follows one, clicking one, finding those in a region or volume. Covers Tracks, TrackClock, TrackedObject,
+  smoothing, the delay of a live clock, trails, minimum sizes, picking and queryVolume.
 metadata:
   purpose: 'Documents @earthkit/tracks: Tracks and its samples, TrackClock for playback and live data, trails, picking, following and the React parts.'
   type: framework
@@ -16,6 +16,7 @@ sources:
   - 'Romainlg29/earthkit:packages/tracks/src/Track.ts'
   - 'Romainlg29/earthkit:packages/tracks/src/TrackClock.ts'
   - 'Romainlg29/earthkit:packages/tracks/src/trackTrails.ts'
+  - 'Romainlg29/earthkit:packages/tracks/src/queryVolume.ts'
   - 'Romainlg29/earthkit:packages/tracks/src/react/index.tsx'
   - 'Romainlg29/earthkit:apps/playground/src/examples/TracksExample.tsx'
 requires:
@@ -133,6 +134,37 @@ export const followOnClick = (earth: Earth, tracks: Tracks) => {
 ```
 
 `tracks.getState(id)` gives the position, heading and speed at the clock's time, for a panel.
+
+### Find the objects in a volume
+
+`tracks.queryVolume(volume)` gives the ids of the objects in a volume at the clock's time: a longitude-latitude box between
+two heights, or a sphere (`center`, `radiusMeters`, in a straight line). A box whose west is greater than its east crosses the
+antimeridian. Heights are above the `heightReference`, as in `getState`: with `'ground'`, a sphere
+measures as if the terrain were flat.
+
+```ts
+import type { Tracks } from '@earthkit/tracks'
+
+const ids: string[] = []
+
+/** Reuses one array between calls. */
+export const countCruisingOverFrance = (aircraft: Tracks): number =>
+  aircraft.queryVolume({ westDegrees: -5, southDegrees: 42, eastDegrees: 9, northDegrees: 51, minimumHeightMeters: 8000 }, ids).length
+```
+
+For positions the app holds itself, up to millions and without a `Tracks`, the `queryVolume` function searches one typed array per
+coordinate and writes indices:
+
+```ts
+import { queryVolume, type PositionColumns } from '@earthkit/tracks'
+
+export const findNear = (positions: PositionColumns, center: [number, number, number], found: Uint32Array): Uint32Array =>
+  found.subarray(0, queryVolume({ center, radiusMeters: 50_000 }, positions, found))
+```
+
+Both test every object: there is no index to update as they move. A `Tracks` first works out where each one is, some 0.3 ms per
+thousand on the machine it was measured on: with many thousands, query a few times a second rather than every frame. `pnpm --filter @earthkit/tracks bench` measures it against a grid,
+which only pays past several queries per update of the positions.
 
 ### Heights
 
