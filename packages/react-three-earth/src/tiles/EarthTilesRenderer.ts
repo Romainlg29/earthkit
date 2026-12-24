@@ -1,6 +1,7 @@
 import { TilesRenderer, type Tile } from '3d-tiles-renderer'
 import { Box3, Frustum, Matrix4, Vector3 } from 'three'
 
+import { UsedTiles, type TileCache } from './UsedTiles.js'
 import type { ViewMorph } from '../view/ViewMorph.js'
 import { latitudeToMercatorY, longitudeToMercatorX, mercatorScaleFactor, WEB_MERCATOR_HALF_EXTENT_METERS, wrapMercatorXNear } from '../view/webMercator.js'
 
@@ -35,6 +36,20 @@ const TilesRendererWithInternals = TilesRenderer as unknown as new (url?: string
   parseTile(buffer: ArrayBuffer, tile: Tile, extension: string, url: string, abortSignal: AbortSignal): Promise<void>
   traverse(before: ((tile: Tile) => boolean | void) | null, after: ((tile: Tile) => void) | null, ensureFullyProcessed?: boolean): void
   setTileActive(tile: Tile, active: boolean): void
+  ensureChildrenArePreprocessed(tile: Tile, forceImmediate?: boolean): void
+  calculateTileViewErrorWithPlugin(tile: Tile, target: TileViewError): void
+  invokeAllPlugins(visit: (plugin: TilesPlugin) => unknown): Promise<unknown[]> | null
+  invokeOnePlugin(visit: (plugin: TilesPlugin) => unknown): unknown
+  removeUnusedPendingTiles(): void
+  plugins: TilesPlugin[]
+  usedSet: Set<Tile>
+  loadingTiles: Set<Tile>
+  errorFalloff: number
+}
+
+/** A plugin, or the renderer itself, as `invokeAllPlugins` hands them on. */
+interface TilesPlugin {
+  calculateTileViewError?: (tile: Tile, target: TileViewError) => unknown
 }
 
 /** The engine data of a tile whose bounding volume is a region (3DTilesRenderer's `TileBoundingVolume`). */
@@ -52,6 +67,17 @@ const flatError: TileViewError = { inView: false, error: 0, distanceFromCamera: 
 /** What `measureFlatBox` gathers over the cameras and world copies: scratch. */
 const flatMeasure = { inView: false, inViewError: 0, inViewDistance: Infinity, maximumError: 0, minimumDistance: Infinity }
 const groupToAnchor = new Matrix4()
+
+/** 3DTilesRenderer takes any truthy value a hook returns as its answer. */
+const isAnswer: (result: unknown) => boolean = Boolean
+
+const appendTo = (list: unknown[] | null, item: unknown): unknown[] => {
+  if (list === null) return [item]
+
+  list.push(item)
+
+  return list
+}
 
 /**
  * Bounds of a tile on the flat map, in metres around the anchor along its east-north-up axes, from its
@@ -114,6 +140,10 @@ export const getFlatRegionBox = (region: readonly number[], view: ViewMorph, tar
 export class EarthTilesRenderer extends TilesRendererWithInternals {
   /** The morph to follow. Null selects tiles for the globe only. */
   view: ViewMorph | null = null
+  protected readonly usedTiles = new UsedTiles()
+  override usedSet = this.usedTiles as unknown as Set<Tile>
+  /** The plugins and this renderer, last: what the stock renderer lists again for every hook of every tile. */
+  protected hookTargets: TilesPlugin[] = []
   protected readonly flatCameraInfo: FlatCameraInfo[] = []
   protected exaggerationValue = 1
   protected activeTilesVersionValue = 0
@@ -129,6 +159,81 @@ export class EarthTilesRenderer extends TilesRendererWithInternals {
   override setTileActive(tile: Tile, active: boolean): void {
     super.setTileActive(tile, active)
     this.activeTilesVersionValue++
+  }
+
+  /** Without the closure the stock method makes for every tile of a selection, before it sees there is nothing to do. @hot */
+  override ensureChildrenArePreprocessed(tile: Tile, forceImmediate?: boolean): void {
+    const children = tile.children as Tile[] | undefined
+
+    if (children === undefined) return
+
+    if (children.length === 0 || (children.at(-1) as { traversal?: object }).traversal !== undefined) return
+
+    super.ensureChildrenArePreprocessed(tile, forceImmediate)
+  }
+
+  /** Without the stock method's plugin list and closure per tile, unless a plugin takes part (`LoadRegionPlugin`). @hot */
+  override calculateTileViewErrorWithPlugin(tile: Tile, target: TileViewError): void {
+    if (this.errorFalloff > 0 || this.hasViewErrorPlugin()) super.calculateTileViewErrorWithPlugin(tile, target)
+    else this.calculateTileViewError(tile, target)
+  }
+
+  /** @hot */
+  protected hasViewErrorPlugin(): boolean {
+    const { plugins } = this
+
+    for (let index = 0; index < plugins.length; index++) if (plugins[index]!.calculateTileViewError !== undefined) return true
+
+    return false
+  }
+
+  /** @hot */
+  override invokeAllPlugins(visit: (plugin: TilesPlugin) => unknown): Promise<unknown[]> | null {
+    const targets = this.followPlugins()
+    let pending: unknown[] | null = null
+
+    for (let index = 0; index < targets.length; index++) {
+      const result = visit(targets[index]!)
+
+      if (isAnswer(result)) pending = appendTo(pending, result)
+    }
+
+    return pending === null ? null : Promise.all(pending)
+  }
+
+  /** @hot */
+  override invokeOnePlugin(visit: (plugin: TilesPlugin) => unknown): unknown {
+    const targets = this.followPlugins()
+
+    for (let index = 0; index < targets.length; index++) {
+      const result = visit(targets[index]!)
+
+      if (isAnswer(result)) return result
+    }
+
+    return null
+  }
+
+  /** `hookTargets`, listed again (into a new array: a hook may register plugins while one is read) when the plugins change. @hot */
+  protected followPlugins(): TilesPlugin[] {
+    const { plugins, hookTargets } = this
+    let isCurrent = hookTargets.length === plugins.length + 1
+
+    for (let index = 0; isCurrent && index < plugins.length; index++) isCurrent = plugins[index] === hookTargets[index]
+
+    return isCurrent ? hookTargets : this.listHookTargets()
+  }
+
+  protected listHookTargets(): TilesPlugin[] {
+    this.hookTargets = [...this.plugins, this]
+
+    return this.hookTargets
+  }
+
+  /** The stock renderer calls it right after each selection. @hot */
+  override removeUnusedPendingTiles(): void {
+    this.usedTiles.release(this.lruCache as unknown as TileCache)
+    if (this.loadingTiles.size > 0) super.removeUnusedPendingTiles()
   }
 
   /** How much terrain heights are scaled (see `Terrain.exaggeration`). Setting it refits every tile's bounding volume. */

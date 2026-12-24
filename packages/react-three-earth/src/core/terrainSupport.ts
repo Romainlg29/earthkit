@@ -97,6 +97,13 @@ export const prepareLoadedModels = (tiles: object, { terrainEdits, requestRender
   })
 }
 
+/** The events of a tiles renderer that ask for another `update` or render: 3DTilesRenderer leaves them untyped. @internal */
+export interface FrameRequestDispatcher {
+  addEventListener(type: string, listener: () => void): void
+  removeEventListener(type: string, listener: () => void): void
+  dispatchEvent(event: { type: string }): void
+}
+
 /** The buildings a map style overlay draws, if any. @internal */
 export const extrusionsOf = (overlay: unknown): Extrusions | null => {
   return (overlay as { extrusions?: Extrusions | null }).extrusions ?? null

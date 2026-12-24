@@ -1,5 +1,5 @@
 import type { Scene } from 'three'
-import { Color, Group, type Camera, type Object3D, type RenderTarget } from 'three'
+import { Color, Group, type Camera, type Object3D, type Raycaster, type RenderTarget, type Vector3 } from 'three'
 import type { NodeMaterial, WebGPURenderer } from 'three/webgpu'
 
 import type { DrapedLayerRegistry } from '../plugins/drapedLayers.js'
@@ -15,7 +15,9 @@ import type { BackgroundCompilationGroup } from './backgroundCompilation.js'
 import { SettledSelectionPlugin } from '../tiles/SettledSelectionPlugin.js'
 import { WaterInView } from '../tiles/WaterInView.js'
 import { budgetTiles, createTilesScene, extrusionsOf, prepareLoadedModels, recomposeScene, screenSymbolsOf, TERRAIN_LAYER } from './terrainSupport.js'
+import type { FrameRequestDispatcher } from './terrainSupport.js'
 import { TilesFadePlugin } from '../tiles/TilesFadePlugin.js'
+import { raycastTerrainTiles } from '../tiles/raycastTerrainTiles.js'
 import { TerrainShadingSet } from '../tiles/terrainMaterialSlots.js'
 import { nextTerrainVersion, TerrainHeights } from '../tiles/terrainHeights.js'
 import type { TerrainEditSet } from './terrainEdits.js'
@@ -62,11 +64,6 @@ const ROOT_LOADING = 2
 
 /** 3DTilesRenderer events asking for another `update` or render. */
 const FRAME_REQUEST_EVENTS = ['needs-update', 'needs-render', 'load-error'] as const
-
-interface FrameRequestDispatcher {
-  addEventListener(type: string, listener: () => void): void
-  removeEventListener(type: string, listener: () => void): void
-}
 
 /**
  * How `Terrain.renderTiles` draws the tiles: the node material every tile is drawn with, and the colour and alpha
@@ -217,7 +214,7 @@ export class Terrain implements AttributionProvider {
   protected handleGroundMoved(): void {
     this.visibleTilesVersionValue = nextTerrainVersion()
     this.updateRequested = true
-    ;(this.tiles as unknown as { dispatchEvent(event: { type: string }): void }).dispatchEvent({ type: 'needs-update' })
+    ;(this.tiles as unknown as FrameRequestDispatcher).dispatchEvent({ type: 'needs-update' })
   }
 
   /**
@@ -292,7 +289,7 @@ export class Terrain implements AttributionProvider {
   }
 
   protected requestRender(): void {
-    ;(this.tiles as unknown as { dispatchEvent(event: { type: string }): void }).dispatchEvent({ type: 'needs-render' })
+    ;(this.tiles as unknown as FrameRequestDispatcher).dispatchEvent({ type: 'needs-render' })
   }
 
   /** The draped layers (plugins) it draws above its imagery. `Earth.setTerrain` calls it. */
@@ -431,6 +428,15 @@ export class Terrain implements AttributionProvider {
    */
   sampleElevation(longitudeRadians: number, latitudeRadians: number): number | null {
     return this.heights.follow(this.tiles.visibleTiles, this.visibleTilesVersionValue).height(longitudeRadians, latitudeRadians, this.flatMap.exaggeration)
+  }
+
+  /**
+   * How far along a raycaster's ray it first meets the loaded terrain, as drawn on the globe (tiles off screen count), in
+   * scene units; the point is written to `target`. Infinity where it meets none. Allocates nothing, unlike three's
+   * `raycaster.intersectObject(terrain.object)`.
+   */
+  raycast(raycaster: Raycaster, target: Vector3): number {
+    return raycastTerrainTiles(this.tiles, this.flatMap, raycaster, target)
   }
 
   /**

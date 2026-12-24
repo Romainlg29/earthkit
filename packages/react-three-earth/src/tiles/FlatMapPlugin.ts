@@ -335,6 +335,13 @@ export class FlatMapPlugin implements FlatMorphHost {
     return true
   }
 
+  /** A tile mesh's geometry as drawn, its heights scaled by the exaggeration: what a raycast tests. */
+  raycastGeometry(geometry: BufferGeometry): BufferGeometry {
+    const { exaggeration } = this
+
+    return exaggeration === 1 ? geometry : (exaggeratedGeometry(geometry, exaggeration) ?? geometry)
+  }
+
   /** The tile group, which places tiles in ECEF (`FlatMorphHost`). */
   get frame(): Object3D | null {
     return this.tiles?.group ?? null
