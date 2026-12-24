@@ -87,12 +87,11 @@ export class WavePressure {
   setPose(pose: WavePressurePose): void {
     if (this.disposed) throw new Error('WavePressure: it was disposed; create another with `water.createWavePressure()`.')
 
-    const {
-      position: [longitudeDegrees, latitudeDegrees],
-      headingDegrees,
-    } = pose
+    const { position, headingDegrees } = pose
+    const longitudeDegrees = position[0]
+    const latitudeDegrees = position[1]
 
-    if (![longitudeDegrees, latitudeDegrees, headingDegrees].every(value => Number.isFinite(value))) {
+    if (!Number.isFinite(longitudeDegrees) || !Number.isFinite(latitudeDegrees) || !Number.isFinite(headingDegrees)) {
       throw new Error(`WavePressure: setPose needs a finite position and headingDegrees, got [${longitudeDegrees}, ${latitudeDegrees}] and ${headingDegrees}.`)
     }
 

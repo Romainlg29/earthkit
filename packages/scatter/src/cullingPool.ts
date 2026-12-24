@@ -88,7 +88,9 @@ export class CullingPool {
   protected workCount = 0
   /** The queue last culled (its work and the queued tiles' model-views), to skip a frame that changes nothing. */
   protected lastWork = new Uint32Array(0)
+  protected lastWorkLength = 0
   protected lastViews = new Float32Array(0)
+  protected lastViewsLength = 0
   protected viewsThisFrame = new Float32Array(64 * 16)
   protected viewCount = 0
 
@@ -240,20 +242,36 @@ export class CullingPool {
    * @hot
    */
   queueChanged(): boolean {
-    const work = (this.work.array as Uint32Array).subarray(0, this.workCount * 4)
-    const views = this.viewsThisFrame.subarray(0, this.viewCount * 16)
-    let changed = work.length !== this.lastWork.length || views.length !== this.lastViews.length
+    const work = this.work.array as Uint32Array
+    const views = this.viewsThisFrame
+    const workLength = this.workCount * 4
+    const viewsLength = this.viewCount * 16
+    let changed = workLength !== this.lastWorkLength || viewsLength !== this.lastViewsLength
 
-    for (let index = 0; !changed && index < work.length; index++) changed = work[index] !== this.lastWork[index]
+    for (let index = 0; !changed && index < workLength; index++) changed = work[index] !== this.lastWork[index]
 
-    for (let index = 0; !changed && index < views.length; index++) changed = views[index] !== this.lastViews[index]
+    for (let index = 0; !changed && index < viewsLength; index++) changed = views[index] !== this.lastViews[index]
 
-    if (changed) {
-      this.lastWork = work.slice()
-      this.lastViews = views.slice()
-    }
+    if (changed) this.keepQueue(work, workLength, views, viewsLength)
 
     return changed
+  }
+
+  /**
+   * Copies this frame's queue into the arrays of the last one, which only grow: a moving camera changes it every frame.
+   * @hot
+   */
+  protected keepQueue(work: Uint32Array, workLength: number, views: Float32Array, viewsLength: number): void {
+    if (this.lastWork.length < workLength) this.lastWork = new Uint32Array(work.length)
+
+    if (this.lastViews.length < viewsLength) this.lastViews = new Float32Array(views.length)
+
+    for (let index = 0; index < workLength; index++) this.lastWork[index] = work[index]!
+
+    for (let index = 0; index < viewsLength; index++) this.lastViews[index] = views[index]!
+
+    this.lastWorkLength = workLength
+    this.lastViewsLength = viewsLength
   }
 
   /** @hot */

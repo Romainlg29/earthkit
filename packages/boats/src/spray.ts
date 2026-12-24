@@ -33,6 +33,9 @@ export interface SprayLaunch {
   sizeMeters: number
 }
 
+/** The velocity each axis relaxes to, m/s: scratch of `SprayParticles.step`. */
+const axisTargets = new Float64Array(3)
+
 /**
  * Spray drops as clumps on the CPU: thrown ballistically, slowed towards the wind by air drag, growing as they spread and
  * gone when they fall back below the water. A few hundred per boat cost a few microseconds a frame and work on WebGL2 too.
@@ -106,7 +109,10 @@ export class SprayParticles {
     // Exact for linear drag over the step: v relaxes to the wind (and to the fall's terminal speed) as e^(-k t).
     const kept = Math.exp(-BOAT_SPRAY_DRAG_PER_SECOND * step)
     const travelled = (1 - kept) / BOAT_SPRAY_DRAG_PER_SECOND
-    const terminal = -WAVE_INTERACTION_GRAVITY / BOAT_SPRAY_DRAG_PER_SECOND
+
+    axisTargets[0] = windEast
+    axisTargets[1] = windNorth
+    axisTargets[2] = -WAVE_INTERACTION_GRAVITY / BOAT_SPRAY_DRAG_PER_SECOND
     const { positions, velocities, ages, sizes, seeds } = this
     let index = 0
 
@@ -114,7 +120,7 @@ export class SprayParticles {
       const offset = index * 3
 
       for (let axis = 0; axis < 3; axis++) {
-        const target = axis === 0 ? windEast : axis === 1 ? windNorth : terminal
+        const target = axisTargets[axis]!
         const velocity = velocities[offset + axis]!
 
         positions[offset + axis]! += target * step + (velocity - target) * travelled

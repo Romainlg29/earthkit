@@ -448,6 +448,7 @@ export class ObjectShadowMap {
     const texelMeters = (2 * placement.extent) / this.mapSizeValue
 
     cascade.animated = false
+    drawnFrom.placeToleranceMeters = texelMeters * MOVE_TEXELS
     drawnFrom.begin()
     for (let index = 0; index < this.casters.length; index++) {
       const caster = this.casters.at(index)
@@ -455,7 +456,7 @@ export class ObjectShadowMap {
       if (!this.reaches(cascade, caster)) continue
 
       cascade.animated ||= caster.animated
-      followCaster(caster, drawnFrom, texelMeters * MOVE_TEXELS)
+      followCaster(caster, drawnFrom)
     }
 
     // Ends the list with what is no mesh's id, so that one caster fewer shows.

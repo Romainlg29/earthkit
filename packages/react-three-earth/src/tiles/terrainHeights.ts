@@ -54,8 +54,11 @@ let latestTerrainVersion = 0
  */
 export const nextTerrainVersion = (): number => ++latestTerrainVersion
 
-/** The point being read, set by `TerrainHeights`: scratch, so a read allocates nothing. */
-const query = { longitude: 0, latitude: 0, exaggeration: 1 }
+/**
+ * The point being read, set by `TerrainHeights`, and the height found there: fields, since V8 allocates each fraction
+ * handed to, or returned by, a function it does not inline, thousands of times a frame here.
+ */
+const query = { longitude: 0, latitude: 0, exaggeration: 1, heightMeters: 0 }
 
 /** A triangle of a tile mesh (its vertex indices) and a point's barycentric weights in it. */
 interface WeightedTriangle {
@@ -127,7 +130,7 @@ export class TerrainHeights {
 
     if (found.mesh === null || found.grid === null) return null
 
-    return sampleMesh(found.mesh!, found.grid)
+    return sampleMesh(found.mesh!, found.grid) ? query.heightMeters : null
   }
 
   /**
@@ -250,11 +253,11 @@ const findMesh = (scene: Object3D): Mesh | null => {
 }
 
 /**
- * The height at `query` on a tile's mesh.
+ * Writes the height at `query` on a tile's mesh to it; false when no triangle holds the point.
  *
  * @hot
  */
-const sampleMesh = (mesh: Mesh, grid: TriangleGrid): number | null => {
+const sampleMesh = (mesh: Mesh, grid: TriangleGrid): boolean => {
   const { geometry } = mesh
   const { longitude, latitude } = query
   const column = Math.min(GRID_SIZE - 1, Math.max(0, Math.floor((longitude - grid.west) / grid.cellWidth)))
@@ -279,12 +282,14 @@ const sampleMesh = (mesh: Mesh, grid: TriangleGrid): number | null => {
       continue
     }
 
-    return interpolateHeight(mesh, grid, holding)
+    interpolateHeight(mesh, grid, holding)
+
+    return true
   }
 
-  if (!hasNearest) return null
+  if (hasNearest) interpolateHeight(mesh, grid, nearest)
 
-  return interpolateHeight(mesh, grid, nearest)
+  return hasNearest
 }
 
 /**
@@ -332,23 +337,27 @@ const copyTriangle = (source: WeightedTriangle, target: WeightedTriangle): void 
 }
 
 /**
- * The height at the weighted triangle's point: interpolated in ECEF, then lifted by the exaggeration.
+ * Writes the height at the weighted triangle's point to `query`: interpolated in ECEF, then lifted by the exaggeration.
  *
  * @hot
  */
-const interpolateHeight = (mesh: Mesh, grid: TriangleGrid, { index0, index1, index2, weight0, weight1, weight2 }: WeightedTriangle): number => {
+const interpolateHeight = (mesh: Mesh, grid: TriangleGrid, { index0, index1, index2, weight0, weight1, weight2 }: WeightedTriangle): void => {
   const positions = mesh.geometry.getAttribute('position')
 
   vertexA.fromBufferAttribute(positions, index0)
   vertexB.fromBufferAttribute(positions, index1)
   vertexC.fromBufferAttribute(positions, index2)
-  vertex.set(0, 0, 0).addScaledVector(vertexA, weight0).addScaledVector(vertexB, weight1).addScaledVector(vertexC, weight2).applyMatrix4(mesh.matrixWorld)
+  vertex.x = vertexA.x * weight0 + vertexB.x * weight1 + vertexC.x * weight2
+  vertex.y = vertexA.y * weight0 + vertexB.y * weight1 + vertexC.y * weight2
+  vertex.z = vertexA.z * weight0 + vertexB.z * weight1 + vertexC.z * weight2
+  vertex.applyMatrix4(mesh.matrixWorld)
   earthCenteredToGeodetic(vertex.x, vertex.y, vertex.z, geodetic)
-  if (query.exaggeration === 1) return geodetic.heightMeters
+  query.heightMeters = geodetic.heightMeters
+  if (query.exaggeration === 1) return
 
   const { heights } = grid
 
-  return geodetic.heightMeters + (query.exaggeration - 1) * (heights[index0]! * weight0 + heights[index1]! * weight1 + heights[index2]! * weight2)
+  query.heightMeters += (query.exaggeration - 1) * (heights[index0]! * weight0 + heights[index1]! * weight1 + heights[index2]! * weight2)
 }
 
 const projectVertices = (positions: BufferAttribute | InterleavedBufferAttribute, matrixWorld: Matrix4, west: number, east: number) => {

@@ -55,8 +55,8 @@ interface TrackedBody {
   range: PatchRange | null
   /** Whether it is frozen for want of ground. */
   held: boolean
-  /** The height of the ground it was last over; null before any. */
-  groundUpMeters: number | null
+  /** The height of the ground it was last over; NaN before any (null would allocate each height written). */
+  groundUpMeters: number
 }
 
 /**
@@ -134,7 +134,7 @@ export class GroundCollision<Collider = unknown> implements EarthPlugin {
   uninstall(): void {
     for (const tracked of this.bodies.values()) {
       tracked.range = null
-      tracked.groundUpMeters = null
+      tracked.groundUpMeters = Number.NaN
       this.setHeld(tracked, false)
     }
 
@@ -159,7 +159,7 @@ export class GroundCollision<Collider = unknown> implements EarthPlugin {
       rangePosition: new Vector3(),
       range: null,
       held: false,
-      groundUpMeters: null,
+      groundUpMeters: Number.NaN,
     }
 
     this.bodies.set(body, tracked)
@@ -239,7 +239,7 @@ export class GroundCollision<Collider = unknown> implements EarthPlugin {
     }
 
     // High over ground that is not loaded, a flying body goes on; low, it would fall through.
-    this.setHeld(tracked, tracked.groundUpMeters === null || position.z - tracked.groundUpMeters < tracked.radiusMeters)
+    this.setHeld(tracked, Number.isNaN(tracked.groundUpMeters) || position.z - tracked.groundUpMeters < tracked.radiusMeters)
   }
 
   /** Chooses the patches near a body again once it moved a quarter of a patch, so a body on a border keeps them. @hot */
