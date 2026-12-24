@@ -25,7 +25,8 @@ const pyramidFor = (
     camera,
     widthPixels: WIDTH,
     heightPixels: HEIGHT,
-    toScenePosition: (longitude, latitude, target) => WGS84_ELLIPSOID.getCartographicToPosition(latitude, longitude, 0, target) as Vector3,
+    toScenePosition: ({ longitudeRadians, latitudeRadians, heightMeters }, target) =>
+      WGS84_ELLIPSOID.getCartographicToPosition(latitudeRadians, longitudeRadians, heightMeters, target) as Vector3,
     visibleCap: horizonCap(cameraPosition),
     cameraHeightMeters: (WGS84_ELLIPSOID.getPositionToCartographic(cameraPosition, createCartographicTarget()) as { height: number }).height,
     maximumZoom: 22,

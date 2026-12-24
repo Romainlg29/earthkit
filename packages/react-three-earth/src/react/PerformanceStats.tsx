@@ -1,4 +1,4 @@
-import { useFrame, useThree } from '@react-three/fiber/extension'
+import { useThree } from '@react-three/fiber/extension'
 import { useEffect, useLayoutEffect, useState } from 'react'
 import type { WebGPURenderer } from 'three/webgpu'
 
@@ -6,6 +6,7 @@ import type { EarthInspection } from '../core/Earth.js'
 import { PerformanceMonitor, type PerformanceSample } from '../core/PerformanceMonitor.js'
 import { useEarth } from './context.js'
 import { useInstance } from './useInstance.js'
+import { useFrameJob } from './useFrameJob.js'
 
 /**
  * The props of `<PerformanceStats>`: how often it refreshes and which corner it sits in.
@@ -86,9 +87,9 @@ export const usePerformanceMonitor = (): PerformanceMonitor => {
   }, [monitor])
 
   // No ids: the scheduler generates unique ones, so several monitors can coexist.
-  useFrame(() => monitor.beginFrame(), { phase: 'start' })
-  useFrame(() => monitor.markRenderStart(), { phase: 'update', after: 'earth:update' })
-  useFrame(() => monitor.endFrame(), { phase: 'finish' })
+  useFrameJob(() => monitor.beginFrame(), { phase: 'start' })
+  useFrameJob(() => monitor.markRenderStart(), { phase: 'update', after: 'earth:update' })
+  useFrameJob(() => monitor.endFrame(), { phase: 'finish' })
 
   return monitor
 }

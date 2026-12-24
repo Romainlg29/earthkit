@@ -4,7 +4,7 @@ import type { MeshBasicNodeMaterial } from 'three/webgpu'
 import { BackgroundCompilationGroup, waitingForFirstDraw } from '../../core/backgroundCompilation.js'
 import { screenClipPlane, setScreenClipMask } from '../../core/screenClip.js'
 import type { SymbolEffectDefinition, SymbolEffectRegistry } from '../../plugins/symbolEffects.js'
-import { computeViewTilePyramid } from '../CameraTilePyramid.js'
+import { ViewTilePyramid } from '../CameraTilePyramid.js'
 import { holdTile, refreshTiles, releaseLeases, tilesOverlap, type LeasedTilesOwner } from '../leasedTiles.js'
 import type { MapStyleSummary, ScreenLabelHit, SymbolMesh, TileRequest } from '../worker/types.js'
 import { LabelProjector } from './LabelProjector.js'
@@ -73,6 +73,10 @@ export class ScreenSymbols {
   /** Hides labels behind terrain at each placement. */
   protected readonly occlusion = new TerrainOcclusion()
   protected requestedKeys = new Set<string>()
+  protected readonly pyramid = new ViewTilePyramid()
+  /** What `requestedKeys` was made from. */
+  protected requestedPyramid: ViewTilePyramid['tiles'] | null = null
+  protected requestedSummary: MapStyleSummary | null = null
   protected lastPyramidMilliseconds = -Infinity
   protected lastPlacementMilliseconds = -Infinity
   /** Something changed since the last placement: tiles, heights, the camera. */
@@ -423,14 +427,19 @@ export class ScreenSymbols {
 
   /** Asks for the pyramid's tiles of every source, keeping tiles already held. */
   protected requestTiles(frame: SymbolFrame, summary: MapStyleSummary): void {
-    const pyramid = computeViewTilePyramid({
+    const pyramid = this.pyramid.follow({
       camera: frame.camera,
       widthPixels: frame.widthPixels,
       heightPixels: frame.heightPixels,
       view: frame.view,
       maximumZoom: this.host.maximumZoom,
       groundHeightMeters: frame.centerHeightMeters,
-    })
+    }).tiles
+
+    if (pyramid === this.requestedPyramid && summary === this.requestedSummary && !this.tilesChanged) return
+
+    this.requestedPyramid = pyramid
+    this.requestedSummary = summary
     const requests = symbolTileRequests(pyramid, summary)
 
     for (const [key, request] of requests) if (!this.tiles.has(key)) this.addTile(key, request)

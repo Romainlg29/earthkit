@@ -4,7 +4,7 @@ import { BackgroundCompilationGroup, waitingForFirstDraw } from '../../core/back
 import { screenClipPlane, setScreenClipMask } from '../../core/screenClip.js'
 import type { FlatMorphHost } from '../../tiles/FlatMapPlugin.js'
 import type { ViewMorph } from '../../view/ViewMorph.js'
-import { computeViewTilePyramid, tileRowToLatitude } from '../CameraTilePyramid.js'
+import { ViewTilePyramid, tileRowToLatitude } from '../CameraTilePyramid.js'
 import { holdTile, refreshTiles, releaseLeases, tilesOverlap, type LeasedTilesOwner } from '../leasedTiles.js'
 import type { Lease } from '../RefCountedCache.js'
 import type { SymbolFrame } from '../symbols/ScreenSymbols.js'
@@ -57,9 +57,12 @@ export interface ExtrusionsHost {
   acquireExtrusionTile(request: TileRequest): Lease<{ bucket: TileBucket }>
 }
 
+/** The pyramid of a style without buildings. Never written. */
+const NO_TILES: ViewTilePyramid['tiles'] = []
+
 /**
  * `fill-extrusion` layers as real 3D buildings (MapLibre's 3D buildings), for a map style source. Building tiles come
- * from the camera (`computeViewTilePyramid`), never overlapping; each building stands on the lowest terrain under its
+ * from the camera (`ViewTilePyramid`), never overlapping; each building stands on the lowest terrain under its
  * footprint, heights follow the camera's zoom, and the meshes morph to the flat map with the terrain. Lit and hazed
  * like the ground; translucent layers draw a depth pass first, as MapLibre. The 3d-buildings skill explains the rest.
  */
@@ -83,6 +86,10 @@ export class Extrusions implements FlatMorphHost {
   /** The lights in the buildings' windows at night (`MapStyleSource.windowLights`). */
   readonly windows = new BuildingWindows(() => this.requestFrame?.())
   protected requestedKeys = new Set<string>()
+  protected readonly pyramid = new ViewTilePyramid()
+  /** What `requestedKeys` was made from. */
+  protected requestedPyramid: ViewTilePyramid['tiles'] | null = null
+  protected requestedSummary: MapStyleSummary | null = null
   protected lastPyramidMilliseconds = -Infinity
   protected pyramidDue = true
   /** Some standing buildings wait to read the ground again since the terrain changed: frames are asked for until they do. */
@@ -227,37 +234,44 @@ export class Extrusions implements FlatMorphHost {
    */
   protected requestTiles(frame: ExtrusionFrame, summary: MapStyleSummary): void {
     const layers = summary.extrusionLayers ?? []
+    const pyramid = layers.length === 0 ? NO_TILES : this.followPyramid(frame)
+
+    if (pyramid === this.requestedPyramid && summary === this.requestedSummary && !this.tilesChanged) return
+
+    this.requestedPyramid = pyramid
+    this.requestedSummary = summary
     const requested = new Set<string>()
 
-    if (layers.length > 0) {
-      const pyramid = computeViewTilePyramid({
-        camera: frame.camera,
-        widthPixels: frame.widthPixels,
-        heightPixels: frame.heightPixels,
-        view: frame.view,
-        maximumZoom: this.host.maximumZoom,
-        groundHeightMeters: frame.centerHeightMeters,
-        marginMeters: SHADOW_MARGIN_METERS,
-      })
+    for (const source of summary.sources) {
+      const sourceLayers = layers.filter(layer => layer.source === source.id)
 
-      for (const source of summary.sources) {
-        const sourceLayers = layers.filter(layer => layer.source === source.id)
+      if (sourceLayers.length === 0 || (source.type !== undefined && source.type !== 'vector')) continue
 
-        if (sourceLayers.length === 0 || (source.type !== undefined && source.type !== 'vector')) continue
+      const dataTiles = collectDataTiles(pyramid, source, sourceLayers)
 
-        const dataTiles = collectDataTiles(pyramid, source, sourceLayers)
+      for (const request of dataTiles.values()) {
+        const key = extrusionTileKey(request)
 
-        for (const request of dataTiles.values()) {
-          const key = extrusionTileKey(request)
-
-          requested.add(key)
-          if (!this.tiles.has(key)) this.addTile(key, request)
-        }
+        requested.add(key)
+        if (!this.tiles.has(key)) this.addTile(key, request)
       }
     }
 
     this.requestedKeys = requested
     this.statistics.tilesRequested = requested.size
+  }
+
+  /** The camera's tiles, a margin around the view included for the shadows that reach into it. */
+  protected followPyramid(frame: ExtrusionFrame): ViewTilePyramid['tiles'] {
+    return this.pyramid.follow({
+      camera: frame.camera,
+      widthPixels: frame.widthPixels,
+      heightPixels: frame.heightPixels,
+      view: frame.view,
+      maximumZoom: this.host.maximumZoom,
+      groundHeightMeters: frame.centerHeightMeters,
+      marginMeters: SHADOW_MARGIN_METERS,
+    }).tiles
   }
 
   protected addTile(key: string, request: TileRequest): void {
