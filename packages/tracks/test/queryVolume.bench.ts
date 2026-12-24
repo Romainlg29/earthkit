@@ -1,7 +1,8 @@
 import { BoxGeometry, Mesh, MeshBasicMaterial } from 'three'
 import { describe, test } from 'vitest'
 
-import { queryVolume, TrackClock, Tracks, type BoxVolume, type PositionColumns } from '../src/index.js'
+import { queryVolume, TrackClock, Tracks, type BoxVolume, type GeographicVolume, type PositionColumns } from '../src/index.js'
+import { VolumeTest } from '../src/queryVolume.js'
 
 const HUBS = [
   [2, 49],
@@ -39,11 +40,52 @@ const createTraffic = (count: number): Required<PositionColumns> => {
   return traffic
 }
 
+interface Region {
+  volume: GeographicVolume
+  box: BoxVolume
+}
+
+/** An outline of uneven sides around a place, between two heights, and the box around it. */
+const createRegion = (longitude: number, latitude: number, radiusDegrees: number, sides: number): Region => {
+  const outline = Array.from({ length: sides }, (_unused, side) => {
+    const angle = (side / sides) * 2 * Math.PI
+    const radius = radiusDegrees * (0.8 + 0.2 * Math.sin(side * 1.7))
+
+    return [longitude + radius * Math.cos(angle), latitude + radius * Math.sin(angle)]
+  })
+  const heights = { minimumHeightMeters: 5000, maximumHeightMeters: 11_000 }
+
+  return {
+    volume: { polygon: { type: 'Polygon', coordinates: [outline] }, ...heights },
+    box: {
+      westDegrees: longitude - radiusDegrees,
+      southDegrees: latitude - radiusDegrees,
+      eastDegrees: longitude + radiusDegrees,
+      northDegrees: latitude + radiusDegrees,
+      ...heights,
+    },
+  }
+}
+
+/** One polygon each: an airspace sector, a country drawn coarsely and finely. */
+const POLYGONS = {
+  'a sector of 24 sides': createRegion(2, 49, 1.5, 24),
+  'a country of 100 sides': createRegion(2, 49, 6, 100),
+  'a country of 5000 sides': createRegion(2, 49, 6, 5000),
+}
+/** Sectors around the hubs, where the traffic is. */
+const SECTORS = Array.from({ length: 1000 }, (_unused, index) => {
+  const [longitude, latitude] = HUBS[index % HUBS.length]!
+
+  return createRegion(longitude + ((index * 7) % 23) - 11, latitude + ((index * 5) % 17) - 8, 1.5, 24)
+})
+
 /** The alternative the scan is measured against: positions sorted into cells of 2 degrees by 2500 m, built again at every update. */
 class Grid {
   protected readonly starts = new Uint32Array(180 * 90 * 6 + 1)
   protected readonly cells: Uint32Array
   protected readonly sorted: Uint32Array
+  protected readonly test = new VolumeTest()
 
   constructor(protected readonly positions: Required<PositionColumns>) {
     this.cells = new Uint32Array(positions.count)
@@ -68,30 +110,25 @@ class Grid {
     for (let index = count - 1; index >= 0; index--) this.sorted[--this.starts[this.cells[index]!]!] = index
   }
 
-  query(
-    { westDegrees, southDegrees, eastDegrees, northDegrees, minimumHeightMeters = -Infinity, maximumHeightMeters = Infinity }: BoxVolume,
-    target: Uint32Array,
-  ): number {
+  /** `box` holds the volume: the cells to look in. */
+  query(volume: GeographicVolume, box: BoxVolume, target: Uint32Array): number {
     const { longitudesDegrees, latitudesDegrees, heightsMeters } = this.positions
-    const lastRow = Math.min(Math.floor((northDegrees + 90) / 2), 89)
-    const lastColumn = Math.min(Math.floor((eastDegrees + 180) / 2), 179)
-    const lowest = this.layerAt(minimumHeightMeters)
-    const highest = this.layerAt(maximumHeightMeters)
+    const lastRow = Math.min(Math.floor((box.northDegrees + 90) / 2), 89)
+    const lastColumn = Math.min(Math.floor((box.eastDegrees + 180) / 2), 179)
+    const lowest = this.layerAt(box.minimumHeightMeters ?? -Infinity)
+    const highest = this.layerAt(box.maximumHeightMeters ?? Infinity)
     let found = 0
 
-    for (let row = Math.floor((southDegrees + 90) / 2); row <= lastRow; row++) {
-      for (let column = Math.floor((westDegrees + 180) / 2); column <= lastColumn; column++) {
+    this.test.set(volume)
+    for (let row = Math.floor((box.southDegrees + 90) / 2); row <= lastRow; row++) {
+      for (let column = Math.floor((box.westDegrees + 180) / 2); column <= lastColumn; column++) {
         const cell = (row * 180 + column) * 6
+        const end = this.starts[cell + highest + 1]!
 
-        for (let place = this.starts[cell + lowest]!; place < this.starts[cell + highest + 1]!; place++) {
+        for (let place = this.starts[cell + lowest]!; place < end; place++) {
           const index = this.sorted[place]!
-          const longitude = longitudesDegrees[index]!
-          const latitude = latitudesDegrees[index]!
-          const height = heightsMeters[index]!
 
-          if (latitude < southDegrees || latitude > northDegrees || longitude < westDegrees || longitude > eastDegrees) continue
-
-          if (height >= minimumHeightMeters && height <= maximumHeightMeters) target[found++] = index
+          if (this.test.contains(longitudesDegrees[index]!, latitudesDegrees[index]!, heightsMeters[index]!)) target[found++] = index
         }
       }
     }
@@ -116,11 +153,11 @@ describe.each([10_000, 100_000, 1_000_000])('%i positions', count => {
   for (const [name, volume] of Object.entries<BoxVolume>(VOLUMES)) {
     test(`a query of ${name}`, async ({ bench }) => {
       grid.build()
-      if (grid.query(volume, target) !== queryVolume(volume, traffic, target)) throw new Error('The grid and the scan disagree.')
+      if (grid.query(volume, volume, target) !== queryVolume(volume, traffic, target)) throw new Error('The grid and the scan disagree.')
 
       await bench.compare(
         bench('queryVolume', () => void queryVolume(volume, traffic, target)),
-        bench('built grid', () => void grid.query(volume, target)),
+        bench('built grid', () => void grid.query(volume, volume, target)),
         BENCH_OPTIONS,
       )
     })
@@ -129,6 +166,43 @@ describe.each([10_000, 100_000, 1_000_000])('%i positions', count => {
   test('a query of 500 km around Paris', async ({ bench }) => {
     await bench('queryVolume', () => void queryVolume({ center: [2.35, 48.86], radiusMeters: 500_000 }, traffic, target)).run(BENCH_OPTIONS)
   })
+})
+
+describe.each([10_000, 100_000, 1_000_000])('polygons, %i positions', count => {
+  const traffic = createTraffic(count)
+  const target = new Uint32Array(count)
+  const grid = new Grid(traffic)
+
+  for (const [name, { volume, box }] of Object.entries(POLYGONS)) {
+    test(`a query of ${name}`, async ({ bench }) => {
+      grid.build()
+      if (grid.query(volume, box, target) !== queryVolume(volume, traffic, target)) throw new Error('The grid and the scan disagree.')
+
+      await bench.compare(
+        bench('queryVolume', () => void queryVolume(volume, traffic, target)),
+        bench('built grid', () => void grid.query(volume, box, target)),
+        BENCH_OPTIONS,
+      )
+    })
+  }
+
+  for (const sectorCount of [1, 10, 100, 1000]) {
+    test(`an update of the positions, then ${sectorCount} sectors`, async ({ bench }) => {
+      const sectors = SECTORS.slice(0, sectorCount)
+      const options = { time: 200, iterations: 8, warmupTime: 50, warmupIterations: 2 }
+
+      await bench('built grid', () => {
+        grid.build()
+        for (const { volume, box } of sectors) grid.query(volume, box, target)
+      }).run(options)
+      // Its time grows with the sectors: a thousand over a million positions would take seconds a run.
+      if (sectorCount * count > 100_000_000) return
+
+      await bench('queryVolume', () => {
+        for (const { volume } of sectors) queryVolume(volume, traffic, target)
+      }).run(options)
+    })
+  }
 })
 
 describe('10000 objects of a Tracks', () => {

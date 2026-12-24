@@ -159,6 +159,127 @@ describe('queryVolume in a sphere', () => {
   })
 })
 
+const at = (...positions: Array<[number, number]>) => positions.map(([longitude, latitude]) => [longitude, latitude, 1000] as const)
+const inside = (coordinates: Array<Array<[number, number]>>, ...positions: Array<[number, number]>) =>
+  find({ polygon: { type: 'Polygon', coordinates } }, at(...positions))
+const square = (west: number, south: number, size: number): Array<[number, number]> => [
+  [west, south],
+  [west + size, south],
+  [west + size, south + size],
+  [west, south + size],
+  [west, south],
+]
+
+describe('queryVolume in a polygon', () => {
+  it('leaves out its holes, and what is above or below', () => {
+    const polygon = { type: 'Polygon' as const, coordinates: [square(0, 0, 10), square(4, 4, 2)] }
+
+    expect(find({ polygon }, at([1, 1], [5, 5], [11, 5], [5, 7]))).toEqual([0, 3])
+    expect(find({ polygon, minimumHeightMeters: 1001 }, at([1, 1]))).toEqual([])
+    expect(find({ polygon, maximumHeightMeters: 1000 }, at([1, 1]))).toEqual([0])
+  })
+})
+
+describe('a polygon round the Earth', () => {
+  it('crosses the antimeridian, in one outline however written or cut in two', () => {
+    const positions = at([175, 5], [-175, 5], [185, 5], [180, 5], [-180, 5], [165, 5], [-165, 5], [0, 5])
+    const wrapped = square(170, 0, 20).map(([longitude, latitude]): [number, number] => [longitude > 180 ? longitude - 360 : longitude, latitude])
+    const coordinates = [[square(170, 0, 10)], [square(-180, 0, 10)]]
+
+    for (const outline of [square(170, 0, 20), square(-190, 0, 20), wrapped]) {
+      expect(find({ polygon: { type: 'Polygon', coordinates: [outline] } }, positions)).toEqual([0, 1, 2, 3, 4])
+    }
+
+    expect(find({ polygon: { type: 'MultiPolygon', coordinates } }, positions)).toEqual([0, 1, 2, 3, 4])
+  })
+
+  it('holds the pole its outline goes round', () => {
+    const round = [0, 90, 180, -90, 0]
+
+    for (const pole of [90, -90]) {
+      const ring = round.map((longitude): [number, number] => [longitude, pole - Math.sign(pole) * 20])
+      const north = Math.sign(pole)
+
+      for (const outline of [ring, ring.toReversed()]) {
+        expect(inside([outline], [10, 80 * north], [-170, 89 * north], [0, 75 * north], [10, 60 * north], [10, -80 * north], [30, pole])).toEqual([0, 1, 2, 5])
+      }
+    }
+  })
+})
+
+describe('the sides of a polygon', () => {
+  it('finds what a test of every side finds, in outlines of many sides', () => {
+    const random = createRandom(11)
+
+    for (const sides of [3, 4, 7, 60, 3000]) {
+      const outline = Array.from({ length: sides }, (_unused, side): [number, number] => {
+        const angle = (side / sides) * 2 * Math.PI
+        const radius = 5 + random() * 10
+
+        return [20 + radius * Math.cos(angle), 40 + radius * Math.sin(angle)]
+      })
+      const positions = Array.from({ length: 5000 }, () => [5 + random() * 30, 25 + random() * 30, 0] as const)
+      const expected = positions.flatMap(([longitude, latitude], index) => {
+        let isInside = false
+
+        for (let side = 0; side < sides; side++) {
+          const [fromX, fromY] = outline[side]!
+          const [toX, toY] = outline[(side + 1) % sides]!
+
+          if (fromY > latitude !== toY > latitude && longitude < ((toX - fromX) * (latitude - fromY)) / (toY - fromY) + fromX) isInside = !isInside
+        }
+
+        return isInside ? [index] : []
+      })
+
+      expect(expected.length).toBeGreaterThan(100)
+      expect(find({ polygon: { type: 'Polygon', coordinates: [outline] } }, positions)).toEqual(expected)
+    }
+  })
+})
+
+describe('a polygon without an area', () => {
+  it('is empty without an outline, and refuses one that is not finite', () => {
+    expect(inside([], [0, 0])).toEqual([])
+    expect(
+      inside(
+        [
+          [
+            [0, 0],
+            [1, 1],
+          ],
+        ],
+        [0.5, 0.5],
+      ),
+    ).toEqual([])
+    expect(find({ polygon: { type: 'MultiPolygon', coordinates: [] } }, at([0, 0]))).toEqual([])
+    expect(() =>
+      inside(
+        [
+          [
+            [0, 0],
+            [1, 0],
+            [Number.NaN, 1],
+          ],
+        ],
+        [0, 0],
+      ),
+    ).toThrow(/finite positions, got \[NaN, 1\]/)
+    expect(() =>
+      inside(
+        [
+          [
+            [Number.NaN, 0],
+            [1, 0],
+            [1, 1],
+          ],
+        ],
+        [0, 0],
+      ),
+    ).toThrow(/finite positions/)
+  })
+})
+
 describe('what queryVolume refuses', () => {
   it('says what to change', () => {
     const box = { westDegrees: 0, southDegrees: 0, eastDegrees: 1, northDegrees: 1 }
@@ -195,6 +316,21 @@ describe('Tracks.queryVolume', () => {
     expect(tracks.queryVolume(box)).toEqual(['crossing', 'parked'])
     expect(tracks.queryVolume({ ...box, minimumHeightMeters: 100 })).toEqual(['crossing'])
     expect(tracks.queryVolume({ center: [0.5, 0, 9000], radiusMeters: 1000 })).toEqual(['crossing'])
+    expect(
+      tracks.queryVolume({
+        polygon: {
+          type: 'Polygon',
+          coordinates: [
+            [
+              [0, -1],
+              [1, -1],
+              [0.5, 1],
+            ],
+          ],
+        },
+        minimumHeightMeters: 100,
+      }),
+    ).toEqual(['crossing'])
     clock.seek(30)
     expect(tracks.queryVolume(box)).toEqual(['parked'])
   })

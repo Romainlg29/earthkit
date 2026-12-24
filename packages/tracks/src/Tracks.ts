@@ -385,7 +385,7 @@ export class Tracks implements EarthPlugin {
 
   /**
    * The ids of the objects in a volume at the clock's time, written into `target` from its start: a longitude-latitude box
-   * between two heights, or a sphere. Heights are above the setting's `heightReference`, as in `getState`. Objects hidden
+   * between two heights, a polygon between two heights, or a sphere. Heights are above the setting's `heightReference`, as in `getState`. Objects hidden
    * outside their samples (`showOutsideSamples: false`) are left out.
    *
    * @example

@@ -17,6 +17,7 @@ sources:
   - 'Romainlg29/earthkit:packages/tracks/src/TrackClock.ts'
   - 'Romainlg29/earthkit:packages/tracks/src/trackTrails.ts'
   - 'Romainlg29/earthkit:packages/tracks/src/queryVolume.ts'
+  - 'Romainlg29/earthkit:packages/tracks/src/polygonTest.ts'
   - 'Romainlg29/earthkit:packages/tracks/src/react/index.tsx'
   - 'Romainlg29/earthkit:apps/playground/src/examples/TracksExample.tsx'
 requires:
@@ -150,6 +151,16 @@ const ids: string[] = []
 /** Reuses one array between calls. */
 export const countCruisingOverFrance = (aircraft: Tracks): number =>
   aircraft.queryVolume({ westDegrees: -5, southDegrees: 42, eastDegrees: 9, northDegrees: 51, minimumHeightMeters: 8000 }, ids).length
+```
+
+A region of any outline, such as an airspace, is a GeoJSON `Polygon` or `MultiPolygon` geometry between two heights. Holes are outside. Its sides run
+straight in longitude and latitude, not along great circles, and the short way round: put points along a side of more than 180°.
+
+```ts
+import type { PolygonGeometry, Tracks } from '@earthkit/tracks'
+
+export const findInAirspace = (aircraft: Tracks, polygon: PolygonGeometry, floorMeters: number, ceilingMeters: number): string[] =>
+  aircraft.queryVolume({ polygon, minimumHeightMeters: floorMeters, maximumHeightMeters: ceilingMeters })
 ```
 
 For positions the app holds itself, up to millions and without a `Tracks`, the `queryVolume` function searches one typed array per
