@@ -20,6 +20,8 @@ interface EditableTile {
 /** What the edits need of the plugin that lays the tiles out. */
 export interface TerrainEditHost {
   readonly tiles: { ellipsoid?: unknown; forEachLoadedModel(callback: (scene: Object3D, tile: Tile) => void): void } | null
+  /** The terrain's exaggeration, which the tiles' bounding volumes are scaled by. Default: 1. */
+  readonly exaggeration?: number
   /** The mesh's matrix into the tile set's frame (ECEF). */
   meshToEarth(mesh: Object3D, scene: Object3D): Matrix4
   /** Called for each loaded mesh whose vertices moved, to bring what was computed from them up to date. */
@@ -88,7 +90,11 @@ export class TerrainEditTiles {
 
     region[4] = Math.min(region[4]!, heightRange.minimumMeters)
     region[5] = Math.max(region[5]!, heightRange.maximumMeters)
-    volume.setRegionData(ellipsoid, ...region)
+    // The region keeps the true heights; the volume bounds the ground as drawn (`EarthTilesRenderer.fitExaggeratedVolume`).
+    const { exaggeration = 1 } = this.host
+    const [west, south, east, north, minimumHeight, maximumHeight] = region as [number, number, number, number, number, number]
+
+    volume.setRegionData(ellipsoid, west, south, east, north, minimumHeight * exaggeration, maximumHeight * exaggeration)
   }
 
   /**

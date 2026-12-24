@@ -163,7 +163,9 @@ from `WGS84_ELLIPSOID.getPositionToNormal`.
 ### MEDIUM: Passing heights above sea level
 
 `heightMeters` is ellipsoidal. Mount Fuji's summit is 3776 m above sea level and about 3817 m above the
-ellipsoid. For markers on the ground, raycast the terrain or add the geoid height.
+ellipsoid. For markers on the ground, raycast the terrain or add the geoid height. For a ray cast every frame, use
+`earth.terrain.raycast(raycaster, target)`: the distance to the nearest ground and its point, without the objects
+three's `intersectObject` allocates.
 
 ## Completion
 

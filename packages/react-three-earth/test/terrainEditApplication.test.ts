@@ -1,4 +1,4 @@
-import type { Tile } from '3d-tiles-renderer'
+import { WGS84_ELLIPSOID, type Tile } from '3d-tiles-renderer'
 import type { Matrix4 } from 'three'
 import { BufferAttribute, BufferGeometry, Mesh, Object3D } from 'three'
 import { describe, expect, it, vi } from 'vitest'
@@ -403,5 +403,31 @@ describe('TerrainEditTiles', () => {
     expect(position.version).toBe(version)
     expect(edits.show([elsewhere])).toBe(1)
     expect(position.version).toBeGreaterThan(version)
+  })
+  it('bounds ground edited beyond its region as it is drawn, exaggerated', () => {
+    const { mesh, meshToEarth } = slopedTile()
+    const west = ORIGIN_LONGITUDE * DEGREES - 5 * STEP_LONGITUDE
+    const south = ORIGIN_LATITUDE * DEGREES - 5 * STEP_LATITUDE
+    const region = [west, south, west + 10 * STEP_LONGITUDE, south + 10 * STEP_LATITUDE, 300, 500]
+    const setRegionData = vi.fn<(ellipsoid: unknown, ...region: number[]) => void>()
+    const tile = { boundingVolume: { region }, engineData: { boundingVolume: { setRegionData } } } as unknown as Tile
+    const edits = new TerrainEditTiles({
+      tiles: { ellipsoid: WGS84_ELLIPSOID, forEachLoadedModel: callback => callback(mesh, tile) },
+      exaggeration: 3,
+      meshToEarth: () => meshToEarth,
+      onMeshMoved: vi.fn<() => void>(),
+    })
+    const ring = [
+      [-50, -50],
+      [50, -50],
+      [0, 50],
+    ] as const
+
+    edits.show([
+      new TerrainEditSet({ origin: [ORIGIN_LONGITUDE, ORIGIN_LATITUDE], edits: [{ type: 'flatten', ring, heightMeters: 1000, blendWidthMeters: 10 }] }),
+    ])
+    expect(region[5]).toBeCloseTo(1000, 0)
+    expect(setRegionData).toHaveBeenCalledOnce()
+    expect(setRegionData.mock.calls[0]!.slice(5)).toEqual([region[4]! * 3, region[5]! * 3])
   })
 })
