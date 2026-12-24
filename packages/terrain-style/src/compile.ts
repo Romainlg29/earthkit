@@ -114,6 +114,8 @@ const mathNode = (node: MathNode): TslNode => {
   const [first, second] = operands as [TslNode, TslNode]
   const rest = operands.slice(1)
 
+  if (['round', 'floor', 'ceil'].includes(node.operator)) return roundingNode(node.operator, first)
+
   switch (node.operator) {
     case '+':
       return rest.reduce((sum, value) => sum.add(value), first)
@@ -140,13 +142,6 @@ const mathNode = (node: MathNode): TslNode => {
       return shaderFunctions.sin(first)
     case 'cos':
       return shaderFunctions.cos(first)
-    case 'round':
-      // MapLibre rounds halves away from zero, unlike WGSL round.
-      return shaderFunctions.floor(shaderFunctions.abs(first).add(0.5)).mul(shaderFunctions.sign(first))
-    case 'floor':
-      return shaderFunctions.floor(first)
-    case 'ceil':
-      return shaderFunctions.ceil(first)
   }
 
   throw new Error('TerrainStyle: unreachable expression node.')
@@ -183,6 +178,18 @@ const logicNode = (node: LogicNode): TslNode => {
   const isAll = node.operator === 'all'
 
   return operands.slice(1).reduce((result, value) => (isAll ? result.and(value) : result.or(value)), first)
+}
+
+const roundingNode = (operator: MathNode['operator'], first: TslNode): TslNode => {
+  switch (operator) {
+    case 'round':
+      // MapLibre rounds halves away from zero, unlike WGSL round.
+      return shaderFunctions.floor(shaderFunctions.abs(first).add(0.5)).mul(shaderFunctions.sign(first))
+    case 'floor':
+      return shaderFunctions.floor(first)
+    default:
+      return shaderFunctions.ceil(first)
+  }
 }
 
 const caseNode = (node: CaseNode): TslNode => {
