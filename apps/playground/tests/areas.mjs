@@ -4,6 +4,7 @@
 export const AREAS = [
   'precision',
   'map',
+  'allocations',
   '2d',
   'vector',
   'patterns',
