@@ -296,9 +296,9 @@ export function CloudAround({ aircraft }: { aircraft: RefObject<Object3D | null>
 }
 ```
 
-`reading` is updated in place, a frame or two late: clear air (0, 1 and black) until `isReady`, outside the clouds, and where
+`reading` is updated in place, a frame or two late: clear air (0, 1 and black) until `isReady`, above and well away from the clouds, and where
 no volume is drawn (cirrus, a flat sheet, `'auto'` without it, the flat map). `sunTransmittance` counts the clouds over a point under them
-too. `radiance` (linear RGB, the atmosphere's units) leaves the sun's beam out and fades to 0 at the clouds' top: keep the brighter of
+too, and dims a little in the gaps between them. `radiance` (linear RGB, the atmosphere's units) leaves the sun's beam out and fades to 0 at a cloud's edge: keep the brighter of
 it and the skylight over π. With two layers, probe each: add the extinctions, multiply the sun's shares. Each probe
 draws two pixels a frame, so share one among effects that are close together.
 

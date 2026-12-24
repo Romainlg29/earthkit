@@ -27,6 +27,7 @@ const open = () => {
   inner.source = { ...inner.source, requestFrame }
   inner.pass = { atmosphere: null, quad: { render: () => {} }, material: { dispose: disposed }, target: { dispose: disposed }, ready: true }
   const renderer = {
+    initialized: true,
     readRenderTargetPixelsAsync: () =>
       new Promise<Float32Array>(resolve => {
         answers.push(resolve)
@@ -82,12 +83,44 @@ describe('a cloud probe', () => {
     expect(requestFrame).toHaveBeenCalledTimes(1)
   })
 
-  it('keeps one reading in flight and asks for no frame once it stops changing', async () => {
+  it('keeps one reading in flight, and asks for the frame that reads what changed meanwhile', async () => {
     const { answers, requestFrame, settle, update } = open()
 
     update()
+    answers[0]!(pixels(0, 1, 0))
+    await settle()
+    requestFrame.mockClear()
     update()
-    expect(answers).toHaveLength(1)
+    update()
+    expect(answers).toHaveLength(2)
+    answers[1]!(pixels(0, 1, 0))
+    await settle()
+    expect(requestFrame).toHaveBeenCalledTimes(1)
+    update()
+    answers[2]!(pixels(0, 1, 0))
+    await settle()
+
+    expect(requestFrame).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks for a frame when its clouds came back while a reading was in flight', async () => {
+    const { probe, answers, requestFrame, settle, update } = open()
+
+    update()
+    probe.clear()
+    probe.release()
+    update()
+    answers[0]!(pixels(0.25, 0.5, 0.125))
+    await settle()
+
+    expectClear(probe)
+    expect(requestFrame).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks for no frame once it stops changing', async () => {
+    const { answers, requestFrame, settle, update } = open()
+
+    update()
     answers[0]!(pixels(0.25, 0.5, 0.125))
     await settle()
     update()
@@ -96,7 +129,9 @@ describe('a cloud probe', () => {
 
     expect(requestFrame).toHaveBeenCalledTimes(1)
   })
+})
 
+describe('a cloud probe with nothing to read', () => {
   it('ignores a target the shader has not drawn yet', async () => {
     const { probe, answers, settle, update } = open()
 

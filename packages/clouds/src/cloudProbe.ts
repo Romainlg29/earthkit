@@ -8,7 +8,6 @@ import type { CloudMarch } from './cloudMarch.js'
 import type { LitVolumeColumn, VolumeLights, VolumeSample } from './cloudMarchTypes.js'
 import { VOLUME_CLOUD_OCTAVES, VOLUME_SMALLEST_COVERAGE } from './cloudNodes.js'
 import type { CloudShading } from './cloudShading.js'
-import { CloudVolumeLighting } from './cloudVolumeLighting.js'
 import { cloudNoiseTextures } from './noise.js'
 
 /** The size of the detail read at the point, kilometres: every octave of the clouds' noise shows. */
@@ -17,17 +16,22 @@ const PROBE_FOOTPRINT_KILOMETERS = 0.005
 const LONGEST_WAY_TO_BASE_KILOMETERS = 50
 /** Written in the reading's last channel: a frame whose shader still compiled leaves the target without it. */
 const WRITTEN = 2
+/** How much cloud around the point counts as within it for its light, kilometres: it fades to 0 out through a cloud's edge. */
+const LIGHT_REACH_KILOMETERS = 0.1
 const ISOTROPIC_PHASE = 1 / (4 * Math.PI)
 
 /** The cloud around a point, as a `CloudProbe` last read it. */
 export interface CloudProbeReading {
   /** How thick the cloud is there, per metre: light from `d` metres away comes through as `exp(-extinctionPerMeter * d)`. 0 in clear air. */
   extinctionPerMeter: number
-  /** The share of the sun's beam that reaches the point through the clouds, 0 to 1, for a point under them too. 1 in the clear. */
+  /**
+   * The share of the sun's beam that reaches the point through the clouds, 0 to 1: 1 above and away from them. It counts for a
+   * point under them too, and in a gap between two, where the clouds farther off dim it by their mean.
+   */
   sunTransmittance: number
   /**
    * The light the cloud there glows with all round, but for the sun's beam: linear RGB radiance in the atmosphere's
-   * units (`Atmosphere.getSunAndSkyIlluminance`). It fades to 0 at the clouds' top and is 0 outside them: light an effect with the brighter of it
+   * units (`Atmosphere.getSunAndSkyIlluminance`). It fades to 0 at a cloud's edge and is 0 outside: light an effect with the brighter of it
    * and the skylight there over π.
    */
   readonly radiance: Vector3
@@ -82,6 +86,8 @@ export class CloudProbe {
   protected pass: ProbePass | null = null
   protected rendererState = {} as ReturnType<typeof RendererUtils.saveRendererState>
   protected pending = false
+  /** A frame passed while a reading was in flight: what changed in it is still to be read. */
+  protected skipped = false
   /** Bumped when a reading in flight must be dropped. */
   protected version = 0
   protected hasReading = false
@@ -114,7 +120,14 @@ export class CloudProbe {
       return
     }
 
-    if (this.pending) return
+    // Until then three's `render` throws.
+    if (!renderer.initialized) return
+
+    if (this.pending) {
+      this.skipped = true
+
+      return
+    }
 
     if (this.pass === null || this.pass.atmosphere !== atmosphere) {
       this.release()
@@ -173,7 +186,15 @@ export class CloudProbe {
       // A lost device or a disposed target: the next frame tries again.
     } finally {
       this.pending = false
+      this.readSkippedFrame()
     }
+  }
+
+  /** Asks for the frame that reads what changed while a reading was in flight: a host that renders on demand may draw no other. */
+  protected readSkippedFrame(): void {
+    if (this.skipped && !this.disposed) this.source.requestFrame()
+
+    this.skipped = false
   }
 
   /** Takes a reading in, and asks for a frame when it changed, so a host that renders on demand shows it. */
@@ -268,7 +289,7 @@ export class CloudProbes {
  * the first pixel, radiance and `WRITTEN` in the second.
  */
 const cloudAtPoint = ({ shading, march }: CloudProbeSource, position: Node<'vec3'>, atmosphere: Atmosphere | null): Node<'vec4'> => {
-  const volumeLighting = new CloudVolumeLighting(shading)
+  const { volumeLighting } = march
 
   return Fn(() => {
     const textures = cloudNoiseTextures()
@@ -303,7 +324,10 @@ const cloudAtPoint = ({ shading, march }: CloudProbeSource, position: Node<'vec3
     const sunTransmittance = float(1).toVar()
     const radiance = vec3(0).toVar()
 
-    If(height.lessThan(envelope.top).and(envelope.coverage.greaterThan(VOLUME_SMALLEST_COVERAGE)), () => {
+    // Under the clouds with the sun below the horizontal, its ray never meets them.
+    const isReached = isUnder.not().or(sunRise.greaterThan(0))
+
+    If(isReached.and(height.lessThan(envelope.top)).and(envelope.coverage.greaterThan(VOLUME_SMALLEST_COVERAGE)), () => {
       const sample = { distance: float(0), height, drifted, footprintKilometers, envelope } as unknown as VolumeSample
       const column: LitVolumeColumn = { ...march.columnAt(sample), creases: float(1) as unknown as Node<'float'> }
       const lumps = shading.cloudAt(textures, column, envelope).toConst() as unknown as Node<'float'>
@@ -325,6 +349,8 @@ const cloudAtPoint = ({ shading, march }: CloudProbeSource, position: Node<'vec3
       const above = envelope.top.sub(height).mul(shading.thicknessKilometers).mul(column.columnExtinction).mul(envelope.coverage)
 
       radiance.mulAssign(saturate(float(1).sub(exp(above.negate()))))
+      // None in the gaps between the clouds, which their envelope spans.
+      radiance.mulAssign(float(1).sub(exp(extinction.mul(-LIGHT_REACH_KILOMETERS))))
     })
 
     return select(screenCoordinate.x.lessThan(1), vec4(extinction.div(1000), sunTransmittance, 0, 0), vec4(radiance, WRITTEN))
