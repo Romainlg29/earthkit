@@ -91,7 +91,7 @@ describe('earthCenteredToGeodetic', () => {
       [180, 0],
     ] as const) {
       WGS84_ELLIPSOID.getCartographicToPosition(degrees(latitude), degrees(longitude), 1200, position)
-      earthCenteredToSurface(position.x, position.y, position.z, surface)
+      earthCenteredToSurface(position, surface)
       expect(surface.heightMeters).toBeCloseTo(1200, 3)
       expect(surface.sinLatitude).toBeCloseTo(Math.sin(surface.latitude), 12)
       expect(surface.cosLatitude).toBeCloseTo(Math.cos(surface.latitude), 12)

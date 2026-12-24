@@ -114,7 +114,8 @@ interface FlatPositions {
 /** Reused from tile to tile, grown to the largest. */
 let flatScratch = new Float64Array(0)
 
-/** The vertex being written: its position on the ellipsoid. */
+/** The vertex being written: its earth-centred position, and that on the ellipsoid. */
+const vertexEarth = { x: 0, y: 0, z: 0 }
 const surface: GeodeticSurfacePosition = {
   longitude: 0,
   latitude: 0,
@@ -137,12 +138,10 @@ const writeFlatVertex = (flat: FlatPositions, index: number): void => {
   const y = position.getY(index)
   const z = position.getZ(index)
 
-  earthCenteredToSurface(
-    elements[0]! * x + elements[4]! * y + elements[8]! * z + elements[12]!,
-    elements[1]! * x + elements[5]! * y + elements[9]! * z + elements[13]!,
-    elements[2]! * x + elements[6]! * y + elements[10]! * z + elements[14]!,
-    surface,
-  )
+  vertexEarth.x = elements[0]! * x + elements[4]! * y + elements[8]! * z + elements[12]!
+  vertexEarth.y = elements[1]! * x + elements[5]! * y + elements[9]! * z + elements[13]!
+  vertexEarth.z = elements[2]! * x + elements[6]! * y + elements[10]! * z + elements[14]!
+  earthCenteredToSurface(vertexEarth, surface)
   writeHeightOffset(flat, index)
   writeFlatSurface(flat, index)
   flat.reference ??= surface.longitude
