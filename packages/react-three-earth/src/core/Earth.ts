@@ -161,7 +161,7 @@ export class Earth extends Group<EarthEventMap> {
   protected readonly viewportSize = new Vector2()
   protected readonly imagery = new Set<Imagery>()
   protected readonly attributions = new EarthAttributions(() => this.dispatchEvent({ type: 'attributionchange' }))
-  /** A numeric field keeps V8 from boxing each timestamp. Zero is a valid first reading. */
+  /** `performance.now()` at the last `update()`, for the morph's clock. NaN before the first: a field that only holds numbers is not boxed. */
   protected lastUpdateTimestamp = Number.NaN
   /** The ellipsoid view `updateSymbols` read in this update, for `sampleView` (null outside an update, or when it read none). */
   protected frameEllipsoidView: MapView | null = null
@@ -473,7 +473,7 @@ export class Earth extends Group<EarthEventMap> {
     const atmosphereNeedsFrame = this.updateAtmosphere(camera)
 
     this.nightLights.update(this.atmosphere?.sunDirectionECEF ?? null)
-    const symbolsNeedFrame = this.terrain !== null && this.updateSymbols(camera, delta, now)
+    const symbolsNeedFrame = this.updateSymbols(camera, delta, now)
     const cameraMoved = this.dispatchFrameEvents(camera, morphing)
 
     this.syncStores(cameraMoved)
@@ -490,9 +490,9 @@ export class Earth extends Group<EarthEventMap> {
     return morphing || this.view.transitioning || cameraMoved || animating || pluginsNeedFrame || symbolsNeedFrame || atmosphereNeedsFrame
   }
 
+  /** Keeps the camera within its limits: after the animation and the controls (which ran before this update), so every move does. */
   protected applyCameraLimits(): void {
-    // After the animation and the controls (which ran before this update), so every move keeps to the limits. Not
-    // before the camera is placed: a fresh camera inside the Earth would be moved out, and a style's start view lost.
+    // Not before the camera is placed: a fresh camera inside the Earth would be moved out, and a style's start view lost.
     if (this.camera.hasLimits && this.pendingInitialView === null && !this.cameraUnplaced()) this.camera.applyLimits()
   }
 

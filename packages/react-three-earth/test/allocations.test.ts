@@ -72,7 +72,8 @@ describe('allocation-free hot paths, the camera, culling and imagery', () => {
     const readClock = performance.now
     let readings = 0
 
-    // The engine may box the clock's own result, which is not the update's doing: a small integer needs no box.
+    // The engine may box the clock's own result, which is not the update's doing: a small integer needs no box. So this
+    // does not see a timestamp boxed in a field.
     performance.now = () => {
       readings = (readings + 1) | 0
 
