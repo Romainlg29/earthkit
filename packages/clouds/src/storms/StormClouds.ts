@@ -7,8 +7,8 @@ import type { CloudOptions, CloudSettings } from '../cloudSettings.js'
 import type { CloudStorm } from './CloudStorm.js'
 import { StormShading } from './StormShading.js'
 
-/** How far from the camera the storms are volumetric, kilometres: farther than a layer's clouds, as an anvil over clear air needs a volume. */
-const STORM_VOLUME_RANGE_KILOMETERS = 400
+/** How far from the camera the storms are volumetric: farther than a layer's clouds, as an anvil over clear air needs a volume. */
+const STORM_VOLUME_RANGE_METERS = 400_000
 /** How much the storms change before their shadow and reflection are drawn again, kilometres. */
 const REDRAW_CHANGE_KILOMETERS = 0.02
 
@@ -75,9 +75,8 @@ export class StormClouds extends Clouds {
     return this.stormShading.storms.create()
   }
 
-  protected override followVolumeRange(): void {
-    super.followVolumeRange()
-    if (this.shading.volumeRangeKilometers.value > 0) this.shading.volumeRangeKilometers.value = STORM_VOLUME_RANGE_KILOMETERS
+  protected override get volumeRangeMeters(): number {
+    return STORM_VOLUME_RANGE_METERS
   }
 
   protected override coverAboveCamera(): number {
@@ -87,6 +86,7 @@ export class StormClouds extends Clouds {
   protected override update(earth: Earth, context: PluginContext, frame: PluginFrame): boolean {
     const { storms } = this.stormShading
 
+    frame.camera.updateMatrixWorld()
     if (storms.update(this.stateValue.altitudeMeters, this.cameraPositionMeters.setFromMatrixPosition(frame.camera.matrixWorld))) {
       this.settleFrames = SETTLE_FRAMES
       if (storms.changes - this.redrawnChanges > REDRAW_CHANGE_KILOMETERS) {

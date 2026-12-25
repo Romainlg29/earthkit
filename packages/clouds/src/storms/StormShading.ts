@@ -151,7 +151,7 @@ export class StormShading extends CloudShading {
     const billowPoint = vec3(0).toVar()
     const density = float(0).toVar()
 
-    this.eachStorm(drifted, (point, index) => {
+    this.eachStorm(drifted, point => {
       const { storm, across, height } = point
       const heaped = max(towerShape(point), flankShape(point)).toConst()
       const anvil = anvilShape(point).toConst()
@@ -164,12 +164,7 @@ export class StormShading extends CloudShading {
 
         contrast.assign(select(isAnvil, float(ANVIL_CONTRAST), float(TOWER_CONTRAST)))
         erosion.assign(select(isAnvil, float(ANVIL_EROSION), float(TOWER_EROSION)))
-        billowPoint.assign(
-          across
-            .add(select(isAnvil, drawnOut, vec3(0)))
-            .add(storm.up.mul(height.sub(storm.billowRise)))
-            .add(index.mul(3.7)),
-        )
+        billowPoint.assign(across.add(select(isAnvil, drawnOut, vec3(0))).add(storm.up.mul(height.sub(storm.billowRise))))
       })
     })
     If(shape.greaterThan(0), () => {
@@ -213,7 +208,8 @@ export class StormShading extends CloudShading {
 
   /** The part of `span` from the first storm's upright cylinder of radius `radiusOf` to the last's; empty where the ray misses them. */
   protected narrow(cameraKilometers: Vec3, direction: Vec3, { start, end }: CloudSpan, radiusOf: (storm: StormNodes) => Float): CloudSpan {
-    const first = float(end).toVar()
+    // Where no storm is met, from `start` to `start`: nothing to march.
+    const first = float(1e9).toVar()
     const last = float(start).toVar()
 
     Loop(this.storms.count, ({ i }) => {
@@ -242,7 +238,7 @@ export class StormShading extends CloudShading {
       })
     })
 
-    return { start: first, end: last } as unknown as CloudSpan
+    return { start: min(first, last), end: last } as unknown as CloudSpan
   }
 
   protected stormAt(index: Node<'int'>): StormNodes {
@@ -274,9 +270,8 @@ export class StormShading extends CloudShading {
   }
 
   /** Reads a point against each storm in turn. */
-  protected eachStorm(point: Vec3, visit: (stormPoint: StormPoint, index: Float) => void): void {
+  protected eachStorm(point: Vec3, visit: (stormPoint: StormPoint) => void): void {
     Loop(this.storms.count, ({ i }) => {
-      const index = float(i).toConst() as unknown as Float
       const storm = this.stormAt(i as unknown as Node<'int'>)
       const local = point.sub(storm.foot).toConst()
       const rise = dot(local, storm.up).toConst()
@@ -289,18 +284,15 @@ export class StormShading extends CloudShading {
           .toConst() as unknown as Float
       }
 
-      visit(
-        {
-          storm,
-          across,
-          // The Earth curves down from the plane at the foot.
-          height: rise.add(dot(across, across).div(2 * EARTH_RADIUS_KILOMETERS)).toConst() as unknown as Float,
-          tower: beside(float(0) as unknown as Float, storm.radius),
-          flank: beside(storm.rainDrift, storm.radius),
-          anvil: beside(storm.anvilDrift, storm.anvilRadius),
-        },
-        index,
-      )
+      visit({
+        storm,
+        across,
+        // The Earth curves down from the plane at the foot.
+        height: rise.add(dot(across, across).div(2 * EARTH_RADIUS_KILOMETERS)).toConst() as unknown as Float,
+        tower: beside(float(0) as unknown as Float, storm.radius),
+        flank: beside(storm.rainDrift, storm.radius),
+        anvil: beside(storm.anvilDrift, storm.anvilRadius),
+      })
     })
   }
 }

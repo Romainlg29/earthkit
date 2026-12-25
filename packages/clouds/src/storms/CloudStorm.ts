@@ -2,8 +2,7 @@ import { Vector3 } from 'three'
 
 /**
  * One storm of a `StormClouds` layer, as it stands now: a tower, the anvil spread at its top and the rain under it. Make it
- * with `stormClouds.createStorm()` and set its fields whenever they change, then ask for a frame. For one that grows and
- * dies on its own, see `<Storm>` of `@earthkit/weather`.
+ * with `stormClouds.createStorm()` and set its fields whenever they change, then ask for a frame.
  *
  * @example
  * import { StormClouds } from '@earthkit/clouds'
@@ -19,7 +18,7 @@ import { Vector3 } from 'three'
  * storm.rain = 1
  */
 export class CloudStorm {
-  /** The point of the Earth it stands over, in the globe's world axes (Earth-centred, metres), at any height. */
+  /** The point of the Earth it stands over, in the globe's world axes (Earth-centred, metres), at any height. It is not drawn until set. */
   readonly position = new Vector3()
   /** The tower's radius at its foot. Default: 3000. */
   radiusMeters = 3000
@@ -43,10 +42,13 @@ export class CloudStorm {
   windDirectionDegrees = 270
   /** How far the cloud's billows have risen: raise it with the updraft, and the tower boils. Default: 0. */
   billowRiseMeters = 0
+  /** Where in the noise its billows are read, kilometres: each storm has its own. @internal */
+  readonly seed: number
   protected readonly onDispose: (storm: CloudStorm) => void
 
   /** @internal */
-  constructor(onDispose: (storm: CloudStorm) => void) {
+  constructor(seed: number, onDispose: (storm: CloudStorm) => void) {
+    this.seed = seed
     this.onDispose = onDispose
   }
 

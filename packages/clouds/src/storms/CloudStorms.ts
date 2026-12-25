@@ -11,6 +11,9 @@ export const MOST_CLOUD_STORMS = 8
 /** The vectors of one storm in `values`: see `pack`. */
 export const VALUES_PER_STORM = 5
 
+/** The squared distance of a storm drawn already counts this much: another must be a tenth nearer to take its place. */
+const KEPT_DISTANCE_SHARE = 0.8
+
 const EQUATORIAL_SCALE = 1 / WGS84_EQUATORIAL_RADIUS_METERS ** 2
 const POLAR_SCALE = 1 / WGS84_POLAR_RADIUS_METERS ** 2
 
@@ -27,20 +30,24 @@ const scratchPacked = new Vector4()
  */
 export class CloudStorms {
   protected readonly storms = new Set<CloudStorm>()
+  /** The storms drawn in the last frame: they keep their place against one hardly nearer. */
+  protected readonly kept = new Set<CloudStorm>()
   protected readonly drawn: (CloudStorm | null)[] = Array.from({ length: MOST_CLOUD_STORMS }, () => null)
   /**
    * Each storm drawn, in kilometres: the up at its foot and the tower's radius; its foot, at the layer's base, and the
    * tower's height; the way downwind and the anvil's drift; the anvil's radius, top and thickness and the rain's drift;
-   * its strength, its rain, how far its billows rose and its reach from the foot.
+   * its strength, its rain, where in the noise its billows are and its reach from the foot.
    */
   protected readonly values = Array.from({ length: MOST_CLOUD_STORMS * VALUES_PER_STORM }, () => new Vector4())
   readonly nodes = uniformArray(this.values, 'vec4')
   readonly count = uniform(0, 'int')
   /** How far what is drawn has changed since the clouds were made: it only grows. */
   changes = 0
+  protected created = 0
 
   create(): CloudStorm {
-    const storm = new CloudStorm(disposed => this.storms.delete(disposed))
+    // Apart in the noise by more than a storm, and few enough to keep its precision.
+    const storm = new CloudStorm((this.created++ % 64) * 23.7, disposed => this.storms.delete(disposed))
 
     this.storms.add(storm)
 
@@ -55,7 +62,13 @@ export class CloudStorms {
     if (count !== this.count.value) this.changes++
 
     this.count.value = count
-    for (let index = 0; index < count; index++) this.pack(this.drawn[index]!, index * VALUES_PER_STORM, baseMeters)
+    this.kept.clear()
+    for (let index = 0; index < count; index++) {
+      const storm = this.drawn[index]!
+
+      this.kept.add(storm)
+      this.pack(storm, index * VALUES_PER_STORM, baseMeters)
+    }
 
     return this.changes !== before
   }
@@ -92,7 +105,7 @@ export class CloudStorms {
     for (const storm of this.storms) {
       if (!isShown(storm)) continue
 
-      const slot = count < MOST_CLOUD_STORMS ? count++ : this.farthest(camera, storm.position.distanceToSquared(camera))
+      const slot = count < MOST_CLOUD_STORMS ? count++ : this.farthest(camera, this.squaredDistance(storm, camera))
 
       if (slot >= 0) this.drawn[slot] = storm
     }
@@ -102,13 +115,18 @@ export class CloudStorms {
     return count
   }
 
+  /** The squared distance to a storm, less for one drawn already, so that storms equally far do not take turns. @hot */
+  protected squaredDistance(storm: CloudStorm, camera: Vector3): number {
+    return storm.position.distanceToSquared(camera) * (this.kept.has(storm) ? KEPT_DISTANCE_SHARE : 1)
+  }
+
   /** The slot of the farthest storm drawn, if farther than `squaredMeters`; -1 otherwise. @hot */
   protected farthest(camera: Vector3, squaredMeters: number): number {
     let slot = -1
     let most = squaredMeters
 
     for (let index = 0; index < MOST_CLOUD_STORMS; index++) {
-      const distance = this.drawn[index]!.position.distanceToSquared(camera)
+      const distance = this.squaredDistance(this.drawn[index]!, camera)
 
       if (distance > most) {
         most = distance
@@ -140,7 +158,10 @@ export class CloudStorms {
     this.write(first + 1, scratchPacked.set(scratchFoot.x, scratchFoot.y, scratchFoot.z, Math.max(storm.topMeters / 1000 - base, 0.01)))
     this.write(first + 2, scratchPacked.set(scratchDownwind.x, scratchDownwind.y, scratchDownwind.z, anvilDrift))
     this.write(first + 3, scratchPacked.set(anvilRadius, storm.anvilTopMeters / 1000 - base, Math.max(storm.anvilThicknessMeters, 0) / 1000, rainDrift))
-    this.write(first + 4, scratchPacked.set(clampShare(storm.strength), clampShare(storm.rain), storm.billowRiseMeters / 1000, reach + reachMargin(reach)))
+    this.write(
+      first + 4,
+      scratchPacked.set(clampShare(storm.strength), clampShare(storm.rain), storm.billowRiseMeters / 1000 + storm.seed, reach + reachMargin(reach)),
+    )
   }
 
   /** Points `scratchDownwind` away from where the wind blows, level at `scratchUp`. @hot */
@@ -166,8 +187,29 @@ export class CloudStorms {
   }
 }
 
-const isShown = ({ strength, rain, anvilRadiusMeters, anvilThicknessMeters }: CloudStorm): boolean =>
-  strength > 0 || rain > 0 || (anvilRadiusMeters > 0 && anvilThicknessMeters > 0)
+/** Whether there is anything to draw: placed, with something left of it and no field that is not a number. */
+const isShown = (storm: CloudStorm): boolean => {
+  const { strength, rain, anvilRadiusMeters, anvilThicknessMeters } = storm
+
+  return (strength > 0 || rain > 0 || (anvilRadiusMeters > 0 && anvilThicknessMeters > 0)) && storm.position.lengthSq() > 1 && isFiniteStorm(storm)
+}
+
+/** One value that is not finite would stay in the count of changes for good. @hot */
+const isFiniteStorm = (storm: CloudStorm): boolean =>
+  Number.isFinite(
+    storm.position.lengthSq() +
+      storm.radiusMeters +
+      storm.topMeters +
+      storm.strength +
+      storm.anvilRadiusMeters +
+      storm.anvilTopMeters +
+      storm.anvilThicknessMeters +
+      storm.anvilDriftMeters +
+      storm.rain +
+      storm.rainDriftMeters +
+      storm.windDirectionDegrees +
+      storm.billowRiseMeters,
+  )
 
 const clampShare = (share: number): number => Math.min(Math.max(share, 0), 1)
 

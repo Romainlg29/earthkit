@@ -36,7 +36,9 @@ describe('placed storms', () => {
     storms.update(BASE_METERS, EQUATOR)
     expect(downwind.z).toBeCloseTo(1)
   })
+})
 
+describe('the storms a layer draws', () => {
   it('draw the nearest when there are too many, and count only what changed', () => {
     const storms = new CloudStorms()
 
@@ -49,6 +51,36 @@ describe('placed storms', () => {
 
     expect(drawn).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
     expect(storms.update(BASE_METERS, EQUATOR)).toBe(false)
+  })
+
+  it('leave out a storm not placed yet, or with a field that is not a number, and draw it once it is', () => {
+    const storms = new CloudStorms()
+    const storm = storms.create()
+
+    storms.update(BASE_METERS, EQUATOR)
+    expect(storms.count.value).toBe(0)
+    place(storm).topMeters = Number.NaN
+    storms.update(BASE_METERS, EQUATOR)
+    expect(storms.count.value).toBe(0)
+    storm.topMeters = 9000
+    storms.update(BASE_METERS, EQUATOR)
+    expect(storms.count.value).toBe(1)
+    expect(storms.changes).toBeGreaterThan(0)
+  })
+
+  it('keep their own billows when another goes', () => {
+    const storms = new CloudStorms()
+    const [first, second] = [place(storms.create()), place(storms.create(), 40_000)]
+    const billows = (index: number): number => layerOf(storms).values[index * 5 + 4]!.z
+
+    storms.update(BASE_METERS, EQUATOR)
+    const before = billows(1)
+
+    expect(before).not.toBe(billows(0))
+    first.dispose()
+    storms.update(BASE_METERS, EQUATOR)
+    expect(layerOf(storms).drawn[0]).toBe(second)
+    expect(billows(0)).toBe(before)
   })
 
   it('leave out a storm with nothing left of it', () => {

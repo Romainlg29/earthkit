@@ -47,8 +47,12 @@ const marchTransmittance = (
 ): Node<'float'> => {
   const opticalDepth = float(0).toVar()
   const slab = shading.slabSegment(view, direction)
-  const start = max(slab.enter, 0).toConst()
-  const end = min(min(slab.leave, distanceKilometers), shading.volumeRangeKilometers).toConst()
+  const cloudy = shading.cloudySpan(view.cameraKilometers, direction, {
+    start: max(slab.enter, 0).toConst() as unknown as Node<'float'>,
+    end: min(min(slab.leave, distanceKilometers), shading.volumeRangeKilometers).toConst() as unknown as Node<'float'>,
+  })
+  const start = cloudy.start.toConst()
+  const end = cloudy.end.toConst()
 
   If(slab.hits.and(end.greaterThan(start)), () => {
     const span = { cameraKilometers: view.cameraKilometers, direction, start, end, pixelPerKilometer } as unknown as CloudRaySpan

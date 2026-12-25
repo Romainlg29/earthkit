@@ -92,7 +92,8 @@ Set them whenever they change, then ask for a frame (`earth.requestFrame()`); no
   `shadows`, `overcast` (the light dims under a storm, by how much of the sky it covers there), `name` (`'storms'`) and
   `quality`: as for `<Clouds>`.
 
-Lightning finds the layer on its own: `<Lightning>` of `@earthkit/weather` lights its clouds from inside.
+For lightning in a storm, light it from inside with a `stormClouds.createFlash()` (see the `clouds` skill). `<Lightning>` of
+`@earthkit/weather` flashes around the camera, in the `<Clouds>` there, not in placed storms.
 
 ### Cost
 
@@ -104,6 +105,8 @@ overhead costs about as much as a layer of clouds. The 8 nearest storms are draw
 - **A new storm on every render.** `createStorm()` in an effect, with `dispose()` in its cleanup.
 - **Setting `coverage`, `cloudType` or a wind on `<StormClouds>`.** It has none: the storms are its only clouds. Put the
   scattered clouds in a `<Clouds>` beside it.
+- **A `<CloudCoverageSource>` or `<WeatherClouds>` inside it.** They drive a `<Clouds>`: the first does nothing here, the second
+  replaces the storms' height.
 - **Expecting the rain from a plane.** As the shafts of `<Clouds>`, it is drawn for a camera under the layer's base.
 - **Two layers of storms with one name.** Give the second its own `name`.
 
