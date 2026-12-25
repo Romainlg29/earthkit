@@ -68,6 +68,36 @@ describe('CloudWind', () => {
 
     expect(at(-60, 30).applyMatrix3(shading.windTurn.value).z).toBeCloseTo(at(-60, 30).z, 0)
   })
+})
+
+describe('the wind over cirrus and coverage maps', () => {
+  it('lays the cirrus’ fibres along the wind, and as they were in a west wind', () => {
+    const camera = at(30, 40)
+
+    // The point downwind lies east of the camera in the fibres' own frame, at the same latitude.
+    for (const [from, east, north] of [
+      [270, 1, 0],
+      [180, 0, 1],
+      [45, -Math.SQRT1_2, -Math.SQRT1_2],
+    ] as const) {
+      const { shading } = drift({ windMetersPerSecond: 0, windDirectionDegrees: from }, camera)
+      const eastAxis = new Vector3(-camera.y, camera.x, 0).normalize()
+      const northAxis = camera.clone().normalize().cross(eastAxis)
+      const downwind = camera
+        .clone()
+        .addScaledVector(eastAxis, 1000 * east)
+        .addScaledVector(northAxis, 1000 * north)
+      const here = camera.clone().applyMatrix3(shading.fibreTurn.value)
+      const there = downwind.applyMatrix3(shading.fibreTurn.value)
+
+      expect(Math.abs(there.z - here.z)).toBeLessThan(1)
+      expect(here.x * there.y - here.y * there.x).toBeGreaterThan(0)
+    }
+
+    const { shading } = drift({ windDirectionDegrees: 270 }, camera)
+
+    expect(camera.clone().applyMatrix3(shading.fibreTurn.value).distanceTo(camera)).toBeLessThan(1e-3)
+  })
 
   it('moves a coverage map only from where it loaded, and counts the way it comes', () => {
     const camera = at(0, 20)

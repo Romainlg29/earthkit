@@ -2409,7 +2409,8 @@ day. The flare over the sky stays at 0.3 for the light that scatters wide. The f
 The wind turned the clouds about the poles, so they only went east or west, and at `cos(latitude)` of its speed. `CloudWind` now keeps the turn as a quaternion, sent
 to the shaders as a matrix. Each step turns about one axis: the pole for the wind's eastward part, faster by the camera's latitude so that the speed is
 right there, and the west at the camera for its northward part. A great circle along the wind would have done with one axis, but carries a coverage map's clouds
-to other latitudes in a plain west wind. Both parts in one turn, so the wind blown back by the date ends where it began, for a camera that stayed. Read by
+to other latitudes in a plain west wind. Both parts in one turn, so the wind blown back by the date ends where it began, for a camera that stayed. The cirrus' fibres run around
+the same axis, fixed when the direction changes: following the camera, they would slide over the sky. Read by
 probes on both backends, 5 km of south wind moves the same clouds 5 km north.
 
 ### Clouds: silhouettes

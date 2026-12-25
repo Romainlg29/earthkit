@@ -9,6 +9,9 @@ import { WGS84_EQUATORIAL_RADIUS_METERS } from './shell.js'
 /** Past the latitude with this cosine (78°), an east wind turns the clouds about the pole no faster: at the pole it could not. */
 const SMALLEST_LATITUDE_COSINE = 0.2
 
+/** The axis the fibres' field runs around: as laid out, in a west wind, the Earth's. */
+const POLE = new Vector3(0, 0, 1)
+
 const scratchTurn = new Quaternion()
 const scratchAxis = new Vector3()
 const scratchMatrix = new Matrix4()
@@ -34,6 +37,8 @@ export class CloudWind {
   protected lastDateMilliseconds = Number.NaN
   /** How far the wind carried the clouds by frame time since the date last changed, metres (`cloudDriftMeters`). */
   protected freeDriftMeters = 0
+  /** The wind's direction the fibres were laid along. */
+  protected fibreDirectionDegrees = Number.NaN
 
   constructor(camera: Vector3) {
     this.camera = camera
@@ -48,6 +53,8 @@ export class CloudWind {
   /** Moves the clouds by the wind over the frame, or with the earth's date, and reshapes them as they drift. @hot */
   advance(shading: CloudShading, state: CloudState, earth: Earth, deltaSeconds: number): void {
     const { windMetersPerSecond, windFollowsDate, cloudSizeMeters } = state
+
+    this.layFibres(shading, state.windDirectionDegrees)
     const dateMilliseconds = earth.date.getTime()
     const dateChanged =
       windFollowsDate && Number.isFinite(this.lastDateMilliseconds) && Number.isFinite(dateMilliseconds) && dateMilliseconds !== this.lastDateMilliseconds
@@ -78,11 +85,15 @@ export class CloudWind {
     return target.copy(point).applyQuaternion(this.mapTurnBack)
   }
 
-  /** Turns the clouds `meters` further downwind, as the wind blows at the camera. @hot */
-  protected turn(meters: number, directionDegrees: number): void {
+  /**
+   * The axis the clouds turn about in a wind from `directionDegrees` at the camera, over 1 long where it must turn them faster
+   * for the wind's speed there: the pole for its eastward part, the west there for its northward one.
+   *
+   * @hot
+   */
+  protected axis(directionDegrees: number, target: Vector3): Vector3 {
     const { x, y, z } = this.camera
     const direction = (directionDegrees * Math.PI) / 180
-    const radians = meters / WGS84_EQUATORIAL_RADIUS_METERS
     const fromAxis = Math.sqrt(x * x + y * y)
     const distance = Math.sqrt(fromAxis * fromAxis + z * z)
     const latitudeCosine = distance > 0 ? Math.max(fromAxis / distance, SMALLEST_LATITUDE_COSINE) : 1
@@ -90,15 +101,37 @@ export class CloudWind {
     const eastward = -Math.sin(direction)
     const northward = -Math.cos(direction)
 
-    // About the west at the camera for the northward part, and the pole for the eastward one; at a pole any west does.
-    scratchAxis.set(fromAxis > 0 ? y / fromAxis : 0, fromAxis > 0 ? -x / fromAxis : -1, 0).multiplyScalar(northward)
-    scratchAxis.z = eastward / latitudeCosine
-    const rate = scratchAxis.length()
+    // At a pole, any west does.
+    target.set(fromAxis > 0 ? y / fromAxis : 0, fromAxis > 0 ? -x / fromAxis : -1, 0).multiplyScalar(northward)
+    target.z = eastward / latitudeCosine
+
+    return target
+  }
+
+  /** Turns the clouds `meters` further downwind, as the wind blows at the camera. @hot */
+  protected turn(meters: number, directionDegrees: number): void {
+    const axis = this.axis(directionDegrees, scratchAxis)
+    const rate = axis.length()
 
     // One turn for both parts, so that the same wind back undoes it.
-    scratchTurn.setFromAxisAngle(scratchAxis.divideScalar(rate), -radians * rate)
+    scratchTurn.setFromAxisAngle(axis.divideScalar(rate), (-meters / WGS84_EQUATORIAL_RADIUS_METERS) * rate)
     this.turnBack.multiply(scratchTurn).normalize()
     this.travelledMeters += Math.abs(meters)
+  }
+
+  /**
+   * Lays the cirrus' fibres along the wind at the camera when its direction changes, and only then: followed as the camera
+   * moves, they would slide over the sky.
+   *
+   * @hot
+   */
+  protected layFibres(shading: CloudShading, directionDegrees: number): void {
+    if (directionDegrees === this.fibreDirectionDegrees || this.camera.lengthSq() === 0) return
+
+    this.fibreDirectionDegrees = directionDegrees
+    const axis = this.axis(directionDegrees, scratchAxis).normalize().applyQuaternion(this.turnBack)
+
+    shading.fibreTurn.value.setFromMatrix4(scratchMatrix.makeRotationFromQuaternion(scratchTurn.setFromUnitVectors(axis, POLE)))
   }
 
   /** Sets the uniforms the shaders read. @hot */

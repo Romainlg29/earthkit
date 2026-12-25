@@ -20,12 +20,13 @@ export interface CloudSettings {
   windMetersPerSecond?: number
   /**
    * The direction the wind blows from around the camera, degrees clockwise from north, as in a weather report. Far away the
-   * clouds turn with the globe. Default: 270, from the west: they drift east.
+   * clouds turn with the globe. Cirrus' fibres lie along it where the camera is when it is set. Default: 270, from the west: they drift east.
    */
   windDirectionDegrees?: number
   /**
    * Whether the wind blows by the earth's `date` as it changes, not only by the time between frames: scrubbing the time of
-   * day carries the clouds as far as the wind would in that time, and back again to the same sky (a coverage map too).
+   * day carries the clouds as far as the wind would in that time, and back again to the same sky (a coverage map too) for a
+   * camera that stays there.
    * Between changes they drift by the time between frames, as without it, and the next change takes that drift into
    * account, so a clock that ticks every second moves them at the wind's speed. A jump of hours carries them hundreds of
    * kilometres; one of days draws an unrelated sky. Default: true.
@@ -219,7 +220,7 @@ export const cloudSunOcclusion = (coverage: number, densityScale: number): numbe
  * How far, metres, the wind carries the clouds over a frame. When the earth's date changed (`dateChangeSeconds`, negative
  * when it went back), as far as the wind blows in that change, less `freeDriftMeters`, the drift by frame time since the
  * date last changed: at each change the clouds stand where the date puts them, so a clock ticking slower than the frames
- * moves them at the wind's speed, and the same date draws the same sky. Otherwise (`dateChangeSeconds` null) by
+ * moves them at the wind's speed, and going back to a date goes back to its sky. Otherwise (`dateChangeSeconds` null) by
  * `deltaSeconds` when it is a usable frame time (over 0 and under a second: not a pause).
  *
  * @example

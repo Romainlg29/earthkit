@@ -131,7 +131,7 @@ export function Weather() {
   they drift east), at that speed and in that direction around the camera. Default 0. Non-zero
   keeps frames coming while the clouds show, on hosts that render on demand.
 - `windFollowsDate`: the wind also blows by the `<EarthProvider date>` as it changes, so scrubbing the time of day carries the
-  clouds as far as the wind would in that time, and back again to the same sky. Between changes they drift by frame
+  clouds as far as the wind would in that time, and back again to the same sky for a camera that stays there. Between changes they drift by frame
   time, which the next change takes into account (a clock ticking every second moves them at the wind's speed). A jump
   of days draws an unrelated sky. Default true; false drifts by frame time only.
 - `weatherSizeMeters` (default 1 000 000) and `cloudSizeMeters` (default 20 000): the coarsest scales of the two noises.
@@ -142,7 +142,7 @@ export function Weather() {
   `'stratocumulus'` (lumpy sheets about two fifths of it) or `'cumulus'` (heaped clouds up to the full thickness). It
   shapes the clouds seen at a slant and the volume; the coverage and the shadows are the
   same for every type. For a low grey overcast, `cloudType: 'stratus'` with a high `coverage`. `'cirrus'` is the
-  odd one: fine ice fibres drawn out along the wind and hooked where they fall, with a small share of the others' optical
+  odd one: fine ice fibres drawn out along the wind (as it blows where the camera is when `windDirectionDegrees` is set) and hooked where they fall, with a small share of the others' optical
   depth (`CIRRUS_OPTICAL_DEPTH_SHARE`, so the sun shows through and the overcast stays light). It is drawn through its thickness (at least 800 m, whatever `thicknessMeters`), so a camera flies up through it, and near the horizon its fibres run together into soft patches.
   `quality="high"` draws the same as `'ultra'`. Use it for a
   second, high layer (`altitudeMeters` 8000 to 12 000, `thicknessMeters={0}`); `'varied'` never forms it.

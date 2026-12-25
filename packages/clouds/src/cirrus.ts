@@ -49,8 +49,12 @@ const STRAND_WANDER = 0.34
 /** Scales a fractal's sum so that it spreads as `COVERAGE_NOISE_SPREAD` over its amplitudes. */
 const fractalScale = (octaves: number, persistence: number): number => (NOISE_GAIN * (1 - persistence)) / (1 - persistence ** octaves) / COVERAGE_NOISE_SPREAD
 
-/** The point the fibres are read at, before their bend: longitude along the wind, kilometres north across it, over their sizes. */
-const fibrePoint = ({ drifted, trailKilometers }: CirrusPoint, size: Node<'float'>, width: Node<'float'>): Node<'vec3'> => {
+/** The point the fibres are read at, before their bend: longitude along the wind, kilometres north across it, over their sizes. `drifted` with east downwind. */
+const fibrePoint = (
+  { drifted, trailKilometers }: Pick<CirrusPoint, 'drifted' | 'trailKilometers'>,
+  size: Node<'float'>,
+  width: Node<'float'>,
+): Node<'vec3'> => {
   const radius = max(drifted.xy.length(), 1).toConst()
   const longitude = vec3(drifted.xy, 0).div(radius).mul(EARTH_RADIUS_KILOMETERS)
   const eastward = vec3(drifted.y.negate(), drifted.x, 0).div(radius)
@@ -73,7 +77,11 @@ export const cirrusField = (shading: CloudShading, at: CirrusPoint): { density: 
   const { drifted, localCoverage, footprintKilometers } = at
   const size = shading.cloudSizeKilometers
   const width = size.mul(FIBRE_WIDTH_SHARE).toConst() as unknown as Node<'float'>
-  const alongFibres = fibrePoint(at, size as unknown as Node<'float'>, width)
+  const alongFibres = fibrePoint(
+    { ...at, drifted: shading.fibreTurn.mul(drifted).toConst() as unknown as Node<'vec3'> },
+    size as unknown as Node<'float'>,
+    width,
+  )
   const bend = float(0).toVar()
   const wander = float(0).toVar()
   // How far over the threshold the noise is, in spreads: the patches', then the fibres' with them.

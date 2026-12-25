@@ -148,6 +148,8 @@ export class CloudShading {
 
   /** Turns a point back by the wind's drift (`CloudWind`). */
   readonly windTurn = uniform(new Matrix3())
+  /** Turns a drifted point so that east there is downwind, for the cirrus' fibres. */
+  readonly fibreTurn = uniform(new Matrix3())
 
   /** Moves the finer octaves through the noise, so small clouds form and fade as they drift. */
   readonly evolution = uniform(0)
