@@ -15,16 +15,17 @@ import type { CloudPoint } from '../cloudVolumeShape.js'
 import { CloudStorms, VALUES_PER_STORM } from './CloudStorms.js'
 import {
   MOST_BILLOW_KILOMETERS,
-  SHOULDER_REACH,
-  TOWERS_REACH,
   type StormNodes,
+  anvilBottom,
   anvilDepth,
   anvilThickness,
-  columnTop,
+  anvilTopAt,
   heapedDepth,
   highestBillow,
   mostFibres,
   rayAgainst,
+  towersReach,
+  towersTopAt,
 } from './stormShapes.js'
 
 type Float = Node<'float'>
@@ -67,6 +68,8 @@ const LONGEST_LIGHT_PATH_KILOMETERS = 2
 interface StormPoint {
   across: Vec3
   height: Float
+  /** The squared distance across from the foot, square kilometres. */
+  squared: Float
   /** The squared distance to the rain's middle, over the tower's radius. */
   flank: Float
 }
@@ -130,7 +133,7 @@ export class StormShading extends CloudShading {
       const anvil = saturate(anvilThickness(storm, offset).add(rim.mul(saturate(storm.anvilThickness)))).mul(FAR_ANVIL_DENSITY)
 
       density.assign(max(density, max(anvil, tower)))
-      top.assign(max(top, columnTop(storm, offset, 0)))
+      top.assign(max(top, max(towersTopAt(storm, offset, 0), anvilTopAt(storm, offset, 0))))
     })
 
     return { density: density as unknown as Float, top: saturate(top.div(this.thicknessKilometers)).toConst() as unknown as Float }
@@ -140,16 +143,20 @@ export class StormShading extends CloudShading {
     const heaped = float(-1e3).toVar()
     const anvil = float(-1e3).toVar()
     const top = float(0).toVar()
-
     const fibrous = float(-1e3).toVar()
 
-    this.eachStorm(drifted, ({ height }, storm, offset) => {
-      const deep = anvilDepth(storm, offset, height).toConst()
+    this.eachStorm(drifted, (point, storm, offset) => {
+      const deep = this.depthsIn(point, storm, offset)
 
-      heaped.assign(max(heaped, heapedDepth(storm, offset, height)))
-      anvil.assign(max(anvil, deep))
-      fibrous.assign(max(fibrous, deep.add(mostFibres(storm, offset))))
-      top.assign(max(top, columnTop(storm, offset, 1)))
+      heaped.assign(max(heaped, deep.heaped))
+      anvil.assign(max(anvil, deep.anvil))
+      top.assign(max(top, anvilTopAt(storm, offset, 1)))
+      If(deep.anvil.greaterThan(-1), () => {
+        fibrous.assign(max(fibrous, deep.anvil.add(mostFibres(storm, offset))))
+      })
+      If(deep.heaped.greaterThan(-MOST_BILLOW_KILOMETERS), () => {
+        top.assign(max(top, towersTopAt(storm, offset, 1)))
+      })
     })
     const isInside = heaped.greaterThan(-MOST_BILLOW_KILOMETERS).or(fibrous.greaterThan(0))
 
@@ -178,8 +185,7 @@ export class StormShading extends CloudShading {
     const fibres = float(0).toVar()
 
     this.eachStorm(drifted, (point, storm, offset) => {
-      const deepInTowers = heapedDepth(storm, offset, point.height).toConst()
-      const deepInAnvil = anvilDepth(storm, offset, point.height).toConst()
+      const { heaped: deepInTowers, anvil: deepInAnvil } = this.depthsIn(point, storm, offset)
       const own = point.across.add(storm.up.mul(point.height.sub(storm.billowRise))).toConst()
 
       If(deepInTowers.greaterThan(heaped), () => {
@@ -218,7 +224,10 @@ export class StormShading extends CloudShading {
     If(anvil.add(fibres).greaterThan(0).and(density.lessThan(1)), () => {
       const pushed = read(textures.shape, anvilPoint as unknown as Vec3, LARGE_BILLOW_TILE_KILOMETERS, SHAPE_NOISE_MEAN)
 
-      density.assign(max(density, anvil.add(min(pushed.mul(ANVIL_LUMP_KILOMETERS), fibres)).div(ANVIL_EDGE_KILOMETERS)))
+      const depth = saturate(anvil.add(min(pushed.mul(ANVIL_LUMP_KILOMETERS), fibres)).div(ANVIL_EDGE_KILOMETERS)).toConst()
+
+      // Squared, for slivers of ice too thin for the march's steps: denser, some rays meet them and others do not, as white specks.
+      density.assign(max(density, depth.mul(depth)))
     })
 
     return density.mul(base) as unknown as Float
@@ -229,12 +238,33 @@ export class StormShading extends CloudShading {
     return noisePoint.sub(this.seedOffset.zxy.mul(VOLUME_SHAPE_TILE_KILOMETERS)).toConst() as unknown as Vec3
   }
 
+  /**
+   * How deep in a storm's towers and in its anvil a point is, kilometres. Neither is worked out away from it: under a line of storms most
+   * points are in the anvils' reach of all of them, and near the towers of one or two.
+   */
+  protected depthsIn({ height, squared }: StormPoint, storm: StormNodes, offset: Node<'vec2'>): { heaped: Float; anvil: Float } {
+    const heaped = float(-1e3).toVar()
+    const anvil = float(-1e3).toVar()
+    const reach = towersReach(storm).toConst()
+
+    If(squared.lessThan(reach.mul(reach)).and(height.lessThan(highestBillow(storm))), () => {
+      heaped.assign(heapedDepth(storm, offset, height))
+    })
+    If(storm.anvilThickness.greaterThan(0).and(height.greaterThan(anvilBottom(storm))), () => {
+      anvil.assign(anvilDepth(storm, offset, height))
+    })
+
+    return { heaped, anvil } as unknown as { heaped: Float; anvil: Float }
+  }
+
   /** How deep in the storms' plain shapes a point is, kilometres. */
   protected depthAt(point: Vec3): Float {
     const depth = float(-1e3).toVar()
 
-    this.eachStorm(point, ({ height }, storm, offset) => {
-      depth.assign(max(depth, max(heapedDepth(storm, offset, height), anvilDepth(storm, offset, height))))
+    this.eachStorm(point, (inStorm, storm, offset) => {
+      const { heaped, anvil } = this.depthsIn(inStorm, storm, offset)
+
+      depth.assign(max(depth, max(heaped, anvil)))
     })
 
     return depth as unknown as Float
@@ -290,13 +320,9 @@ export class StormShading extends CloudShading {
       }
 
       // The towers, then the anvil in the part of the sky it takes up: a ray to a tower's side does not cross 50 km of clear air under the anvil.
-      meet(
-        max(storm.radius.mul(TOWERS_REACH), storm.rainDrift.abs().add(storm.radius.mul(SHOULDER_REACH))).add(MOST_BILLOW_KILOMETERS) as unknown as Float,
-        float(-1) as unknown as Float,
-        highestBillow(storm),
-      )
+      meet(towersReach(storm), float(-1) as unknown as Float, highestBillow(storm))
       If(storm.anvilThickness.greaterThan(0), () => {
-        meet(storm.reach, storm.anvilTop.sub(storm.anvilThickness.mul(2.1)).sub(1) as unknown as Float, storm.anvilTop.add(1) as unknown as Float)
+        meet(storm.reach, anvilBottom(storm), storm.anvilTop.add(1) as unknown as Float)
       })
     })
 
@@ -374,6 +400,7 @@ export class StormShading extends CloudShading {
           {
             across,
             height,
+            squared: squared as unknown as Float,
             flank: dot(fromRain, fromRain).div(storm.radius.mul(storm.radius)).toConst() as unknown as Float,
           },
           storm,
