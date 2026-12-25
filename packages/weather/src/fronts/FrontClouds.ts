@@ -155,11 +155,13 @@ export class FrontClouds implements EarthPlugin {
       band.halfLengthMeters = stateValue.lengthMeters / 2
     }
 
-    const isNew = this.isNew
+    // By the frames, which move it unless one took too long.
+    const isMoving = stateValue.date === undefined && stateValue.speedMetersPerSecond > 0
+    const isChanged = this.isNew || isMoved || isMoving
 
     this.isNew = false
 
-    return morph < 1 && (isNew || isMoved)
+    return morph < 1 && isChanged
   }
 
   /** Makes the bands of its kind in this layer, again when either is another. */

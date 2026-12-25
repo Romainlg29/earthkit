@@ -131,6 +131,7 @@ export class Storm implements EarthPlugin {
   install(context: PluginContext): void {
     this.context = context
     this.cloud = this.stormClouds.createStorm()
+    this.drawn.state = null
     this.startLightning()
     context.onUpdate(frame => this.update(frame))
     context.onDispose(() => {
@@ -197,17 +198,17 @@ export class Storm implements EarthPlugin {
 
   /** Whether the clouds have another storm to draw than a frame ago, which they may have missed, or it may flash. @hot */
   protected isChanging(): boolean {
-    const { ageSeconds, drawn, lightning, stateValue } = this
-    const isAlive = ageSeconds >= 0 && this.current.stage !== 'over'
+    const { ageSeconds, current, drawn, lightning, stateValue } = this
+    const isAlive = ageSeconds >= 0 && current.stage !== 'over'
     const isOther = stateValue !== drawn.state || isAlive !== drawn.isAlive
-
-    const isOlder = ageSeconds !== drawn.ageSeconds
+    // Without a date of its own it ages by the frames, though not by one that took too long.
+    const isAging = stateValue.date === undefined || ageSeconds !== drawn.ageSeconds
 
     drawn.state = stateValue
     drawn.isAlive = isAlive
     drawn.ageSeconds = ageSeconds
 
-    return isOther || (isAlive && (isOlder || lightning !== null))
+    return isOther || (isAlive && (isAging || lightning?.isActive(current) === true))
   }
 
   protected warnOfCeiling(baseMeters: number): void {

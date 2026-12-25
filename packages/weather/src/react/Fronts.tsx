@@ -21,7 +21,7 @@ export interface FrontCloudsProps extends FrontCloudsOptions {
  * import { Clouds } from '@earthkit/clouds/react'
  * import { FrontClouds } from '@earthkit/weather/react'
  *
- * // It is at `position` at this date, and moves on with <Earth date={…}>.
+ * // It is at `position` at this date, and moves on with <EarthProvider date={…}>.
  * const front = { kind: 'warm', date: new Date('2026-10-18T06:00:00Z'), headingDegrees: 70 } as const
  *
  * const WarmFront = ({ position }: { position: [number, number] }) => (

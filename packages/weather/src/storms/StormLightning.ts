@@ -79,6 +79,13 @@ export class StormLightning {
     this.thunder.update(this.secondsElapsed, listener, this.onThunder)
   }
 
+  /** Whether another frame has something of it to show or to sound: a flash that may come or burns still, or thunder on its way. @hot */
+  isActive(storm: StormAtAge): boolean {
+    const isBurning = this.flash !== null && this.secondsElapsed - this.flash.startSeconds < SHORTEST_GAP_SECONDS
+
+    return storm.flashesPerMinute > 0 || isBurning || this.thunder.isWaiting
+  }
+
   /** The storm is out of sight: no light, and nothing of it is heard. */
   clear(): void {
     this.flashLight.illuminance.setScalar(0)
