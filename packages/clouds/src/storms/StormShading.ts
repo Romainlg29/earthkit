@@ -165,7 +165,7 @@ export class StormShading extends CloudShading {
       heaping: float(1),
       // From smooth ice to billows over the tower's edge.
       lumpiness: mix(float(ANVIL_LUMPINESS), float(1), saturate(heaped.add(MOST_BILLOW_KILOMETERS))).toConst(),
-      // None on the ice: the detail noise left only its peaks of a thin anvil, white dots in the sky.
+      // Down to none past the towers' outermost billows, on the ice: the detail noise left only its peaks of a thin anvil, white dots in the sky.
       carving: saturate(heaped.add(MOST_BILLOW_KILOMETERS)).toConst(),
       size: float(1),
       upNoise: drifted.normalize().toConst(),
@@ -225,7 +225,7 @@ export class StormShading extends CloudShading {
     If(anvil.add(fibres).greaterThan(0).and(density.lessThan(1)), () => {
       const pushed = read(textures.shape, anvilPoint as unknown as Vec3, LARGE_BILLOW_TILE_KILOMETERS, SHAPE_NOISE_MEAN)
 
-      const depth = saturate(anvil.add(min(pushed.mul(ANVIL_LUMP_KILOMETERS), fibres)).div(ANVIL_EDGE_KILOMETERS)).toConst()
+      const depth = max(anvil.add(min(pushed.mul(ANVIL_LUMP_KILOMETERS), fibres)).div(ANVIL_EDGE_KILOMETERS), 0).toConst()
 
       // Squared, for a rim that fades out: some of the march's rays miss the thinnest ice, and denser it drew fur along the edge.
       density.assign(max(density, depth.mul(depth)))

@@ -2431,7 +2431,9 @@ the size, where a share of a density gave a smooth pillar with holes.
 
 One storm is read for the noise, whatever their number. Each ray is narrowed first to the cylinder of the storm's towers and the slab of its anvil, so its 64 to 96 steps
 fall in the cloud and not in the clear air around, and the volume may reach 400 km: past the 50 km of a layer, a height field would fill the air
-under an anvil. On SwiftShader one storm costs a frame what the first version did, eight in a line from the ground a quarter more (they also cover more of the picture). Not timed on a GPU.
+under an anvil. A step works out a storm's
+towers and its anvil only near them. On an Apple M4 (1920×1080, high quality, median frame interval, 1.8 ms with none) one storm takes a frame to 3.0 ms and eight in a line to 6.4 from the ground and 6.1 from
+the air, against 2.9, 6.2 and 4.6 for the first, plainer version; low quality takes about 1.1 ms off eight. Not timed on a phone.
 
 ### Weather: storms that live
 
