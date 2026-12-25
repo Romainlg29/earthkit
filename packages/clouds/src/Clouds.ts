@@ -33,7 +33,8 @@ import {
   orderSkyLayers,
   sameCloudState,
 } from './cloudLayers.js'
-import { CloudShading, PLACEHOLDER_TEXTURE } from './cloudShading.js'
+import { CloudShading } from './cloudShading.js'
+import { PLACEHOLDER_TEXTURE } from './placeholderTexture.js'
 import { CloudLighting } from './cloudLighting.js'
 import { CloudMarch } from './cloudMarch.js'
 import { type CloudTransmittanceAlongRay, type CloudTransmittanceOptions, createTransmittanceAlongRay } from './cloudTransmittance.js'
@@ -457,7 +458,7 @@ export class Clouds implements EarthPlugin {
     })
   }
 
-  /** Starts the volume's noise, for the first settings with a volume: until it is ready (under a second), the clouds draw as they do far away. */
+  /** Starts the volume's noise, for the first settings with a volume: until it is ready (a second or so), the clouds draw as they do far away. */
   protected generateVolumeNoise(context: PluginContext): void {
     if (!this.volumeNoiseReady && !this.volumeNoiseRequested && this.hasVolume) {
       this.volumeNoiseRequested = true

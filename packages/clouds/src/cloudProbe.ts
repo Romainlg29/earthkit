@@ -353,15 +353,16 @@ const cloudAtPoint = ({ shading, march }: CloudProbeSource, position: Node<'vec3
 
     If(height.lessThan(envelope.top).and(envelope.coverage.greaterThan(VOLUME_SMALLEST_COVERAGE)), () => {
       const sample = { distance: float(0), height, drifted, footprintKilometers, envelope } as unknown as VolumeSample
-      const column: LitVolumeColumn = { ...march.columnAt(sample), creases: float(1) as unknown as Node<'float'> }
-      const lumps = shading.cloudAt(textures, column, envelope).toConst() as unknown as Node<'float'>
+      const found = march.columnAt(sample)
+      const lumps = shading.cloudAt(textures, found, envelope).toConst() as unknown as Node<'float'>
+      const column: LitVolumeColumn = { ...found, creases: float(1) as unknown as Node<'float'>, depth: lumps }
 
       If(lumps.greaterThan(0).and(isUnder.not()), () => {
         extinction.assign(march.erodedDensity({ textures }, column, lumps).density.mul(column.columnExtinction))
       })
       const sunDrifted = shading.driftedPoint(lights.sunDirection)
       const sunDepth = volumeLighting.sunDepth(
-        { textures, lights, sunRise: sunRise as unknown as Node<'float'>, sunDrifted },
+        { textures, lights, jitter: float(0.5) as unknown as Node<'float'>, sunRise: sunRise as unknown as Node<'float'>, sunDrifted },
         column,
         float(1) as unknown as Node<'float'>,
       )

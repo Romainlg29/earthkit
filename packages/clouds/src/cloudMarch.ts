@@ -6,6 +6,7 @@ import {
   type CloudViewNodes,
   type CloudVolume,
   DOME_TOP_LIGHT_GAIN,
+  HEAPED_CREASE_SHARE,
   MARCH_SEARCH_DENSITY_FLOOR,
   MARCH_SEARCH_OCTAVES,
   MARCH_SMALLEST_DENSITY,
@@ -32,7 +33,7 @@ import {
 } from './cloudNodes.js'
 import { cloudNoiseAlongRay } from './cloudNoiseAlongRay.js'
 import type { CloudShading } from './cloudShading.js'
-import { type CloudRaySpan } from './cloudShading.js'
+import type { CloudRaySpan } from './cloudShadingTypes.js'
 import { cloudDetail } from './cloudVolumeShape.js'
 import { cloudNoiseTextures } from './noise.js'
 import {
@@ -386,7 +387,6 @@ export class CloudMarch {
       heaping: float(0).toVar(),
       lumpiness: float(0).toVar(),
       carving: float(0).toVar(),
-      size: float(0).toVar(),
       upNoise: vec3(0, 0, 1).toVar(),
     } as unknown as CloudEnvelope
     const insideKilometers = float(0).toVar()
@@ -407,7 +407,6 @@ export class CloudMarch {
       envelope.heaping.assign(here.heaping)
       envelope.lumpiness.assign(here.lumpiness)
       envelope.carving.assign(here.carving)
-      envelope.size.assign(here.size)
       envelope.upNoise.assign(here.upNoise)
       if (here.insideKilometers) insideKilometers.assign(here.insideKilometers)
 
@@ -461,7 +460,10 @@ export class CloudMarch {
     // Thin where it starts, so that the torn edges fade out as wisps.
     const density = eroded.mul(mix(float(VOLUME_EDGE_DENSITY), float(1), eroded)).toConst() as unknown as Node<'float'>
 
-    return { density, creases }
+    // Heaped clouds' billows shade themselves.
+    const shaded = mix(creases, float(1), this.shading.heapedShare(envelope).mul(1 - HEAPED_CREASE_SHARE)).toConst() as unknown as Node<'float'>
+
+    return { density, creases: shaded }
   }
 
   /** The step's density and extinction, then its light where it shows. */
@@ -470,7 +472,7 @@ export class CloudMarch {
     const extinction = density.mul(column.columnExtinction).toConst()
 
     If(extinction.greaterThan(0), () => {
-      this.scatterStep(march, { ...column, creases }, density, extinction)
+      this.scatterStep(march, { ...column, creases, depth: lumps }, density, extinction)
     })
   }
 

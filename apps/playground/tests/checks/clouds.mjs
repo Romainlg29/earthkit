@@ -12,8 +12,14 @@ export const ready = page =>
 
       if (window.clouds?.state.windMetersPerSecond) window.clouds.setSettings({ ...window.clouds.settings, windMetersPerSecond: 0 })
 
+      // Without the volume's noise, a fast GPU was measured while the clouds still drew as they do far away.
       return (
-        window.clouds && (inspection?.atmosphere?.ready ?? true) && terrain?.tilesLoaded > 4 && terrain.tilesDownloading === 0 && terrain.tilesParsing === 0
+        window.clouds &&
+        window.clouds.inspect().volume !== 'generating' &&
+        (inspection?.atmosphere?.ready ?? true) &&
+        terrain?.tilesLoaded > 4 &&
+        terrain.tilesDownloading === 0 &&
+        terrain.tilesParsing === 0
       )
     },
     null,

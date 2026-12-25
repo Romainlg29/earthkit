@@ -5,26 +5,39 @@ export const CLOUD_SHAPE_NOISE_SIZE = 64
 /** Internal: the detail noise's width, height and depth in texels. */
 export const CLOUD_DETAIL_NOISE_SIZE = 32
 
+/** Internal: the cloud cells' width, height and depth in texels. */
+export const CLOUD_CELLS_SIZE = 64
+
 /** A noise texture's texels, `size`³ bytes, x fastest, then y, then z. */
 export type CloudNoiseVoxels = Uint8Array<ArrayBuffer>
 
-/** What the noise worker answers: the two textures' texels, or why it failed. */
-export type CloudNoiseResponse = { shape: CloudNoiseVoxels; detail: CloudNoiseVoxels } | { error: string }
+/** The three noise textures' texels. */
+export interface CloudNoiseTexels {
+  shape: CloudNoiseVoxels
+  detail: CloudNoiseVoxels
+  cells: CloudNoiseVoxels
+}
+
+/** What the noise worker answers: the textures' texels, or why it failed. */
+export type CloudNoiseResponse = CloudNoiseTexels | { error: string }
 
 /**
- * Internal: fills both noise textures' texels, stretched: about a second of work on a desktop CPU.
+ * Internal: fills the noise textures' texels, stretched: about a second of work on a desktop CPU.
  *
  * @example
  * // no-check
- * // Usage sketch, as the noise worker does: fillCloudNoise(new Uint8Array(64 ** 3), new Uint8Array(32 ** 3))
+ * // Usage sketch, as the noise worker does: fillCloudNoise({ shape: new Uint8Array(64 ** 3), detail: new Uint8Array(32 ** 3), cells: new Uint8Array(64 ** 3) })
  */
-export const fillCloudNoise = (shape: CloudNoiseVoxels, detail: CloudNoiseVoxels): void => {
+export const fillCloudNoise = ({ shape, detail, cells }: CloudNoiseTexels): void => {
   for (const slice of cloudNoiseSlices(shape, CLOUD_SHAPE_NOISE_SIZE, shapeNoise)) slice()
 
   for (const slice of cloudNoiseSlices(detail, CLOUD_DETAIL_NOISE_SIZE, detailNoise)) slice()
 
+  for (const slice of cloudNoiseSlices(cells, CLOUD_CELLS_SIZE, cellNoise)) slice()
+
   stretchVoxels(shape)
   stretchVoxels(detail)
+  equalizeVoxels(cells)
 }
 
 /**
@@ -115,6 +128,55 @@ export const detailNoise = (x: number, y: number, z: number): number => {
   return worleyOctaves(x, y, z, 4)
 }
 
+/**
+ * Internal: the clouds' cells at a point of the unit cube, 0 to 1: how deep in its nearest blob the point is, 0 between them
+ * and up to 1 at a blob's middle. Blobs of two sizes, each of its own radius, bent out of round. The layer cuts through
+ * them, so each cut is a cloud standing alone, whose size follows from where it is cut.
+ *
+ * @example
+ * // no-check
+ * // Usage sketch: const value = cellNoise(0.25, 0.5, 0.75)
+ */
+export const cellNoise = (x: number, y: number, z: number): number => {
+  largeBlobs ??= createBlobs(4)
+  smallBlobs ??= createBlobs(8)
+  const bentX = x + periodicPerlin(x, y, z, 8) * CELL_BEND
+  const bentY = y + periodicPerlin(y, z, x, 8) * CELL_BEND
+  const bentZ = z + periodicPerlin(z, x, y, 8) * CELL_BEND
+
+  return Math.max(periodicBlobs(bentX, bentY, bentZ, largeBlobs), periodicBlobs(bentX, bentY, bentZ, smallBlobs)) * 4
+}
+
+let largeBlobs: Blobs | undefined
+let smallBlobs: Blobs | undefined
+
+/** How far the cells' outlines are bent, in tiles. */
+const CELL_BEND = 0.05
+
+/**
+ * Internal: spreads the texels' values evenly over 0 to 255, keeping their order: a threshold at a value then leaves that
+ * share of the texels under it, so a cover is met.
+ *
+ * @example
+ * // no-check
+ * // Usage sketch: equalizeVoxels(cellVoxels)
+ */
+export const equalizeVoxels = (voxels: CloudNoiseVoxels): void => {
+  const histogram = new Uint32Array(256)
+
+  for (const value of voxels) histogram[value]!++
+
+  const spread = new Uint8Array(256)
+  let under = 0
+
+  for (let value = 0; value < 256; value++) {
+    spread[value] = Math.round(((under + histogram[value]! / 2) / voxels.length) * 255)
+    under += histogram[value]!
+  }
+
+  for (let index = 0; index < voxels.length; index++) voxels[index] = spread[voxels[index]!]!
+}
+
 /** Three octaves of inverted Worley noise (1 at the cells' feature points), from `cells` across by doubles. */
 const worleyOctaves = (x: number, y: number, z: number, cells: number): number => {
   return periodicWorley(x, y, z, cells) * 0.625 + periodicWorley(x, y, z, cells * 2) * 0.25 + periodicWorley(x, y, z, cells * 4) * 0.125
@@ -162,6 +224,57 @@ export const periodicWorley = (x: number, y: number, z: number, cells: number): 
 
   return saturate(1 - Math.sqrt(nearest))
 }
+
+/** Spheres of radii of their own, one in each of `cells` cells across the unit cube, repeating at its sides: how deep inside the nearest, in tiles, 0 outside. */
+const periodicBlobs = (x: number, y: number, z: number, { cells, spheres }: Blobs): number => {
+  const cx = Math.floor(x * cells)
+  const cy = Math.floor(y * cells)
+  const cz = Math.floor(z * cells)
+  let deepest = 0
+
+  for (let iz = cz - 1; iz <= cz + 1; iz++) {
+    for (let iy = cy - 1; iy <= cy + 1; iy++) {
+      for (let ix = cx - 1; ix <= cx + 1; ix++) {
+        const sphere = 4 * (modulo(ix, cells) + cells * (modulo(iy, cells) + cells * modulo(iz, cells)))
+        const fx = ix + spheres[sphere]! - x * cells
+        const fy = iy + spheres[sphere + 1]! - y * cells
+        const fz = iz + spheres[sphere + 2]! - z * cells
+        const radius = spheres[sphere + 3]!
+        const squared = fx * fx + fy * fy + fz * fz
+
+        if (squared < radius * radius) deepest = Math.max(deepest, (radius - Math.sqrt(squared)) / cells)
+      }
+    }
+  }
+
+  return deepest
+}
+
+interface Blobs {
+  cells: number
+  /** Each cell's sphere: where in the cell, 0 to 1 along each axis, and its radius, in cells. Worked out once, not hashed again for each texel. */
+  spheres: Float64Array
+}
+
+const createBlobs = (cells: number): Blobs => {
+  const spheres = new Float64Array(4 * cells ** 3)
+
+  for (let index = 0; index < cells ** 3; index++) {
+    const ix = index % cells
+    const iy = Math.floor(index / cells) % cells
+    const iz = Math.floor(index / cells ** 2)
+
+    for (let axis = 0; axis < 3; axis++) spheres[4 * index + axis] = hash(ix, iy, iz, latticeSeed(cells, 4 + axis))
+
+    spheres[4 * index + 3] = lerp(SMALLEST_BLOB_RADIUS, LARGEST_BLOB_RADIUS, hash(ix, iy, iz, latticeSeed(cells, 7)))
+  }
+
+  return { cells, spheres }
+}
+
+/** The blobs' radii, in cells: under one, so that a point's own cell and those around it hold all that reach it. */
+const SMALLEST_BLOB_RADIUS = 0.35
+const LARGEST_BLOB_RADIUS = 0.95
 
 /**
  * Internal: Perlin gradient noise over the unit cube, `period` lattice cells across, repeating at its sides: about -1 to 1.

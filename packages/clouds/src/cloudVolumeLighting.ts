@@ -5,6 +5,12 @@ import {
   CLOUD_ALBEDO,
   CUMULUS_INSIDE_REACH_KILOMETERS,
   DEEP_LIGHT_DEPTH_SCALE,
+  HEAPED_BASE_SKY_SHARE,
+  HEAPED_DEEPEST_SHADE,
+  HEAPED_EDGE_KILOMETERS,
+  HEAPED_SKY_DENSITY,
+  HEAPED_LIGHT_JITTER,
+  HEAPED_OPAQUE_LIGHT_DEPTH,
   LIGHT_STEPS,
   MULTIPLE_SCATTERING_OCTAVES,
   REMAINING_SCATTERING_DEPTH_SCALE,
@@ -17,13 +23,9 @@ import {
   VOLUME_GROUND_ALBEDO,
   lightStepStartKilometers,
   VOLUME_LOWEST_LIGHT_COSINE,
-  VOLUME_MEAN_DENSITY,
-  STRATOCUMULUS_MEAN_DENSITY,
-  CUMULUS_MEAN_DENSITY,
   VOLUME_OPAQUE_LIGHT_DEPTH,
   VOLUME_POWDER_DENSITY_SCALE,
   VOLUME_SKY_DEPTH_SCALE,
-  type CloudEnvelope,
   cloudPhase,
   diffuseLightInside,
 } from './cloudNodes.js'
@@ -112,26 +114,37 @@ export class CloudVolumeLighting {
   }
 
   /** The cloud between a step and the sun, as optical depth: a few steps towards it through the lumps, by day and when the step shows. */
-  sunDepth(march: Pick<VolumeMarch, 'lights' | 'sunDrifted' | 'sunRise' | 'textures'>, column: VolumeColumn, absorbed: Node<'float'>): Node<'float'> {
-    const { textures, sunRise, sunDrifted } = march
+  sunDepth(
+    march: Pick<VolumeMarch, 'jitter' | 'lights' | 'sunDrifted' | 'sunRise' | 'textures'>,
+    column: VolumeColumn,
+    absorbed: Node<'float'>,
+  ): Node<'float'> {
+    const { textures, sunRise, sunDrifted, jitter } = march
     const { sunLit } = march.lights
     const { height, envelope, columnExtinction, noisePoint, footprintKilometers } = column
 
     const sunDepth = float(0).toVar()
+    const heaped = this.shading.heapedShare(envelope).toConst()
+    // Each pixel reads its own point of each step in a heaped cloud: the same one drew the steps' ends as edges in the shade.
+    const along = mix(float(0.5), jitter, heaped.mul(HEAPED_LIGHT_JITTER)).toConst()
+    const opaqueDepth = mix(float(VOLUME_OPAQUE_LIGHT_DEPTH), float(HEAPED_OPAQUE_LIGHT_DEPTH), heaped).toConst()
 
     If(sunLit.and(absorbed.greaterThan(VOLUME_FAINTEST_STEP)), () => {
       for (let index = 0; index < LIGHT_STEPS; index++) {
         const near = lightStepStartKilometers(index)
         const far = lightStepStartKilometers(index + 1)
-        const middleKilometers = (near + far) / 2
-        const lightHeight = height.add(sunRise.mul(middleKilometers)).toConst()
+        const readKilometers = along
+          .mul(far - near)
+          .add(near)
+          .toConst()
+        const lightHeight = height.add(sunRise.mul(readKilometers)).toConst()
 
-        If(lightHeight.greaterThan(0).and(lightHeight.lessThan(envelope.top)).and(sunDepth.mul(columnExtinction).lessThan(VOLUME_OPAQUE_LIGHT_DEPTH)), () => {
+        If(lightHeight.greaterThan(0).and(lightHeight.lessThan(envelope.top)).and(sunDepth.mul(columnExtinction).lessThan(opaqueDepth)), () => {
           sunDepth.addAssign(
             saturate(
               this.shading.cloudAt(
                 textures,
-                { noisePoint: noisePoint.add(sunDrifted.mul(middleKilometers)), height: lightHeight, footprintKilometers },
+                { noisePoint: noisePoint.add(sunDrifted.mul(readKilometers)), height: lightHeight, footprintKilometers },
                 envelope,
               ),
             ).mul(far - near),
@@ -153,11 +166,7 @@ export class CloudVolumeLighting {
     const cumulusShare = saturate(envelope.heaping.mul(2).sub(1)).toConst()
     const aboveKilometers = envelope.top.sub(height).mul(this.shading.thicknessKilometers)
     // Past the steps, the clouds' mean density under their cover: a low light crosses the gaps between them.
-    const meanExtinction = columnExtinction.mul(
-      envelope.coverage
-        .mul(envelope.coverage)
-        .mul(mix(float(VOLUME_MEAN_DENSITY), mix(float(STRATOCUMULUS_MEAN_DENSITY), float(CUMULUS_MEAN_DENSITY), cumulusShare), envelope.lumpiness)),
-    )
+    const meanExtinction = columnExtinction.mul(this.shading.meanDensity(envelope))
     // The whole path at the mean density, on top of the steps: counting their reach twice deepens the shade of thick
     // cloud under a low sun, which the remainder's calibration assumes (docs/spike/SPIKE.md, "Clouds: the volume's light").
     const rest = float(0).toVar()
@@ -170,8 +179,12 @@ export class CloudVolumeLighting {
     const depthShare = float(1).sub(saturate(height.div(envelope.top)))
     const restExtinction = meanExtinction.mul(mix(float(1 / VOLUME_EXTINCTION_SCALE), float(1), depthShare.mul(depthShare))).toConst()
 
-    sunDepth.addAssign(rest.mul(restExtinction))
-    const skyShare = this.skyShare(envelope, height, aboveKilometers as unknown as Node<'float'>, meanExtinction as unknown as Node<'float'>)
+    const heaped = this.shading.heapedShare(envelope).toConst()
+
+    // A single cloud's steps cross all of it, so nothing is added to them: its sunlit side stays white and its far side shades.
+    sunDepth.addAssign(rest.mul(restExtinction).mul(float(1).sub(heaped)))
+    sunDepth.divAssign(sunDepth.mul(heaped).div(HEAPED_DEEPEST_SHADE).add(1))
+    const skyShare = this.skyShare(column, aboveKilometers as unknown as Node<'float'>, meanExtinction as unknown as Node<'float'>)
     // Beer-powder (Schneider 2015): darker thin edges and creases turned from the light, as a share of its mean over a
     // rounded top; the forward lobe hides it. Why: docs/spike/SPIKE.md, "Clouds: beer-powder".
     const powder = float(1)
@@ -215,10 +228,19 @@ export class CloudVolumeLighting {
   }
 
   /** The sky lights the tops more than the bases, and less deep inside the cloud. */
-  protected skyShare(envelope: CloudEnvelope, height: Node<'float'>, aboveKilometers: Node<'float'>, meanExtinction: Node<'float'>): Node<'float'> {
-    const dimming = exp(this.shading.skyPath(envelope, aboveKilometers).mul(meanExtinction).mul(-VOLUME_SKY_DEPTH_SCALE))
+  protected skyShare(
+    { envelope, height, depth, columnExtinction }: LitVolumeColumn,
+    aboveKilometers: Node<'float'>,
+    meanExtinction: Node<'float'>,
+  ): Node<'float'> {
+    const heaped = this.shading.heapedShare(envelope).toConst()
+    // Through the column above in a sheet, by the way out of a single cloud.
+    const sheetDepth = this.shading.skyPath(envelope, aboveKilometers).mul(meanExtinction)
+    const heapedDepth = depth.mul(HEAPED_EDGE_KILOMETERS * HEAPED_SKY_DENSITY).mul(columnExtinction)
+    const dimming = exp(mix(sheetDepth, heapedDepth, heaped).mul(-VOLUME_SKY_DEPTH_SCALE))
+    const baseShare = mix(float(VOLUME_BASE_SKY_SHARE), float(HEAPED_BASE_SKY_SHARE), heaped)
 
-    return mix(float(VOLUME_BASE_SKY_SHARE), float(1), saturate(height.div(envelope.top))).mul(dimming) as unknown as Node<'float'>
+    return mix(baseShare, float(1), saturate(height.div(envelope.top))).mul(dimming) as unknown as Node<'float'>
   }
 
   /** The light that diffuses down through a deck to a step deep inside it. */

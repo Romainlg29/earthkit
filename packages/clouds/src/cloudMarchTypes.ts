@@ -178,7 +178,13 @@ export interface VolumeColumn extends VolumeSample {
   noisePoint: Node<'vec3'>
 }
 
-/** A step to light: `creases` scales its light: under 1 between the bumps the detail noise cuts, over 1 on them. @internal */
+/**
+ * A step to light: `creases` scales its light: under 1 between the bumps the detail noise cuts, over 1 on them; `depth` is how deep
+ * inside the cloud it is, in densities, before that noise.
+ *
+ * @internal
+ */
 export interface LitVolumeColumn extends VolumeColumn {
   creases: Node<'float'>
+  depth: Node<'float'>
 }
