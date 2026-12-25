@@ -133,6 +133,8 @@ export class Lightning extends ScreenEffect {
   protected readonly glow = new LightningGlow()
   protected readonly thunder = new ThunderQueue()
   protected readonly events = new EventDispatcher<LightningEventMap>()
+  /** Who listens for thunder: with no one, it asks for no frames. */
+  protected readonly thunderListeners = new Set<unknown>()
   protected readonly onThunder = (thunder: LightningThunder): void => this.events.dispatchEvent({ type: 'thunder', thunder })
   protected readonly brightness = uniform(0)
   /** `FLARE_SHARE_WITH_CLOUDS` while the clouds draw the flash themselves, else 1. */
@@ -172,11 +174,13 @@ export class Lightning extends ScreenEffect {
   /** Listens to `flash` (a flash lights up) or `thunder` (its sound reaches the camera, seconds later). */
   addEventListener<Type extends keyof LightningEventMap>(type: Type, listener: LightningListener<Type>): void {
     this.events.addEventListener(type, listener)
+    if (type === 'thunder') this.thunderListeners.add(listener)
   }
 
   /** Stops listening. */
   removeEventListener<Type extends keyof LightningEventMap>(type: Type, listener: LightningListener<Type>): void {
     this.events.removeEventListener(type, listener)
+    this.thunderListeners.delete(listener)
   }
 
   override install(context: PluginContext): void {
@@ -219,7 +223,7 @@ export class Lightning extends ScreenEffect {
 
   /**
    * Advances the storm; asks for frames while it shows, to time the flashes. On the flat map or high above, it asks for
-   * none and its clock waits.
+   * none and its clock waits, but for thunder on its way that something listens for.
    *
    * @hot
    */
@@ -281,7 +285,7 @@ export class Lightning extends ScreenEffect {
   protected hearThunder(): boolean {
     this.thunder.update(this.secondsElapsed, scratchPosition, this.onThunder)
 
-    return this.thunder.isWaiting
+    return this.thunder.isWaiting && this.thunderListeners.size > 0
   }
 
   /**
