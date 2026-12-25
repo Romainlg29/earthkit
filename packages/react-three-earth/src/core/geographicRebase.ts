@@ -2,7 +2,7 @@ import { Vector3, type Camera } from 'three'
 
 import { latitudeToMercatorY, longitudeToMercatorX } from '../view/webMercator.js'
 import type { ViewMorph } from '../view/ViewMorph.js'
-import { earthCenteredToGeodetic, type GeodeticRadians } from './geodesy.js'
+import { pointToGeodetic, type GeodeticRadians } from './geodesy.js'
 
 /** How far the camera may go from an origin before positions are taken from a new one: float32 holds 2 mm at this distance. */
 const MINIMUM_REACH_METERS = 20_000
@@ -33,7 +33,7 @@ export class GeographicRebase {
    */
   update(camera: Camera, view: ViewMorph): boolean {
     cameraPosition.setFromMatrixPosition(camera.matrixWorld)
-    earthCenteredToGeodetic(cameraPosition.x, cameraPosition.y, cameraPosition.z, geodetic)
+    pointToGeodetic(cameraPosition, geodetic)
     const morph = view.morph
 
     if (morph === 0) cameraFlat.set(longitudeToMercatorX(geodetic.longitude), latitudeToMercatorY(geodetic.latitude), 0)

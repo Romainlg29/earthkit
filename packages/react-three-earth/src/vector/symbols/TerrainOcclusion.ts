@@ -1,6 +1,6 @@
 import { Vector3, type Camera } from 'three'
 
-import { earthCenteredToGeodetic, type GeodeticRadians } from '../../core/geodesy.js'
+import { pointToGeodetic, type GeodeticRadians } from '../../core/geodesy.js'
 import type { ViewMorph } from '../../view/ViewMorph.js'
 import { labelPosition } from './labelPosition.js'
 import type { LabelCandidate } from './symbolTiles.js'
@@ -44,8 +44,8 @@ export const rayHitsTerrain = (
 ): boolean => {
   // The ray's height above the ellipsoid, cheaply: between its ends' heights, less the chord's dip under the curved
   // Earth. Stretches above any summit are skipped without converting the point.
-  const fromHeight = earthCenteredToGeodetic(from.x, from.y, from.z, rayPosition).heightMeters
-  const toHeight = earthCenteredToGeodetic(to.x, to.y, to.z, rayPosition).heightMeters
+  const fromHeight = pointToGeodetic(from, rayPosition).heightMeters
+  const toHeight = pointToGeodetic(to, rayPosition).heightMeters
   const lengthSquared = from.distanceToSquared(to)
   const length = Math.sqrt(lengthSquared)
   let distanceFromLabel = OCCLUSION_FIRST_SAMPLE_METERS
@@ -60,7 +60,7 @@ export const rayHitsTerrain = (
     if (estimate > maximumTerrainHeightMeters + OCCLUSION_ESTIMATE_SLACK_METERS) continue
 
     rayPoint.lerpVectors(from, to, fraction)
-    const { longitude, latitude, heightMeters } = earthCenteredToGeodetic(rayPoint.x, rayPoint.y, rayPoint.z, rayPosition)
+    const { longitude, latitude, heightMeters } = pointToGeodetic(rayPoint, rayPosition)
 
     if (heightMeters > maximumTerrainHeightMeters) continue
 

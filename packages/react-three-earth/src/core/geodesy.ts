@@ -86,6 +86,14 @@ export interface GeodeticSurfacePosition extends GeodeticRadians {
   cosLatitude: number
 }
 
+/** Earth-centred metres. A `Vector3` is one. */
+interface EarthCenteredPoint {
+  x: number
+  y: number
+  z: number
+}
+
+const earthCenteredPoint: EarthCenteredPoint = { x: 0, y: 0, z: 0 }
 const surfacePosition: GeodeticSurfacePosition = {
   longitude: 0,
   latitude: 0,
@@ -98,12 +106,13 @@ const surfacePosition: GeodeticSurfacePosition = {
 
 /**
  * `earthCenteredToGeodetic`, with the sines and cosines it finds on the way: only two arctangents per point, and no
- * `Math.hypot`, which V8 runs several times slower than a square root.
+ * `Math.hypot`, which V8 runs several times slower than a square root. It reads a point, not three numbers: V8 allocates
+ * each fraction passed to a function it does not inline.
  *
  * @internal
  * @hot
  */
-export const earthCenteredToSurface = (x: number, y: number, z: number, target: GeodeticSurfacePosition): void => {
+export const earthCenteredToSurface = ({ x, y, z }: Readonly<EarthCenteredPoint>, target: GeodeticSurfacePosition): void => {
   const axisDistance = Math.sqrt(x * x + y * y)
   // On the axis every longitude is right: 0.
   const onAxis = axisDistance < 1e-9
@@ -147,7 +156,21 @@ export const earthCenteredToSurface = (x: number, y: number, z: number, target: 
  * ```
  */
 export const earthCenteredToGeodetic = (x: number, y: number, z: number, target: GeodeticRadians): GeodeticRadians => {
-  earthCenteredToSurface(x, y, z, surfacePosition)
+  earthCenteredPoint.x = x
+  earthCenteredPoint.y = y
+  earthCenteredPoint.z = z
+
+  return pointToGeodetic(earthCenteredPoint, target)
+}
+
+/**
+ * `earthCenteredToGeodetic` of a point, such as a `Vector3`, for code run every frame.
+ *
+ * @internal
+ * @hot
+ */
+export const pointToGeodetic = (point: Readonly<EarthCenteredPoint>, target: GeodeticRadians): GeodeticRadians => {
+  earthCenteredToSurface(point, surfacePosition)
   target.longitude = surfacePosition.longitude
   target.latitude = surfacePosition.latitude
   target.heightMeters = surfacePosition.heightMeters

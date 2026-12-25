@@ -1,6 +1,6 @@
 import { Vector3, type BufferAttribute, type BufferGeometry, type InterleavedBufferAttribute, type Matrix4, type Mesh, type Object3D } from 'three'
 
-import { earthCenteredToGeodetic, type GeodeticRadians } from '../core/geodesy.js'
+import { pointToGeodetic, type GeodeticRadians } from '../core/geodesy.js'
 
 /** What the sampler reads from a terrain tile (3DTilesRenderer's tile objects). */
 interface TerrainTile {
@@ -351,7 +351,7 @@ const interpolateHeight = (mesh: Mesh, grid: TriangleGrid, { index0, index1, ind
   vertex.y = vertexA.y * weight0 + vertexB.y * weight1 + vertexC.y * weight2
   vertex.z = vertexA.z * weight0 + vertexB.z * weight1 + vertexC.z * weight2
   vertex.applyMatrix4(mesh.matrixWorld)
-  earthCenteredToGeodetic(vertex.x, vertex.y, vertex.z, geodetic)
+  pointToGeodetic(vertex, geodetic)
   query.heightMeters = geodetic.heightMeters
   if (query.exaggeration === 1) return
 
@@ -372,7 +372,7 @@ const projectVertices = (positions: BufferAttribute | InterleavedBufferAttribute
 
   for (let i = 0; i < count; i++) {
     vertex.fromBufferAttribute(positions, i).applyMatrix4(matrixWorld)
-    earthCenteredToGeodetic(vertex.x, vertex.y, vertex.z, geodetic)
+    pointToGeodetic(vertex, geodetic)
     let longitude = geodetic.longitude
 
     // A vertex on the antimeridian may come back on the other side of it.

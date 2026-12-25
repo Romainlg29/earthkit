@@ -1,6 +1,8 @@
 /** Frames a map may keep its content at most, whatever its values say: a change nobody counted shows within half a second. */
 const LONGEST_REST_FRAMES = 30
 
+const INITIAL_VALUES = 64
+
 /**
  * The numbers a texture was drawn from, so that it is drawn again only when one has moved from what it holds by more
  * than its tolerance. Each frame: `begin`, `follow` each value in the same order, then draw if `stale` and call `drawn`.
@@ -8,9 +10,9 @@ const LONGEST_REST_FRAMES = 30
  * @internal
  */
 export class DrawnValues {
-  /** What the texture holds (NaN before the first draw: any value then differs). */
-  protected readonly held: number[] = []
-  protected readonly current: number[] = []
+  /** What the texture holds (NaN before the first draw: any value then differs). Typed: V8 may box each fraction in a plain array. */
+  protected held = new Float64Array(INITIAL_VALUES).fill(Number.NaN)
+  protected current = new Float64Array(INITIAL_VALUES)
   protected index = 0
   /** How far each number of a place (`followPlace`) may move before the texture is drawn again. */
   placeToleranceMeters = 0
@@ -34,11 +36,13 @@ export class DrawnValues {
 
   /** @hot */
   follow(value: number, tolerance = 0): void {
-    const held = this.held[this.index]
+    if (this.index === this.held.length) this.grow()
+
+    const held = this.held[this.index]!
 
     this.current[this.index++] = value
     // Not `>`: a NaN on either side counts as a change.
-    if (held === undefined || !(Math.abs(value - held) <= tolerance)) this.staleValue = true
+    if (!(Math.abs(value - held) <= tolerance)) this.staleValue = true
   }
 
   /** Follows a place, metres, within `placeToleranceMeters`. In an array: V8 allocates each fraction handed to a function it does not inline. @hot */
@@ -46,11 +50,13 @@ export class DrawnValues {
     const tolerance = this.placeToleranceMeters
 
     for (let index = 0; index < values.length; index++) {
+      if (this.index === this.held.length) this.grow()
+
       const value = values[index]!
-      const held = this.held[this.index]
+      const held = this.held[this.index]!
 
       this.current[this.index++] = value
-      if (held === undefined || !(Math.abs(value - held) <= tolerance)) this.staleValue = true
+      if (!(Math.abs(value - held) <= tolerance)) this.staleValue = true
     }
   }
 
@@ -64,8 +70,18 @@ export class DrawnValues {
 
   /** Draws again next time, whatever the values. */
   invalidate(): void {
-    this.held.length = 0
+    this.held.fill(Number.NaN)
     this.staleValue = true
+  }
+
+  /** Room for twice as many values, those not drawn yet NaN. */
+  protected grow(): void {
+    const { held, current } = this
+
+    this.held = new Float64Array(held.length * 2).fill(Number.NaN)
+    this.held.set(held)
+    this.current = new Float64Array(held.length * 2)
+    this.current.set(current)
   }
 }
 
