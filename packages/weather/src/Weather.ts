@@ -150,6 +150,7 @@ export interface WeatherCloudSettings {
   coverage: number
   densityScale: number
   windMetersPerSecond: number
+  windDirectionDegrees: number
   altitudeMeters: number
   thicknessMeters: number
   cloudType: CloudType | 'varied'
@@ -253,8 +254,7 @@ const fogOf = (settings: WeatherSettings, values: WeatherPresetValues) => ({
 
 /**
  * The clouds' settings for one of a weather's cloud layers (`layer` 0, the default, the low clouds; 1 the first of
- * `cloudLayersAbove`): its cover, density, type and heights, and the wind at its height. The clouds drift east or west
- * only, so the wind's eastward part carries them (none in a north or south wind). A layer the weather does not have gets
+ * `cloudLayersAbove`): its cover, density, type and heights, and the wind at its height. A layer the weather does not have gets
  * no cover, so its clouds draw nothing until a weather with that layer comes.
  *
  * @example
@@ -277,15 +277,13 @@ export const cloudSettingsForWeather = (state: WeatherState, layer = 0): Weather
   const altitudeMeters = above?.altitudeMeters ?? state.cloudAltitudeMeters
   // Higher layers ride a stronger wind: the 1/7 power law over the low clouds' height.
   const windFactor = CLOUD_WIND_FACTOR * (altitudeMeters / state.cloudAltitudeMeters) ** (1 / 7)
-  // The wind blows from windDirectionDegrees: from the west (270) it carries the clouds east.
-  const eastward = -Math.sin((state.windDirectionDegrees * Math.PI) / 180) * state.windSpeedMetersPerSecond * windFactor
   const coverage = above?.cloudCover ?? state.cloudCover
 
   return {
     coverage,
     densityScale: above === undefined ? state.cloudDensityScale : cloudDensityScaleForCover(coverage),
-    // Rounded so that a wind from due north is 0, not a float residue.
-    windMetersPerSecond: Math.round(eastward * 1000) / 1000 + 0,
+    windMetersPerSecond: state.windSpeedMetersPerSecond * windFactor,
+    windDirectionDegrees: state.windDirectionDegrees,
     altitudeMeters,
     thicknessMeters: above?.thicknessMeters ?? state.cloudThicknessMeters,
     cloudType: above?.cloudType ?? state.cloudType,

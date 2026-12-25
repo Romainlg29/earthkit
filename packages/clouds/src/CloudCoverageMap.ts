@@ -469,13 +469,13 @@ const fetchImage = async (url: string, signal: AbortSignal): Promise<ImageBitmap
 }
 
 /**
- * The cover over `position` (ECEF) as the shader reads the map: drifted by the wind since it loaded, at the geocentric
- * latitude, shifted by the `coverage` setting; `coverage` itself until the map has loaded.
+ * The cover over `position` (ECEF, turned back by the wind since the map loaded: `CloudWind.mapPoint`) as the shader reads
+ * the map: at the geocentric latitude, shifted by the `coverage` setting; `coverage` itself until the map has loaded.
  *
  * @internal
  */
-export const mappedCoverage = (map: CloudCoverageMap, position: Vector3, driftRadians: number, coverage: number): number => {
-  const longitudeDegrees = ((Math.atan2(position.y, position.x) - driftRadians) * 180) / Math.PI
+export const mappedCoverage = (map: CloudCoverageMap, position: Vector3, coverage: number): number => {
+  const longitudeDegrees = (Math.atan2(position.y, position.x) * 180) / Math.PI
   const latitudeDegrees = (Math.asin(position.z / position.length()) * 180) / Math.PI
   const mapped = map.coverageAt(latitudeDegrees, longitudeDegrees)
 

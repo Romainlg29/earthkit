@@ -162,8 +162,8 @@ export const CLOUD_FADE_END_METERS = 1500
 
 /**
  * Where the coverage noise is read for a point of the shell after the wind has turned the clouds `angleRadians` about
- * the polar axis (eastward when positive): the point turned back by that angle. The shader does the same in
- * `CloudShading.density`, so that a cloud drawn at longitude λ shows at λ + angle after the turn.
+ * the polar axis (eastward when positive, as a west wind does): the point turned back by that angle. A cloud
+ * drawn at longitude λ shows at λ + angle after the turn, as the shader draws it in a wind from the west or the east.
  *
  * @example
  * import { noisePointForWind } from '@earthkit/clouds'
