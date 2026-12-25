@@ -22,7 +22,7 @@ export interface CloudNoiseTexels {
 export type CloudNoiseResponse = CloudNoiseTexels | { error: string }
 
 /**
- * Internal: fills the noise textures' texels, stretched: one to two seconds of work on a desktop CPU.
+ * Internal: fills the noise textures' texels, stretched: about a second of work on a desktop CPU.
  *
  * @example
  * // no-check
@@ -138,12 +138,17 @@ export const detailNoise = (x: number, y: number, z: number): number => {
  * // Usage sketch: const value = cellNoise(0.25, 0.5, 0.75)
  */
 export const cellNoise = (x: number, y: number, z: number): number => {
+  largeBlobs ??= createBlobs(4)
+  smallBlobs ??= createBlobs(8)
   const bentX = x + periodicPerlin(x, y, z, 8) * CELL_BEND
   const bentY = y + periodicPerlin(y, z, x, 8) * CELL_BEND
   const bentZ = z + periodicPerlin(z, x, y, 8) * CELL_BEND
 
-  return Math.max(periodicBlobs(bentX, bentY, bentZ, 4), periodicBlobs(bentX, bentY, bentZ, 8)) * 4
+  return Math.max(periodicBlobs(bentX, bentY, bentZ, largeBlobs), periodicBlobs(bentX, bentY, bentZ, smallBlobs)) * 4
 }
+
+let largeBlobs: Blobs | undefined
+let smallBlobs: Blobs | undefined
 
 /** How far the cells' outlines are bent, in tiles. */
 const CELL_BEND = 0.05
@@ -221,28 +226,23 @@ export const periodicWorley = (x: number, y: number, z: number, cells: number): 
 }
 
 /** Spheres of radii of their own, one in each of `cells` cells across the unit cube, repeating at its sides: how deep inside the nearest, in tiles, 0 outside. */
-const periodicBlobs = (x: number, y: number, z: number, cells: number): number => {
+const periodicBlobs = (x: number, y: number, z: number, { cells, spheres }: Blobs): number => {
   const cx = Math.floor(x * cells)
   const cy = Math.floor(y * cells)
   const cz = Math.floor(z * cells)
-  const seedX = latticeSeed(cells, 4)
-  const seedY = latticeSeed(cells, 5)
-  const seedZ = latticeSeed(cells, 6)
-  const seedRadius = latticeSeed(cells, 7)
   let deepest = 0
 
   for (let iz = cz - 1; iz <= cz + 1; iz++) {
     for (let iy = cy - 1; iy <= cy + 1; iy++) {
       for (let ix = cx - 1; ix <= cx + 1; ix++) {
-        const wx = modulo(ix, cells)
-        const wy = modulo(iy, cells)
-        const wz = modulo(iz, cells)
-        const fx = ix + hash(wx, wy, wz, seedX) - x * cells
-        const fy = iy + hash(wx, wy, wz, seedY) - y * cells
-        const fz = iz + hash(wx, wy, wz, seedZ) - z * cells
-        const radius = lerp(SMALLEST_BLOB_RADIUS, 0.95, hash(wx, wy, wz, seedRadius))
+        const sphere = 4 * (modulo(ix, cells) + cells * (modulo(iy, cells) + cells * modulo(iz, cells)))
+        const fx = ix + spheres[sphere]! - x * cells
+        const fy = iy + spheres[sphere + 1]! - y * cells
+        const fz = iz + spheres[sphere + 2]! - z * cells
+        const radius = spheres[sphere + 3]!
+        const squared = fx * fx + fy * fy + fz * fz
 
-        deepest = Math.max(deepest, (radius - Math.sqrt(fx * fx + fy * fy + fz * fz)) / cells)
+        if (squared < radius * radius) deepest = Math.max(deepest, (radius - Math.sqrt(squared)) / cells)
       }
     }
   }
@@ -250,8 +250,31 @@ const periodicBlobs = (x: number, y: number, z: number, cells: number): number =
   return deepest
 }
 
-/** The smallest blobs' radius, in cells; the largest reach a whole one. */
+interface Blobs {
+  cells: number
+  /** Each cell's sphere: where in the cell, 0 to 1 along each axis, and its radius, in cells. Worked out once: hashed per texel, they took most of the time. */
+  spheres: Float64Array
+}
+
+const createBlobs = (cells: number): Blobs => {
+  const spheres = new Float64Array(4 * cells ** 3)
+
+  for (let index = 0; index < cells ** 3; index++) {
+    const ix = index % cells
+    const iy = Math.floor(index / cells) % cells
+    const iz = Math.floor(index / cells ** 2)
+
+    for (let axis = 0; axis < 3; axis++) spheres[4 * index + axis] = hash(ix, iy, iz, latticeSeed(cells, 4 + axis))
+
+    spheres[4 * index + 3] = lerp(SMALLEST_BLOB_RADIUS, LARGEST_BLOB_RADIUS, hash(ix, iy, iz, latticeSeed(cells, 7)))
+  }
+
+  return { cells, spheres }
+}
+
+/** The blobs' radii, in cells: under one, so that a point's own cell and those around it hold all that reach it. */
 const SMALLEST_BLOB_RADIUS = 0.35
+const LARGEST_BLOB_RADIUS = 0.95
 
 /**
  * Internal: Perlin gradient noise over the unit cube, `period` lattice cells across, repeating at its sides: about -1 to 1.
