@@ -56,7 +56,7 @@ const open = () => {
     new Promise(resolve => {
       setTimeout(resolve, 0)
     })
-  const update = (isDrawn = true): void => probe.update(renderer, null, isDrawn)
+  const update = (isDrawn = true): void => probe.update(renderer, null, 0, isDrawn)
 
   probe.position.set(6_380_000, 0, 0)
 
@@ -84,13 +84,14 @@ describe('a cloud probe', () => {
   })
 
   it('keeps one reading in flight, and asks for the frame that reads what changed meanwhile', async () => {
-    const { answers, requestFrame, settle, update } = open()
+    const { probe, answers, requestFrame, settle, update } = open()
 
     update()
     answers[0]!(pixels(0, 1, 0))
     await settle()
     requestFrame.mockClear()
     update()
+    probe.position.x += 1
     update()
     expect(answers).toHaveLength(2)
     answers[1]!(pixels(0, 1, 0))
@@ -123,6 +124,8 @@ describe('a cloud probe', () => {
     update()
     answers[0]!(pixels(0.25, 0.5, 0.125))
     await settle()
+    update()
+    // Skipped with nothing changed: a frame asked for here would start the clouds' settling frames again, without end.
     update()
     answers[1]!(pixels(0.25, 0.5, 0.125))
     await settle()

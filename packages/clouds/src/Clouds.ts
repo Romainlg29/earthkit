@@ -477,7 +477,7 @@ export class Clouds implements EarthPlugin {
     camera.updateMatrixWorld()
     this.cameraPositionMeters.setFromMatrixPosition(camera.matrixWorld)
     this.followOvercast(this.stateValue.overcast ? atmosphere : null)
-    this.probes.update(renderer, atmosphere, this.morphVisibility)
+    this.probes.update(renderer, atmosphere, this.revision.value, this.morphVisibility)
     const showing = this.morphVisibility > 0 && this.lastVisibility > 0 && this.stateValue.coverage > 0
 
     // Not before the first view has loaded: parsing and composing its tiles slows frames the clouds do not cost. (Tiles

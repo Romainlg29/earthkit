@@ -16,8 +16,8 @@ const PROBE_FOOTPRINT_KILOMETERS = 0.005
 const LONGEST_WAY_TO_BASE_KILOMETERS = 50
 /** Written in the reading's last channel: a frame whose shader still compiled leaves the target without it. */
 const WRITTEN = 2
-/** How much cloud around the point counts as within it for its light, kilometres: it fades to 0 out through a cloud's edge. */
-const LIGHT_REACH_KILOMETERS = 0.1
+/** How dense a cloud's lumps are, of 1, where its light has faded in from 0 at its outline. */
+const LIT_LUMPS = 0.1
 const ISOTROPIC_PHASE = 1 / (4 * Math.PI)
 
 /** The cloud around a point, as a `CloudProbe` last read it. */
@@ -86,8 +86,13 @@ export class CloudProbe {
   protected pass: ProbePass | null = null
   protected rendererState = {} as ReturnType<typeof RendererUtils.saveRendererState>
   protected pending = false
-  /** A frame passed while a reading was in flight: what changed in it is still to be read. */
-  protected skipped = false
+  /** Something changed while a reading was in flight: it is still to be read. */
+  protected changedSince = false
+  /** What the reading in flight was taken from. */
+  protected readonly readPosition = new Vector3()
+  protected readonly readSunDirection = new Vector3()
+  protected readRevision = 0
+  protected readVersion = 0
   /** Bumped when a reading in flight must be dropped. */
   protected version = 0
   protected hasReading = false
@@ -106,12 +111,12 @@ export class CloudProbe {
 
   /**
    * Reads the clouds at `position` once the reading before has landed; `isDrawn` false (no volume to read) clears it.
-   * `Clouds` calls it each frame.
+   * `revision` counts the clouds' own changes (`CloudRevision`). `Clouds` calls it each frame.
    *
    * @internal
    * @hot
    */
-  update(renderer: WebGPURenderer, atmosphere: Atmosphere | null, isDrawn: boolean): void {
+  update(renderer: WebGPURenderer, atmosphere: Atmosphere | null, revision: number, isDrawn: boolean): void {
     if (this.disposed) return
 
     if (!isDrawn || this.position.lengthSq() === 0) {
@@ -124,7 +129,7 @@ export class CloudProbe {
     if (!renderer.initialized) return
 
     if (this.pending) {
-      this.skipped = true
+      this.changedSince ||= this.hasChanged(atmosphere, revision)
 
       return
     }
@@ -141,7 +146,29 @@ export class CloudProbe {
     renderer.setRenderTarget(pass.target)
     pass.quad.render(renderer)
     RendererUtils.restoreRendererState(renderer, this.rendererState)
-    if (pass.ready) void this.readBack(renderer, pass.target)
+    if (!pass.ready) return
+
+    this.readPosition.copy(this.position)
+    this.readSunDirection.copy(this.source.shading.sunDirection.value)
+    this.readRevision = revision
+    this.readVersion = this.version
+    void this.readBack(renderer, pass.target)
+  }
+
+  /**
+   * Whether a reading taken now could differ from the one in flight. Asking for a frame whenever one was skipped would never
+   * end: a frame starts the clouds' settling frames, whose last may be skipped again.
+   *
+   * @hot
+   */
+  protected hasChanged(atmosphere: Atmosphere | null, revision: number): boolean {
+    return (
+      this.readVersion !== this.version ||
+      this.readRevision !== revision ||
+      this.pass?.atmosphere !== atmosphere ||
+      !this.readPosition.equals(this.position) ||
+      !this.readSunDirection.equals(this.source.shading.sunDirection.value)
+    )
   }
 
   /** Frees the GPU resources; the next `update` makes them again. @internal */
@@ -186,15 +213,15 @@ export class CloudProbe {
       // A lost device or a disposed target: the next frame tries again.
     } finally {
       this.pending = false
-      this.readSkippedFrame()
+      this.readChanges()
     }
   }
 
   /** Asks for the frame that reads what changed while a reading was in flight: a host that renders on demand may draw no other. */
-  protected readSkippedFrame(): void {
-    if (this.skipped && !this.disposed) this.source.requestFrame()
+  protected readChanges(): void {
+    if (this.changedSince && !this.disposed) this.source.requestFrame()
 
-    this.skipped = false
+    this.changedSince = false
   }
 
   /** Takes a reading in, and asks for a frame when it changed, so a host that renders on demand shows it. */
@@ -268,11 +295,11 @@ export class CloudProbes {
   }
 
   /** Reads the clouds at every probe, or clear air on the flat map and where no volume is drawn. @hot */
-  update(renderer: WebGPURenderer, atmosphere: Atmosphere | null, visibility: number): void {
+  update(renderer: WebGPURenderer, atmosphere: Atmosphere | null, revision: number, visibility: number): void {
     const { coverage, volumeRangeKilometers } = this.source.shading
     const isDrawn = visibility > 0 && coverage.value > 0 && volumeRangeKilometers.value > 0
 
-    for (const probe of this.probes) probe.update(renderer, atmosphere, isDrawn)
+    for (const probe of this.probes) probe.update(renderer, atmosphere, revision, isDrawn)
   }
 
   /** The clouds were uninstalled: the probes read clear air and hold nothing on the GPU until they are back. */
@@ -307,7 +334,7 @@ const cloudAtPoint = ({ shading, march }: CloudProbeSource, position: Node<'vec3
         .toConst() as unknown as Node<'float'>
     }
     const pointHeight = heightOf(position)
-    // From under the clouds, the sun comes in where its ray meets their base.
+    // From under the clouds, the sun comes in where its ray meets their base; at or just below the horizontal, far off.
     const wayToBase = min(max(pointHeight.negate(), 0).div(max(sunRise, 1e-4)), LONGEST_WAY_TO_BASE_KILOMETERS)
     const point = position.add(lights.sunDirection.mul(wayToBase)).toConst()
     const drifted = shading.driftedPoint(point)
@@ -324,10 +351,7 @@ const cloudAtPoint = ({ shading, march }: CloudProbeSource, position: Node<'vec3
     const sunTransmittance = float(1).toVar()
     const radiance = vec3(0).toVar()
 
-    // Under the clouds with the sun below the horizontal, its ray never meets them.
-    const isReached = isUnder.not().or(sunRise.greaterThan(0))
-
-    If(isReached.and(height.lessThan(envelope.top)).and(envelope.coverage.greaterThan(VOLUME_SMALLEST_COVERAGE)), () => {
+    If(height.lessThan(envelope.top).and(envelope.coverage.greaterThan(VOLUME_SMALLEST_COVERAGE)), () => {
       const sample = { distance: float(0), height, drifted, footprintKilometers, envelope } as unknown as VolumeSample
       const column: LitVolumeColumn = { ...march.columnAt(sample), creases: float(1) as unknown as Node<'float'> }
       const lumps = shading.cloudAt(textures, column, envelope).toConst() as unknown as Node<'float'>
@@ -350,7 +374,7 @@ const cloudAtPoint = ({ shading, march }: CloudProbeSource, position: Node<'vec3
 
       radiance.mulAssign(saturate(float(1).sub(exp(above.negate()))))
       // None in the gaps between the clouds, which their envelope spans.
-      radiance.mulAssign(float(1).sub(exp(extinction.mul(-LIGHT_REACH_KILOMETERS))))
+      radiance.mulAssign(saturate(lumps.div(LIT_LUMPS)))
     })
 
     return select(screenCoordinate.x.lessThan(1), vec4(extinction.div(1000), sunTransmittance, 0, 0), vec4(radiance, WRITTEN))
