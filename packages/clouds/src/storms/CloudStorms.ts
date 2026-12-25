@@ -49,7 +49,7 @@ export class CloudStorms {
 
   create(): CloudStorm {
     // Kilometres along the noise, which repeats over 11 and 5 km: storms made one after the other are read far apart in it.
-    const storm = new CloudStorm((this.created++ % 64) * 19.6, disposed => this.storms.delete(disposed))
+    const storm = new CloudStorm((this.created++ % 64) * 37.2, disposed => this.storms.delete(disposed))
 
     this.storms.add(storm)
 
