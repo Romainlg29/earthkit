@@ -256,6 +256,7 @@ const shadowsOnGround = async (query, name) => {
 
   await ground.page.evaluate(() => window.earth.camera.jumpTo({ center: [-75, -3, 0], distanceMeters: 8000, headingDegrees: 0, pitchDegrees: -60 }))
   await setShadows(false, 0.6, cumulus)
+  await ready(ground.page)
   await meanLuminance('ground-cumulus-sunlit')
   const cumulusSunlit = await ground.page.screenshot()
 
