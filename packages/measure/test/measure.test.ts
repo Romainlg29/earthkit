@@ -248,6 +248,26 @@ describe('elevation profiles', () => {
 })
 
 describe('formatting', () => {
+  it('switches from metres to nautical miles at one nautical mile', () => {
+    const options = { unitSystem: 'nautical', locale: 'en-US' } as const
+
+    expect(formatLength(1851, options)).toBe('1,851 m')
+    expect(formatLength(1851.7, options)).toBe('1 nm')
+    expect(formatLength(1852, options)).toBe('1 nm')
+    expect(formatLength(-2778, { ...options, locale: 'fr-FR' })).toBe('-1,5 nm')
+    expect(formatLength(5000, { ...options, significantDigits: 2 })).toBe('2.7 nm')
+  })
+
+  it('switches from square metres to square nautical miles at one square nautical mile', () => {
+    const options = { unitSystem: 'nautical', locale: 'en-US' } as const
+    const squareMile = 1852 * 1852
+
+    expect(formatArea(squareMile - 1, options)).toBe('3,429,903 m²')
+    expect(formatArea(squareMile - 0.3, options)).toBe('1 nm²')
+    expect(formatArea(squareMile, options)).toBe('1 nm²')
+    expect(formatArea(-1.5 * squareMile, options)).toBe('-1.5 nm²')
+  })
+
   it('writes lengths and areas in metric or imperial units, in the locale', () => {
     expect(formatLength(850.4, { locale: 'en-US' })).toBe('850 m')
     expect(formatLength(999.7, { locale: 'en-US' })).toBe('1 km')
