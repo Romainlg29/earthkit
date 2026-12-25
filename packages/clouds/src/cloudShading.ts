@@ -39,10 +39,6 @@ import {
   VOLUME_EDGE_COVERAGE,
   VOLUME_EVOLUTION_SHARE,
   VOLUME_LOWEST_TOP,
-  VOLUME_MEAN_DENSITY,
-  STRATOCUMULUS_MEAN_DENSITY,
-  CUMULUS_MEAN_DENSITY,
-  CUMULUS_MEAN_DENSITY_POWER,
   VOLUME_TOP_GAIN,
   WEATHER_CONTRAST,
   cloudPowderMean,
@@ -63,7 +59,7 @@ import {
   setInverseRadii,
 } from './cloudNodes.js'
 import { type CloudNoiseTextures } from './cloudMarchTypes.js'
-import { type CloudPoint, heapedDensity, stratusDensity } from './cloudVolumeShape.js'
+import { type CloudPoint, cloudMeanDensity, heapedDensity, stratusDensity } from './cloudVolumeShape.js'
 import { VOLUME_HEAPED_MOST_COVERAGE, VOLUME_OVERCAST_MOST_COVERAGE, VOLUME_LONGEST_LIGHT_PATH_KILOMETERS, VOLUME_SHAPE_TILE_KILOMETERS } from './cloudNodes.js'
 import { texture3D } from 'three/tsl'
 
@@ -386,12 +382,8 @@ export class CloudShading {
   }
 
   /** The clouds' mean density below their top, gaps included, against their densest. */
-  meanDensity({ coverage, heaping, lumpiness }: CloudEnvelope): Node<'float'> {
-    const stratocumulus = coverage.mul(STRATOCUMULUS_MEAN_DENSITY)
-    const cumulus = pow(coverage, CUMULUS_MEAN_DENSITY_POWER).mul(CUMULUS_MEAN_DENSITY)
-    const heaped = mix(stratocumulus, cumulus, saturate(heaping.mul(2).sub(1)))
-
-    return mix(coverage.mul(coverage).mul(VOLUME_MEAN_DENSITY), heaped, lumpiness) as unknown as Node<'float'>
+  meanDensity(envelope: CloudEnvelope): Node<'float'> {
+    return cloudMeanDensity(envelope)
   }
 
   /** How much cloud dims the skylight at a point of a sheet, kilometres: the column above. */

@@ -1,5 +1,5 @@
 import type { Node } from 'three/webgpu'
-import { If, float, max, min, mix, saturate, smoothstep, texture3D, vec3 } from 'three/tsl'
+import { If, float, max, min, mix, pow, saturate, smoothstep, texture3D, vec3 } from 'three/tsl'
 import {
   type CloudEnvelope,
   DETAIL_NOISE_MEAN,
@@ -18,6 +18,10 @@ import {
   STRATUS_TOP_NARROWING,
   VOLUME_BASE_LIFT,
   CUMULUS_LOWEST_TOP,
+  CUMULUS_MEAN_DENSITY,
+  CUMULUS_MEAN_DENSITY_POWER,
+  STRATOCUMULUS_MEAN_DENSITY,
+  VOLUME_MEAN_DENSITY,
   NOISE_FADE_TILE_SHARE,
   STRATOCUMULUS_LOWEST_TOP,
   VOLUME_BILLOW_RISE,
@@ -51,6 +55,15 @@ export const stratusDensity = (lumps: Node<'float'>, height: Node<'float'>, { co
       .mul(VOLUME_DENSITY_CONTRAST),
     0,
   ) as unknown as Node<'float'>
+}
+
+/** The clouds' mean density below their top, gaps included, against their densest. @internal */
+export const cloudMeanDensity = ({ coverage, heaping, lumpiness }: CloudEnvelope): Node<'float'> => {
+  const stratocumulus = coverage.mul(STRATOCUMULUS_MEAN_DENSITY)
+  const cumulus = pow(coverage, CUMULUS_MEAN_DENSITY_POWER).mul(CUMULUS_MEAN_DENSITY)
+  const heaped = mix(stratocumulus, cumulus, saturate(heaping.mul(2).sub(1)))
+
+  return mix(coverage.mul(coverage).mul(VOLUME_MEAN_DENSITY), heaped, lumpiness) as unknown as Node<'float'>
 }
 
 /** A point of the clouds' volume: where in the noise, how high in the layer (a share of its thickness), and what a pixel or step there spans. @internal */
