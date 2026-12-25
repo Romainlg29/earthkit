@@ -388,6 +388,7 @@ export class CloudMarch {
       size: float(0).toVar(),
       upNoise: vec3(0, 0, 1).toVar(),
     } as unknown as CloudEnvelope
+    const insideKilometers = float(0).toVar()
     const inColumn = float(0).toVar()
 
     If(height.greaterThan(0).and(height.lessThan(1)), () => {
@@ -406,10 +407,12 @@ export class CloudMarch {
       envelope.lumpiness.assign(here.lumpiness)
       envelope.size.assign(here.size)
       envelope.upNoise.assign(here.upNoise)
+      if (here.insideKilometers) insideKilometers.assign(here.insideKilometers)
+
       inColumn.assign(select(here.coverage.greaterThan(VOLUME_SMALLEST_COVERAGE).and(here.top.greaterThan(height)), float(1), float(0)))
     })
 
-    return { distance, step, height, drifted, footprintKilometers, envelope, inColumn } as unknown as VolumeSample
+    return { distance, step, height, drifted, footprintKilometers, envelope: { ...envelope, insideKilometers }, inColumn } as unknown as VolumeSample
   }
 
   /** A sample's densest extinction, and where it reads the noise. */

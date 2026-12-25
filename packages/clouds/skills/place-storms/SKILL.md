@@ -76,10 +76,11 @@ Outside React: `const stormClouds = new StormClouds()`, `earth.addPlugin(stormCl
 Set them whenever they change, then ask for a frame (`earth.requestFrame()`); nothing compiles again.
 
 - `position`: the point it stands over, in the globe's world axes (Earth-centred metres). Move it with the wind.
-- `radiusMeters` (3000), `topMeters` (11 000, above the ellipsoid) and `strength` (1): the tower. `strength` towards 0 eats it
-  from its edges in, for a storm that dies.
+- `radiusMeters` (4500), `topMeters` (11 000, above the ellipsoid) and `strength` (1): the main tower.
+  Lower ones flank it upwind, out to two and a half radii. `strength` towards 0 eats them from their edges in, for a storm that dies.
 - `anvilRadiusMeters` (0, none), `anvilTopMeters` (10 000), `anvilThicknessMeters` (2000) and `anvilDriftMeters` (0): the
-  anvil, and how far downwind of the tower its middle is. It outlives the tower: thin it to nothing.
+  anvil, and how far downwind of the tower its middle is. It is flat on top, up to twice as thick where the tower flares into it
+  and a third at its rim. It outlives the tower: thin it to nothing.
 - `rain` (0 to 1) and `rainDriftMeters`: the rain, under a lower flank of cloud downwind of the tower.
 - `windDirectionDegrees` (270): where the wind aloft blows from; the anvil and the rain drift the other way.
 - `billowRiseMeters` (0): raise it at about the updraft's speed, and the tower boils.
@@ -87,7 +88,7 @@ Set them whenever they change, then ask for a frame (`earth.requestFrame()`); no
 ### The layer
 
 - `altitudeMeters` (1000): the base of every storm of the layer.
-- `thicknessMeters` (12 000): the room above it. A storm taller than `altitudeMeters + thicknessMeters` is cut flat.
+- `thicknessMeters` (13 000): the room above it. A storm taller than `altitudeMeters + thicknessMeters` is cut flat.
 - `densityScale` (1.5), `showerVisibilityMeters` (1500, how far one sees through the heaviest rain; `Infinity` for none),
   `shadows`, `overcast` (the light dims under a storm, by how much of the sky it covers there), `name` (`'storms'`) and
   `quality`: as for `<Clouds>`.

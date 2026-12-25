@@ -20,8 +20,8 @@ import { Vector3 } from 'three'
 export class CloudStorm {
   /** The point of the Earth it stands over, in the globe's world axes (Earth-centred, metres), at any height. It is not drawn until set. */
   readonly position = new Vector3()
-  /** The tower's radius at its foot. Default: 3000. */
-  radiusMeters = 3000
+  /** The tower's radius at its foot, which its flanking towers reach about two and a half times past. Default: 4500. */
+  radiusMeters = 4500
   /** The tower's top above the ellipsoid: no higher than the layer's (`altitudeMeters` plus `thicknessMeters`). Default: 11 000. */
   topMeters = 11_000
   /** How much of the tower is left, 0 (none) to 1 (whole): in between, it is eaten from its edges in. Default: 1. */

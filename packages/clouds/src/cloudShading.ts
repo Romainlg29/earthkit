@@ -38,7 +38,7 @@ import {
 } from './cloudNodes.js'
 import { type CloudNoiseTextures } from './cloudMarchTypes.js'
 import { type CloudPoint, heapedDensity, stratusDensity } from './cloudVolumeShape.js'
-import { VOLUME_HEAPED_MOST_COVERAGE, VOLUME_SIZE_GAIN, VOLUME_SHAPE_TILE_KILOMETERS } from './cloudNodes.js'
+import { VOLUME_HEAPED_MOST_COVERAGE, VOLUME_LONGEST_LIGHT_PATH_KILOMETERS, VOLUME_SIZE_GAIN, VOLUME_SHAPE_TILE_KILOMETERS } from './cloudNodes.js'
 import { texture3D } from 'three/tsl'
 
 /**
@@ -344,6 +344,19 @@ export class CloudShading {
   /** The part of a ray, kilometres, that may meet clouds: all of it here; a field of a few clouds narrows it to theirs, for finer steps. */
   cloudySpan(_cameraKilometers: Node<'vec3'>, _direction: Node<'vec3'>, span: CloudSpan): CloudSpan {
     return span
+  }
+
+  /**
+   * How much cloud the light crosses past the light march's steps, kilometres: the column above, on the light's slant. A field that
+   * knows its clouds' shapes looks towards the light instead.
+   */
+  lightPath(_column: { noisePoint: Node<'vec3'> }, _direction: Node<'vec3'>, aboveKilometers: Node<'float'>, cosine: Node<'float'>): Node<'float'> {
+    return min(aboveKilometers.div(cosine), VOLUME_LONGEST_LIGHT_PATH_KILOMETERS) as unknown as Node<'float'>
+  }
+
+  /** How much cloud dims the skylight at a point, kilometres: the column above. */
+  skyPath(_envelope: CloudEnvelope, aboveKilometers: Node<'float'>): Node<'float'> {
+    return aboveKilometers
   }
 
   /** As `cloudySpan`, for the rain under the clouds. */

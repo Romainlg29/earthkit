@@ -11,10 +11,10 @@ export interface StormSettings {
   ageSeconds?: number
   /**
    * How high its tower rises, metres above the ellipsoid: the tropopause, 9000 near the poles to 16 000 in the tropics.
-   * The layer must reach it: past 13 000, raise the `thicknessMeters` of `<StormClouds>`. Default: 12 000.
+   * The layer must reach it: past 14 000, raise the `thicknessMeters` of `<StormClouds>`. Default: 12 000.
    */
   topMeters?: number
-  /** The tower's radius once grown. Default: a quarter of its height, 1500 to 6000. */
+  /** The tower's radius once grown. Default: a third of its height, 1500 to 6000. */
   radiusMeters?: number
   /** How fast its air rises, metres a second, over 0 to 60: 10 for a weak storm, 40 for a violent one. The tower's top climbs at half of it. Default: 25. */
   updraftMetersPerSecond?: number
@@ -60,7 +60,7 @@ export const STORM_DEFAULTS = {
 } as const satisfies Omit<StormSettings, 'position' | 'date'>
 
 /** A tower's radius against its height: a storm 10 km high is a few kilometres across (an estimate). */
-const RADIUS_SHARE = 0.25
+const RADIUS_SHARE = 0.35
 const SMALLEST_RADIUS_METERS = 1500
 const LARGEST_RADIUS_METERS = 6000
 

@@ -58,7 +58,7 @@ With the defaults, a storm 12 km high: `cumulus` for 15 minutes as the tower cli
 - `ageSeconds` (0): how old it is then. 1500 is a storm at its height; -600 one that forms ten minutes later by the date.
 - `matureSeconds` (1200): how long it rains at its height. `Infinity` for a storm that never dies.
 - `updraftMetersPerSecond` (25): the tower climbs at half of it; 10 for a weak storm, 40 for a violent one.
-- `topMeters` (12 000), `radiusMeters` (a quarter of it), `anvilRadiusMeters` (60 000 at most), `rain` (0 to 1).
+- `topMeters` (12 000), `radiusMeters` (a third of it, 1500 to 6000), `anvilRadiusMeters` (60 000 at most), `rain` (0 to 1).
 
 It ages with `earth.date` when that changes and by the frames otherwise, so a time slider grows it, kills it and brings it
 back. Without a `date` of its own, changing a setting keeps its age and its place; a new `ageSeconds` or `position` sets them, a new wind carries it on from

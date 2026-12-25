@@ -1,6 +1,7 @@
 import { Vector3, Vector4 } from 'three'
 import { uniform, uniformArray } from 'three/tsl'
 
+import { TOWERS_REACH } from './stormShapes.js'
 import { EARTH_RADIUS_KILOMETERS } from '../cloudNodes.js'
 import { WGS84_EQUATORIAL_RADIUS_METERS, WGS84_POLAR_RADIUS_METERS } from '../shell.js'
 import { CloudStorm } from './CloudStorm.js'
@@ -90,7 +91,8 @@ export class CloudStorms {
       const tower = radius > 0 ? strength - scratchFoot.lengthSq() / (radius * radius) : 0
 
       scratchFoot.addScaledVector(scratchDownwind.set(downwind.x, downwind.y, downwind.z), -downwind.w)
-      const spread = anvil.x > 0 ? (1 - scratchFoot.lengthSq() / (anvil.x * anvil.x)) * Math.min(anvil.z, 1) : 0
+      const rim = anvil.x > 0 ? scratchFoot.lengthSq() / (anvil.x * anvil.x) : 1
+      const spread = (1 - rim * rim) * Math.min(anvil.z, 1)
 
       cover = Math.max(cover, Math.min(2 * tower, 1), spread)
     }
@@ -152,7 +154,7 @@ export class CloudStorms {
     scratchUp.set(scratchFoot.x * EQUATORIAL_SCALE, scratchFoot.y * EQUATORIAL_SCALE, scratchFoot.z * POLAR_SCALE).normalize()
     scratchFoot.multiplyScalar(1e-3).addScaledVector(scratchUp, base)
     this.aimDownwind(storm.windDirectionDegrees)
-    const reach = Math.max(radius + Math.abs(rainDrift), anvilRadius + Math.abs(anvilDrift))
+    const reach = Math.max(radius * TOWERS_REACH, radius + Math.abs(rainDrift), anvilRadius + Math.abs(anvilDrift))
 
     this.write(first, scratchPacked.set(scratchUp.x, scratchUp.y, scratchUp.z, radius))
     this.write(first + 1, scratchPacked.set(scratchFoot.x, scratchFoot.y, scratchFoot.z, Math.max(storm.topMeters / 1000 - base, 0.01)))
