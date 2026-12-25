@@ -101,5 +101,5 @@ export const resolveStormSettings = (settings: StormSettings): ResolvedStormSett
 
   if (!Number.isInteger(seed)) throw new Error(`Storm: seed must be a whole number, got ${String(seed)}.`)
 
-  return resolved
+  return { ...resolved, position: [position[0], position[1]] }
 }

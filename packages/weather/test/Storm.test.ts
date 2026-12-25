@@ -1,6 +1,6 @@
 import { StormClouds, type CloudStorm } from '@earthkit/clouds'
 import type { PluginContext, PluginFrame } from '@earthkit/globe/plugin'
-import { PerspectiveCamera, type Vector3 } from 'three'
+import { PerspectiveCamera, Vector3 } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 
 import { createStormAtAge, resolveStormSettings, Storm, stormAtAge, type StormOptions } from '../src/index.js'
@@ -18,11 +18,14 @@ const installed = (options: Partial<StormOptions> = {}) => {
   let onUpdate = (_frame: PluginFrame): boolean => false
   let dispose = (): void => {}
 
-  storm.install({
-    earth,
-    onUpdate: (callback: typeof onUpdate) => void (onUpdate = callback),
-    onDispose: (callback: () => void) => void (dispose = callback),
-  } as unknown as PluginContext)
+  const install = (): void =>
+    storm.install({
+      earth,
+      onUpdate: (callback: typeof onUpdate) => void (onUpdate = callback),
+      onDispose: (callback: () => void) => void (dispose = callback),
+    } as unknown as PluginContext)
+
+  install()
   const step = (deltaSeconds: number): boolean =>
     onUpdate({ earth, deltaSeconds, camera, morph: 0, renderer: { toneMappingExposure: 1 } } as unknown as PluginFrame)
 
@@ -34,6 +37,7 @@ const installed = (options: Partial<StormOptions> = {}) => {
     step,
     cloud: (storm as unknown as { cloud: CloudStorm }).cloud,
     dispose: () => dispose(),
+    install,
     /** Turns the date to this many seconds from the start. */
     turn: (seconds: number): boolean => {
       earth.date = new Date(seconds * 1000)
@@ -130,30 +134,57 @@ describe('Storm', () => {
 })
 
 describe('Storm, changed as it lives', () => {
-  it('takes a new age, place and wind as they are, also when the date moves on after frames on a still one', () => {
+  it('takes a new age, place and wind from the next frame on, also when the date moves on after frames on a still one', () => {
     const { storm, step, turn, cloud } = installed({ windMetersPerSecond: 10 })
 
     for (let frame = 0; frame < 700; frame++) step(0.9)
 
     storm.setSettings({ position: OKLAHOMA, windMetersPerSecond: 10, ageSeconds: 1800 })
+    step(0)
     turn(1)
     // Its age was set, its journey goes on: one second of it with the date.
     expect(storm.ageSeconds).toBeCloseTo(1801)
     storm.setSettings({ position: [10, 50], windMetersPerSecond: 10, ageSeconds: 1800 })
-    turn(2)
-    expect(storm.ageSeconds).toBeCloseTo(1802)
-    expect(storm.inspect().latitudeDegrees).toBeCloseTo(50, 3)
-    expect(storm.inspect().longitudeDegrees).toBeCloseTo(10, 3)
     turn(1000)
+    expect(storm.inspect().longitudeDegrees).toBeCloseTo(10)
+    turn(2000)
     const before = cloud.position.clone()
 
     storm.setSettings({ position: [10, 50], windMetersPerSecond: 30, windDirectionDegrees: 0, ageSeconds: 1800 })
-    turn(1010)
+    turn(2000)
+    turn(2010)
     expect(cloud.position.distanceTo(before)).toBeCloseTo(300, -1)
+  })
+
+  it('starts over at the date it is given in the same tick, and copies its position', () => {
+    const position: [number, number] = [10, 50]
+    const { storm, turn } = installed({ position, ageSeconds: 600 })
+
+    turn(3600)
     storm.restart()
-    turn(1011)
-    expect(storm.ageSeconds).toBeCloseTo(1801)
-    expect(storm.inspect().longitudeDegrees).toBeCloseTo(10, 3)
+    expect(turn(0)).toBe(true)
+    expect(storm.ageSeconds).toBe(600)
+    expect(storm.inspect().longitudeDegrees).toBeCloseTo(10)
+    position[0] = 20
+    storm.setSettings({ position, ageSeconds: 900 })
+    turn(5000)
+    expect(storm.ageSeconds).toBe(900)
+    expect(storm.inspect().longitudeDegrees).toBeCloseTo(20)
+  })
+
+})
+
+describe('Storm, its way over the globe', () => {
+  it('keeps its age and its place while it is off the earth', () => {
+    const { storm, step, turn, dispose, install } = installed({ ageSeconds: 100 })
+
+    for (let frame = 0; frame < 600; frame++) step(0.9)
+
+    dispose()
+    install()
+    turn(1000)
+    turn(1001)
+    expect(storm.ageSeconds).toBeCloseTo(641)
   })
 
   it('crosses the antimeridian and passes by the pole at the speed of its wind', () => {
@@ -163,7 +194,15 @@ describe('Storm, changed as it lives', () => {
       const before = cloud.position.clone()
 
       turn(second)
-      expect(cloud.position.distanceTo(before) / 12_000).toBeCloseTo(1, 1)
+      const moved = cloud.position.clone().sub(before)
+      const { x, y } = cloud.position
+      const east = new Vector3(-y, x, 0).normalize()
+      const north = new Vector3().crossVectors(cloud.position, east).normalize()
+      const heading = (Math.atan2(moved.dot(east), moved.dot(north)) * 180) / Math.PI
+
+      expect(moved.length() / 12_000).toBeCloseTo(1, 1)
+      // The way its anvil streams, too, turns as the great circle does.
+      expect(Math.cos(((cloud.windDirectionDegrees + 180 - heading) * Math.PI) / 180)).toBeGreaterThan(0.7)
       expect(Math.abs(storm.inspect().longitudeDegrees)).toBeLessThanOrEqual(180)
     }
   })
@@ -174,7 +213,7 @@ describe('Storm, changed as it lives', () => {
 
     step(0.1)
     expect(warn).toHaveBeenCalledTimes(1)
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('thicknessMeters={15000}'))
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('thicknessMeters={16250}'))
     warn.mockRestore()
   })
 })
@@ -195,6 +234,34 @@ describe('Storm, its lightning and its end', () => {
     expect(flashes.length).toBeLessThan(24)
     expect(distances.length).toBeGreaterThan(4)
     expect(storm.inspect().flashes).toBe(flashes.length)
+  })
+
+  it('flashes at random, each seed at its own times, through a change of its rain', () => {
+    const startsOf = (seed: number): number[] => {
+      const settings = { position: OKLAHOMA, ageSeconds: 1500, matureSeconds: Infinity, topMeters: 13_000, lightning: 5, seed }
+      const { storm, step } = installed(settings)
+      const starts: number[] = []
+      let seconds = 0
+
+      storm.addEventListener('flash', () => starts.push(seconds))
+      for (let frame = 0; frame < 2400; frame++) {
+        seconds = frame * 0.05
+        // As an app that animates a setting does.
+        storm.setSettings({ ...settings, rain: 0.5 + (frame % 2) * 0.1 })
+        step(0.05)
+      }
+
+      return starts
+    }
+
+    const [first, second] = [startsOf(1), startsOf(2)]
+    const fractions = first.map(start => start % 1)
+
+    // 9.9 a minute times 5, over two minutes.
+    expect(first.length).toBeGreaterThan(70)
+    expect(first.length).toBeLessThan(125)
+    expect(Math.max(...fractions) - Math.min(...fractions)).toBeGreaterThan(0.8)
+    expect(first.filter(start => second.includes(start)).length).toBeLessThan(first.length / 4)
   })
 
   it('takes its cloud with it', () => {

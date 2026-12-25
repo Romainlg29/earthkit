@@ -101,7 +101,8 @@ export const stormAtAge = (settings: ResolvedStormSettings, baseMeters: number, 
   const left = 1 - clamp((ageSeconds - fadeStart) / DISSIPATING_SECONDS)
   // The downdraft takes the rain over before it takes the tower.
   const onsetSeconds = Math.min(RAIN_ONSET_SECONDS, riseSeconds)
-  const raining = clamp((ageSeconds - riseSeconds + onsetSeconds) / onsetSeconds) * left * left
+  // No harder than the tower is there: a low one with a strong updraft tops out before it has firmed up.
+  const raining = clamp((ageSeconds - riseSeconds + onsetSeconds) / onsetSeconds) * left * left * clamp(ageSeconds / FORMING_SECONDS)
   const aloftSeconds = Math.max(ageSeconds - riseSeconds, 0)
   const updraft = updraftMetersPerSecond * left
 
@@ -131,6 +132,14 @@ export const stormAtAge = (settings: ResolvedStormSettings, baseMeters: number, 
 
   return target
 }
+
+/**
+ * The highest a storm's top overshoots to, metres above the ellipsoid.
+ *
+ * @internal
+ */
+export const stormPeakMeters = ({ topMeters, updraftMetersPerSecond }: ResolvedStormSettings, baseMeters: number): number =>
+  baseMeters + Math.max(topMeters - baseMeters, SHORTEST_RISE_METERS) + updraftMetersPerSecond / STRATOSPHERE_FREQUENCY
 
 /** How often a storm this high flashes over land, a minute (Price and Rind 1992): 0.5 at 7 km, 7 at 12 km. @hot */
 const flashesPerMinute = (topMeters: number): number => 3.44e-5 * (topMeters / 1000) ** 4.9

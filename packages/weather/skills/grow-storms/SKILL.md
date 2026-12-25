@@ -52,7 +52,7 @@ Outside React: `earth.addPlugin(stormClouds)`, then `earth.addPlugin(new Storm(s
 With the defaults, a storm 12 km high: `cumulus` for 15 minutes as the tower climbs, `mature` for 20 as it rains and flashes,
 `dissipating` for 30, then its `anvil` alone for an hour, and `over`. Before it, at a negative age, it is `forming`.
 
-- `ageSeconds` (0): how old it is as it is placed. 1500 is a storm at its height; -600 one that forms in ten minutes.
+- `ageSeconds` (0): how old it is as it is placed. 1500 is a storm at its height; -600 one that forms ten minutes later by the date.
 - `matureSeconds` (1200): how long it rains at its height. `Infinity` for a storm that never dies.
 - `updraftMetersPerSecond` (25): the tower climbs at half of it; 10 for a weak storm, 40 for a violent one.
 - `topMeters` (12 000), `radiusMeters` (a quarter of it), `anvilRadiusMeters` (60 000 at most), `rain` (0 to 1).
@@ -104,7 +104,7 @@ without a globe, for a timeline.
 - **`<Storm>` outside `<StormClouds>`.** It throws: it is one storm of that layer.
 - **Nothing to see at age 0.** It starts as a puff. Give it an `ageSeconds`, or move the date on.
 - **A tall storm in the default layer.** `<StormClouds>` reaches 13 km. For a tropical storm, 16 km high, raise it:
-  `<StormClouds thicknessMeters={16_000}>` (a warning says so).
+  `<StormClouds thicknessMeters={17_000}>`, room for the top it overshoots to (a warning says how much).
 - **Rain around the camera.** A storm draws its rain shafts, not the drops close by: mount `<Precipitation>` and set its rate
   from the storm when the camera is under it.
 - **A fast clock and lightning.** Flashes run in real seconds, whatever the speed of the date.

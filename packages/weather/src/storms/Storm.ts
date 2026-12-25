@@ -7,7 +7,7 @@ import { EventDispatcher, MathUtils, Vector3 } from 'three'
 import type { LightningEventMap, LightningListener } from '../thunder.js'
 import { StormLightning, type StormLightningFrame } from './StormLightning.js'
 import { StormClock, StormJourney } from './stormJourney.js'
-import { createStormAtAge, stormAtAge, type StormAtAge } from './stormLife.js'
+import { createStormAtAge, stormAtAge, stormPeakMeters, type StormAtAge } from './stormLife.js'
 import { resolveStormSettings, type ResolvedStormSettings, type StormSettings } from './stormSettings.js'
 
 let created = 0
@@ -24,7 +24,7 @@ export interface StormInspection extends StormAtAge {
   /** Where the wind has carried it. */
   longitudeDegrees: number
   latitudeDegrees: number
-  /** How many times it has flashed. */
+  /** How many times it has flashed since it was added, or given another `seed`. */
   flashes: number
 }
 
@@ -49,12 +49,16 @@ export class Storm implements EarthPlugin {
   protected readonly stormClouds: StormClouds
   protected settingsValue: Readonly<StormSettings>
   protected stateValue: ResolvedStormSettings
+  /** The settings its age and its place follow, as of the last frame: new ones count from the next, once it has read the date. */
+  protected followed: ResolvedStormSettings
+  protected isReplayed = false
   protected context: PluginContext | null = null
   protected cloud: CloudStorm | null = null
   protected lightning: StormLightning | null = null
   protected readonly events = new EventDispatcher<LightningEventMap>()
   protected readonly current = createStormAtAge()
-  protected hasWarnedOfCeiling = false
+  /** The height it last warned about, metres. */
+  protected warnedMeters = 0
   /** The seconds lived since `ageSeconds` was set, and the way gone since `position` was: each starts over on its own. */
   protected readonly lived = new StormClock()
   protected readonly journey = new StormJourney()
@@ -72,7 +76,8 @@ export class Storm implements EarthPlugin {
     this.name = name
     this.settingsValue = settings
     this.stateValue = resolveStormSettings(settings)
-    this.journey.startAt(...this.stateValue.position)
+    this.followed = this.stateValue
+    this.journey.startAt(this.stateValue.position)
   }
 
   /** The settings as given, to the constructor or `setSettings`. */
@@ -87,13 +92,13 @@ export class Storm implements EarthPlugin {
 
   /** How old the storm is, seconds: negative before it forms. */
   get ageSeconds(): number {
-    return this.stateValue.ageSeconds + this.lived.seconds
+    return this.followed.ageSeconds + this.lived.seconds
   }
 
   /**
    * Replaces the settings: those left out take their defaults. A new `ageSeconds` sets its age and a new `position` puts it
-   * there; otherwise it lives on where it is, and a new wind takes over from there. Throws, stating the fix, on a value out of
-   * range (nothing changes then).
+   * there, at the earth's date in the next frame; otherwise it lives on where it is, and a new wind takes over from there.
+   * Throws, stating the fix, on a value out of range (nothing changes then).
    */
   setSettings(settings: StormSettings): void {
     const next = resolveStormSettings(settings)
@@ -101,23 +106,18 @@ export class Storm implements EarthPlugin {
 
     this.settingsValue = settings
     this.stateValue = next
-    if (next.ageSeconds !== before.ageSeconds) this.lived.restart()
-
-    if (next.position[0] !== before.position[0] || next.position[1] !== before.position[1]) this.journey.startAt(...next.position)
-    else if (next.windMetersPerSecond !== before.windMetersPerSecond || next.windDirectionDegrees !== before.windDirectionDegrees) {
-      this.journey.locate(before.windMetersPerSecond, before.windDirectionDegrees)
-      this.journey.startAgainHere()
-    }
+    if (this.context === null) this.follow(next)
 
     if (next.lightning > 0 !== before.lightning > 0 || next.seed !== before.seed) this.startLightning()
 
     this.context?.earth.requestFrame()
   }
 
-  /** Starts it over, at its `position` and its `ageSeconds`: to play it again. */
+  /** Starts it over in the next frame, at its `position` and its `ageSeconds`: to play it again. */
   restart(): void {
-    this.lived.restart()
-    this.journey.startAt(...this.stateValue.position)
+    this.isReplayed = true
+    if (this.context === null) this.follow(this.stateValue)
+
     this.context?.earth.requestFrame()
   }
 
@@ -143,6 +143,8 @@ export class Storm implements EarthPlugin {
       this.lightning = null
       this.context = null
       this.lastDateMilliseconds = Number.NaN
+      this.lived.keep()
+      this.journey.clock.keep()
     })
   }
 
@@ -176,11 +178,11 @@ export class Storm implements EarthPlugin {
     const { ground } = frame
 
     stormAtAge(this.stateValue, altitudeMeters, this.ageSeconds, current)
-    if (!this.hasWarnedOfCeiling && current.anvilTopMeters > altitudeMeters + thicknessMeters) this.warnOfCeiling(altitudeMeters)
+    if (current.anvilTopMeters > altitudeMeters + thicknessMeters && current.anvilTopMeters !== this.warnedMeters) this.warnOfCeiling(altitudeMeters)
 
     geodeticToEarthCentered(journey.longitude, journey.latitude, 0, this.place)
     ground.position.fromArray(this.place)
-    this.shape(cloud, current)
+    this.shape(cloud, current, altitudeMeters + thicknessMeters)
     const isShown = morph < 1 && (current.strength > 0 || current.anvilThicknessMeters > 0)
 
     if (!isShown) lightning?.clear()
@@ -205,21 +207,41 @@ export class Storm implements EarthPlugin {
     this.lastDateMilliseconds = dateMilliseconds
     this.lived.advance(deltaSeconds, dateChangeSeconds)
     journey.clock.advance(deltaSeconds, dateChangeSeconds)
+    if (stateValue !== this.followed || this.isReplayed) this.follow(stateValue)
+
     journey.locate(stateValue.windMetersPerSecond, stateValue.windDirectionDegrees)
   }
 
+  /** Takes over the age, the place and the wind of new settings, where they are new. */
+  protected follow(next: ResolvedStormSettings): void {
+    const { followed, isReplayed, journey, lived } = this
+
+    this.followed = next
+    this.isReplayed = false
+    if (isReplayed || next.ageSeconds !== followed.ageSeconds) lived.restart()
+
+    if (isReplayed || next.position[0] !== followed.position[0] || next.position[1] !== followed.position[1]) journey.startAt(next.position)
+    else if (next.windMetersPerSecond !== followed.windMetersPerSecond || next.windDirectionDegrees !== followed.windDirectionDegrees) {
+      journey.locate(followed.windMetersPerSecond, followed.windDirectionDegrees)
+      journey.startAgainHere()
+    }
+  }
+
   protected warnOfCeiling(baseMeters: number): void {
-    this.hasWarnedOfCeiling = true
+    const { anvilTopMeters } = this.current
+
+    this.warnedMeters = anvilTopMeters
     console.warn(
-      `Storm: ${this.name} is ${this.current.anvilTopMeters} m high, and its <StormClouds> cuts it lower: give the layer thicknessMeters={${this.current.anvilTopMeters - baseMeters}} or more.`,
+      `Storm: ${this.name} is ${anvilTopMeters} m high and its <StormClouds> cuts it lower: give the layer thicknessMeters={${Math.ceil(stormPeakMeters(this.stateValue, baseMeters) - baseMeters)}} or more.`,
     )
   }
 
   /** Gives the clouds the storm as it is now. @hot */
-  protected shape(cloud: CloudStorm, storm: StormAtAge): void {
+  protected shape(cloud: CloudStorm, storm: StormAtAge, ceilingMeters: number): void {
     cloud.position.copy(this.frame.ground.position)
     cloud.radiusMeters = storm.radiusMeters
-    cloud.topMeters = storm.topMeters
+    // Its overshoot rounded off under the layer's ceiling, which would cut it flat.
+    cloud.topMeters = Math.min(storm.topMeters, ceilingMeters)
     cloud.strength = storm.strength
     cloud.anvilRadiusMeters = storm.anvilRadiusMeters
     cloud.anvilTopMeters = storm.anvilTopMeters
@@ -227,7 +249,7 @@ export class Storm implements EarthPlugin {
     cloud.anvilDriftMeters = storm.anvilDriftMeters
     cloud.rain = storm.rain
     cloud.rainDriftMeters = storm.rainDriftMeters
-    cloud.windDirectionDegrees = this.stateValue.windDirectionDegrees
+    cloud.windDirectionDegrees = this.journey.windDirectionDegrees
     cloud.billowRiseMeters = storm.billowRiseMeters
   }
 }
