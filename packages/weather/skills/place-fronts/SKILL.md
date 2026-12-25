@@ -38,7 +38,7 @@ import { FrontClouds, SquallLine } from '@earthkit/weather/react'
 const position: [number, number] = [-4.5, 48.4]
 const front = { date: new Date('2026-10-18T06:00:00Z'), headingDegrees: 120, speedMetersPerSecond: 12 }
 
-// Inside <Earth>, under a <RenderPipeline> with an <Atmosphere>.
+// Inside <Earth date={…}>, at this date or some hours from it, under a <RenderPipeline> with an <Atmosphere>.
 export function ColdFront() {
   return (
     <>
@@ -85,7 +85,7 @@ the sky over a town goes from cirrus to a grey sheet to low cloud, over a day at
 - `headingDegrees` (90) is the way it moves, square to the
   line; `speedMetersPerSecond` 12 for a cold front, 7 for a warm one, 0 to stand still.
 - `lengthMeters` is 1 500 000 for `<FrontClouds>` and 63 000 for `<SquallLine>`.
-- It moves as `earth.date` does, back too, and by the frames while the date stands. To play it again, set the earth's date back.
+- It moves as `earth.date` does, back too. To play it again, set the earth's date back.
 - `front.inspect()` gives where its middle has got to and which clouds its layer has.
 
 ### The line of storms
@@ -99,6 +99,7 @@ the sky over a town goes from cirrus to a grey sheet to low cloud, over a day at
 
 ## Common Mistakes
 
+- **An earth at another date.** Its default is now, by which a front dated in October has crossed the globe. Set `<Earth date>`.
 - **One layer for a whole front.** Each layer has one height. A warm front needs its three.
 - **A different place, date or speed in one part.** The clouds and the storms then drift apart. Share one object, but leave
   `lengthMeters` out of it: as long as the clouds, the line's 8 storms would stand 200 km apart.

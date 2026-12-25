@@ -18,7 +18,7 @@ export interface StormProps extends StormOptions {
 
 /**
  * A thunderstorm that grows, rains, flashes and dies on its own, inside `<StormClouds>`: a `Storm` plugin while mounted. Its
- * props change it as it lives; a new `ageSeconds` sets its age and a new `position` puts it there. `name` is read once.
+ * props change it as it lives; a new `ageSeconds` sets its age and a new `position` puts it there (with a `date`, as they were then). `name` is read once.
  *
  * @example
  * import { CloudShadows, StormClouds } from '@earthkit/clouds/react'

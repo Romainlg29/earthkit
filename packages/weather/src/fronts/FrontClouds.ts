@@ -44,6 +44,8 @@ export interface FrontInspection {
  *
  * const date = new Date('2026-10-18T06:00:00Z')
  *
+ * earth.date = date // it moves on as this does
+ *
  * for (const layer of [low, high]) {
  *   earth.addPlugin(layer)
  *   earth.addPlugin(new FrontClouds(layer, { kind: 'warm', position: [-5, 48], date, headingDegrees: 70 }))

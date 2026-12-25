@@ -55,6 +55,17 @@ it('rounds its overshoot off under its layer’s ceiling, which would cut it fla
   expect(cloud.topMeters).toBe(13_000)
 })
 
+it('asks for a frame more as it changes or goes, and with a date of its own for none while nothing does', () => {
+  const settings = { position: OKLAHOMA, date: new Date(0), ageSeconds: 1500, lightning: 0 }
+  const { storm, step } = installed(settings)
+
+  step(0.016)
+  expect(step(0.016)).toBe(false)
+  storm.setSettings({ ...settings, ageSeconds: -600 })
+  expect(step(0.016)).toBe(true)
+  expect(step(0.016)).toBe(false)
+})
+
 describe('a storm’s life', () => {
   it('goes from a rising tower to rain, to a fading one, to its anvil alone', () => {
     // 11 km of tower at half of 25 m/s: 880 s, then 20 minutes, half an hour and an hour.
@@ -127,6 +138,7 @@ describe('Storm', () => {
 
     expect(storm.ageSeconds).toBeCloseTo(101)
     expect(cloud.strength).toBeGreaterThan(0)
+    turn(20_000)
     expect(turn(20_000)).toBe(false)
     expect(storm.inspect().stage).toBe('over')
   })

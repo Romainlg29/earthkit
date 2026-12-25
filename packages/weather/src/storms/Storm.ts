@@ -30,8 +30,8 @@ export interface StormInspection extends StormAtAge {
 
 /**
  * A thunderstorm with a life of its own, in a `StormClouds` layer: it grows from a puff, rains and flashes at its height,
- * spreads an anvil downwind and dies, about two hours in all. It ages with the earth's `date` as it changes and by the frames in
- * between, so scrubbing the time replays it, and the wind carries it. In React, `<Storm>` inside `<StormClouds>`.
+ * spreads an anvil downwind and dies, about two hours in all. It ages with the earth's `date` as it changes and, without a `date`
+ * of its own, by the frames in between, so scrubbing the time replays it, and the wind carries it. In React, `<Storm>` inside `<StormClouds>`.
  *
  * @example
  * import { StormClouds } from '@earthkit/clouds'
@@ -59,6 +59,8 @@ export class Storm implements EarthPlugin {
   /** Its age and its place. */
   protected readonly travel: StormTravel
   protected readonly place = [0, 0, 0]
+  /** What it was a frame ago. */
+  protected readonly drawn: { state: ResolvedStormSettings | null; isAlive: boolean; ageSeconds: number } = { state: null, isAlive: false, ageSeconds: 0 }
   protected readonly frame: StormLightningFrame = {
     ground: { position: new Vector3(), up: new Vector3(), east: new Vector3(), north: new Vector3() },
     baseMeters: 0,
@@ -190,7 +192,22 @@ export class Storm implements EarthPlugin {
       lightning.update(deltaSeconds, current, frame)
     }
 
-    return morph < 1 && this.ageSeconds >= 0 && current.stage !== 'over'
+    return this.isChanging() && morph < 1
+  }
+
+  /** Whether the clouds have another storm to draw than a frame ago, which they may have missed, or it may flash. @hot */
+  protected isChanging(): boolean {
+    const { ageSeconds, drawn, lightning, stateValue } = this
+    const isAlive = ageSeconds >= 0 && this.current.stage !== 'over'
+    const isOther = stateValue !== drawn.state || isAlive !== drawn.isAlive
+
+    const isOlder = ageSeconds !== drawn.ageSeconds
+
+    drawn.state = stateValue
+    drawn.isAlive = isAlive
+    drawn.ageSeconds = ageSeconds
+
+    return isOther || (isAlive && (isOlder || lightning !== null))
   }
 
   protected warnOfCeiling(baseMeters: number): void {

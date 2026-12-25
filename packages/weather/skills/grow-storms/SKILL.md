@@ -61,7 +61,7 @@ With the defaults, a storm 12 km high: `cumulus` for 15 minutes as the tower cli
 - `topMeters` (12 000), `radiusMeters` (a quarter of it), `anvilRadiusMeters` (60 000 at most), `rain` (0 to 1).
 
 It ages with `earth.date` when that changes and by the frames otherwise, so a time slider grows it, kills it and brings it
-back. Changing a setting keeps its age and its place; a new `ageSeconds` or `position` sets them, a new wind carries it on from
+back. Without a `date` of its own, changing a setting keeps its age and its place; a new `ageSeconds` or `position` sets them, a new wind carries it on from
 where it is, and `storm.restart()` plays it again. At a negative age it asks for no frames: the date brings it.
 
 ### Its wind
