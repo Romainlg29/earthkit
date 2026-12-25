@@ -1,6 +1,7 @@
 import { Clouds, StormClouds, type CloudBand } from '@earthkit/clouds'
 import type { EarthPlugin, PluginContext, PluginFrame } from '@earthkit/globe/plugin'
-import { PerspectiveCamera } from 'three'
+import { PerspectiveCamera, Vector3 } from 'three'
+import { geodeticToEarthCentered } from '@earthkit/globe/geodesy'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -15,6 +16,14 @@ import {
 } from '../src/index.js'
 
 const BREST: [number, number] = [-4.5, 48.4]
+
+const place = (longitudeDegrees: number, latitudeDegrees: number): Vector3 => {
+  const centered = [0, 0, 0]
+
+  geodeticToEarthCentered((longitudeDegrees * Math.PI) / 180, (latitudeDegrees * Math.PI) / 180, 0, centered)
+
+  return new Vector3().fromArray(centered)
+}
 
 /** A plugin on an earth whose date the test turns, from `startSeconds`. */
 const install = (plugin: EarthPlugin, startSeconds = 0) => {
@@ -31,7 +40,7 @@ const install = (plugin: EarthPlugin, startSeconds = 0) => {
   const turn = (seconds: number): boolean => {
     earth.date = new Date(seconds * 1000)
 
-    return onUpdate({ earth, deltaSeconds: 0, morph: 0, camera, renderer: { toneMappingExposure: 1 } } as unknown as PluginFrame)
+    return onUpdate({ earth, deltaSeconds: 0.5, morph: 0, camera, renderer: { toneMappingExposure: 1 } } as unknown as PluginFrame)
   }
 
   turn(startSeconds)
@@ -78,7 +87,7 @@ describe('FrontClouds', () => {
     expect(front.inspect().longitudeDegrees).toBeGreaterThan(BREST[0])
     expect(front.inspect().headingDegrees).toBeCloseTo(90, 0)
     turn(0)
-    expect(bands()[0]!.position.distanceTo(start)).toBeLessThan(1)
+    expect(bands()[0]!.position.distanceTo(start)).toBeLessThan(10)
     expect(installed(new Clouds(), { speedMetersPerSecond: 0 }).turn(10)).toBe(false)
   })
 
@@ -92,7 +101,8 @@ describe('FrontClouds', () => {
     expect(band).toMatchObject({ halfLengthMeters: 200_000 })
     front.setSettings({ position: BREST, kind: 'warm' })
     turn(2)
-    expect(bands()).toHaveLength(1)
+    expect(bands()[0]).toBe(band)
+    expect(bands().map(({ strength }) => strength)).toEqual([1, 0])
     dispose()
     expect(bands()).toHaveLength(0)
   })
@@ -136,9 +146,37 @@ describe('the parts of a front', () => {
     const { longitudeDegrees, latitudeDegrees } = early.front.inspect()
     const storms = squallLine({ ...settings, headingDegrees: 100 }).map(storm => installedStorm(storm, 36_000).inspect())
 
-    expect(storms.reduce((sum, storm) => sum + storm.longitudeDegrees, 0) / 8).toBeCloseTo(longitudeDegrees, 0)
-    expect(storms.reduce((sum, storm) => sum + storm.latitudeDegrees, 0) / 8).toBeCloseTo(latitudeDegrees, 0)
+    const middle = place(longitudeDegrees, latitudeDegrees)
+    const [first, last] = [storms[0]!, storms[7]!].map(storm => place(storm.longitudeDegrees, storm.latitudeDegrees)) as [Vector3, Vector3]
+
+    // Half the line to each side, within its scatter.
+    expect(Math.abs(first.distanceTo(middle) - 31_500)).toBeLessThan(5000)
+    expect(Math.abs(last.distanceTo(middle) - 31_500)).toBeLessThan(5000)
     expect(late.front.inspect().longitudeDegrees).toBeCloseTo(longitudeDegrees)
+  })
+
+  it('stay as far apart along a long line far north, a day later', () => {
+    const settings = { position: [10, 60] as [number, number], date: new Date(0), headingDegrees: 0, lengthMeters: 700_000 }
+    const line = squallLine(settings)
+    const lengthAt = (seconds: number): number => {
+      const [first, last] = [line[0]!, line[7]!].map(storm => installedStorm(storm, seconds).inspect())
+
+      return place(first!.longitudeDegrees, first!.latitudeDegrees).distanceTo(place(last!.longitudeDegrees, last!.latitudeDegrees))
+    }
+
+    expect(lengthAt(86_400) / lengthAt(0)).toBeGreaterThan(0.96)
+  })
+
+  it('go by the date alone: the frames of the one mounted first do not carry it ahead', () => {
+    const settings = { position: BREST, date: new Date(0) }
+    const early = installed(new Clouds(), settings, 3600)
+
+    for (let frame = 0; frame < 100; frame++) early.turn(3600)
+
+    expect(early.turn(3600)).toBe(false)
+    expect(early.front.inspect()).toEqual(installed(new Clouds(), settings, 3600).front.inspect())
+    early.turn(Number.NaN)
+    expect(early.front.inspect()).toEqual(installed(new Clouds(), settings, 3600).front.inspect())
   })
 })
 

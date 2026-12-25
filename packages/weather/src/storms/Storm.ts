@@ -91,7 +91,8 @@ export class Storm implements EarthPlugin {
 
   /**
    * Replaces the settings: those left out take their defaults. A new `ageSeconds` sets its age and a new `position` puts it
-   * there, at the earth's date in the next frame; otherwise it lives on where it is, and a new wind takes over from there.
+   * there, at the earth's date in the next frame; otherwise it lives on where it is, and a new wind takes over from there. With a
+   * `date` it goes where, and as old as, the settings have it by now.
    * Throws, stating the fix, on a value out of range (nothing changes then).
    */
   setSettings(settings: StormSettings): void {
@@ -107,7 +108,7 @@ export class Storm implements EarthPlugin {
     this.context?.earth.requestFrame()
   }
 
-  /** Starts it over in the next frame, at its `position` and its `ageSeconds`: to play it again. */
+  /** Starts it over in the next frame, at its `position` and its `ageSeconds`: to play it again. With a `date`, set the earth's back instead. */
   restart(): void {
     this.travel.isReplayed = true
     if (this.context === null) this.travel.follow(this.stateValue)

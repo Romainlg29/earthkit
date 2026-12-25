@@ -7,6 +7,9 @@ import { StormTravel, type TravelSettings } from '../storms/stormJourney.js'
 import { frontBandsAt, frontDeckAt, type FrontDeck } from './frontBands.js'
 import { resolveFrontSettings, type FrontKind, type FrontSettings, type ResolvedFrontSettings } from './frontSettings.js'
 
+/** The most bands a front has in one layer. */
+const MOST_FRONT_BANDS = 2
+
 let created = 0
 
 /** What `new FrontClouds(...)` takes besides its layer: the front and the plugin's name. */
@@ -39,9 +42,11 @@ export interface FrontInspection {
  * const low = new Clouds({ altitudeMeters: 900, cloudType: 'stratus', coverage: 0.2 })
  * const high = new Clouds({ name: 'cirrus', altitudeMeters: 9000, cloudType: 'cirrus', coverage: 0.1 })
  *
+ * const date = new Date('2026-10-18T06:00:00Z')
+ *
  * for (const layer of [low, high]) {
  *   earth.addPlugin(layer)
- *   earth.addPlugin(new FrontClouds(layer, { kind: 'warm', position: [-5, 48], headingDegrees: 70 }))
+ *   earth.addPlugin(new FrontClouds(layer, { kind: 'warm', position: [-5, 48], date, headingDegrees: 70 }))
  * }
  */
 export class FrontClouds implements EarthPlugin {
@@ -98,7 +103,7 @@ export class FrontClouds implements EarthPlugin {
     this.context?.earth.requestFrame()
   }
 
-  /** Puts it back at its `position` in the next frame; with a `date`, where that date has it. */
+  /** Puts it back at its `position` in the next frame; with a `date`, set the earth's back instead. */
   restart(): void {
     this.isNew = true
     this.travel.isReplayed = true
@@ -131,7 +136,7 @@ export class FrontClouds implements EarthPlugin {
     }
   }
 
-  /** One frame: moves the bands with the front; asks for the next while it moves. @hot */
+  /** One frame: moves the bands with the front; asks for the next when they changed, which its layer may have missed. @hot */
   protected update({ earth, deltaSeconds, morph }: PluginFrame): boolean {
     const { place, travel, stateValue } = this
     const { journey } = travel
@@ -139,6 +144,9 @@ export class FrontClouds implements EarthPlugin {
     travel.live(this.travelled, earth.date.getTime(), deltaSeconds)
     this.followDeck()
     geodeticToEarthCentered(journey.longitude, journey.latitude, 0, place)
+    const first = this.bands[0]
+    const isMoved = first !== undefined && (first.position.x !== place[0] || first.position.y !== place[1] || first.position.z !== place[2])
+
     for (const band of this.bands) {
       band.position.fromArray(place)
       band.headingDegrees = journey.windDirectionDegrees - 180
@@ -149,7 +157,7 @@ export class FrontClouds implements EarthPlugin {
 
     this.isNew = false
 
-    return morph < 1 && (isNew || stateValue.speedMetersPerSecond > 0)
+    return morph < 1 && (isNew || isMoved)
   }
 
   /** Makes the bands of its kind in this layer, again when either is another. */
@@ -165,10 +173,10 @@ export class FrontClouds implements EarthPlugin {
     this.isNew = true
     this.madeKind = kind
     this.madeDeck = deck
-    // Those it has stay: a layer draws its first four, in the order they were made.
-    for (const band of this.bands.splice(shapes.length)) band.dispose()
-
-    for (const [index, shape] of shapes.entries()) Object.assign((this.bands[index] ??= this.clouds.createBand()), shape)
+    // As many whatever its kind, the spare ones not drawn: made later, they would lie over the bands of other fronts.
+    for (let index = 0; index < MOST_FRONT_BANDS; index++) {
+      Object.assign((this.bands[index] ??= this.clouds.createBand()), { strength: 0 }, shapes[index] && { ...shapes[index], strength: 1 })
+    }
   }
 
   protected dropBands(): void {

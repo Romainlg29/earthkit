@@ -9,8 +9,8 @@ export interface FrontSettings {
   /** A point of the front where it crosses the ground, longitude and latitude in degrees, at `date`. */
   position: [longitudeDegrees: number, latitudeDegrees: number]
   /**
-   * The earth's date at which it is there. Give it to all the parts of a front, and they stay together whenever each is added or
-   * changed. Default: the date as each part is added, or as its `position` is set.
+   * The earth's date at which it is there. Give it to all the parts of a front, and they are together whenever each is added or
+   * changed, moving by the date alone. Default: the date as each part is added or its `position` set; it then moves by the frames too.
    */
   date?: Date | undefined
   /** Which it is. Default: `'cold'`. */

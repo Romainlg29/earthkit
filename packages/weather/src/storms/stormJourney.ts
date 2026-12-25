@@ -40,13 +40,13 @@ class StormClock {
   }
 
   restart(): void {
-    this.freeSeconds = 0
     this.startFrom(0)
   }
 
-  /** Counts from a date `seconds` ago, and the frames since it last changed. */
+  /** Has that many gone by, whatever it counted before. @hot */
   startFrom(seconds: number): void {
-    this.seconds = seconds + this.freeSeconds
+    this.seconds = seconds
+    this.freeSeconds = 0
   }
 }
 
@@ -65,12 +65,16 @@ export class StormJourney {
   protected startLongitude = 0
   protected startLatitude = 0
 
-  /** Puts it at a place, degrees, to leave from there: now, or by the date, `elapsedSeconds` ago. */
-  startAt(position: TravelSettings['position'], elapsedSeconds?: number): void {
+  /** Has it leave from a place, degrees, its clock as it is. @hot */
+  leaveFrom(position: TravelSettings['position']): void {
     this.startLongitude = MathUtils.degToRad(position[0])
     this.startLatitude = MathUtils.degToRad(position[1])
-    if (elapsedSeconds === undefined) this.clock.restart()
-    else this.clock.startFrom(elapsedSeconds)
+  }
+
+  /** Puts it at a place, degrees, to leave from there now. */
+  startAt(position: TravelSettings['position']): void {
+    this.leaveFrom(position)
+    this.clock.restart()
 
     this.locate(0, 0)
   }
@@ -133,10 +137,14 @@ export class StormTravel {
     const dateChangeSeconds = dateChanged ? (dateMilliseconds - lastDateMilliseconds) / 1000 : null
 
     this.lastDateMilliseconds = dateMilliseconds
-    this.lived.advance(deltaSeconds, dateChangeSeconds)
-    journey.clock.advance(deltaSeconds, dateChangeSeconds)
-    // Its own date counts from the first frame on an earth, whose date it has not seen turn.
-    if (settings !== this.followed || this.isReplayed || (settings.date !== undefined && !Number.isFinite(lastDateMilliseconds))) this.follow(settings)
+    if (settings.date === undefined) {
+      this.lived.advance(deltaSeconds, dateChangeSeconds)
+      journey.clock.advance(deltaSeconds, dateChangeSeconds)
+    }
+
+    if (settings !== this.followed || this.isReplayed) this.follow(settings)
+
+    if (settings.date !== undefined && Number.isFinite(dateMilliseconds)) this.liveByDate((dateMilliseconds - settings.date.getTime()) / 1000)
 
     journey.locate(settings.windMetersPerSecond, settings.windDirectionDegrees)
   }
@@ -147,12 +155,6 @@ export class StormTravel {
 
     this.followed = next
     this.isReplayed = false
-    if (next.date !== undefined) {
-      this.startFromDate(next.position, next.date)
-
-      return
-    }
-
     if (isReplayed || next.ageSeconds !== followed.ageSeconds) lived.restart()
 
     if (isReplayed || next.position[0] !== followed.position[0] || next.position[1] !== followed.position[1]) journey.startAt(next.position)
@@ -162,13 +164,13 @@ export class StormTravel {
     }
   }
 
-  /** Places it as if it had left on that date: any two with the same settings are together, whenever they are made or changed. */
-  protected startFromDate(position: TravelSettings['position'], date: Date): void {
-    const seconds = (this.lastDateMilliseconds - date.getTime()) / 1000
-    const elapsedSeconds = Number.isFinite(seconds) ? seconds : 0
+  /** By the date alone, not the frames, which each counts for itself: any two with the same settings are together. @hot */
+  protected liveByDate(seconds: number): void {
+    const { followed, journey, lived } = this
 
-    this.journey.startAt(position, elapsedSeconds)
-    this.lived.startFrom(elapsedSeconds)
+    journey.leaveFrom(followed.position)
+    journey.clock.startFrom(seconds)
+    lived.startFrom(seconds)
   }
 
   /** Taken off the earth: it stays as it is, whatever the date does until it is back. */

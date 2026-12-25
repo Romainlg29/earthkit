@@ -34,7 +34,10 @@ export interface StormSettings {
   lightning?: number
   /** Seeds its flashes. Default: 1. */
   seed?: number
-  /** The earth's date at which it is at its `position` and `ageSeconds` old. Default: the date as it is added, or as either is set. */
+  /**
+   * The earth's date at which it is at its `position` and `ageSeconds` old: it then lives by that date alone, and stands still while
+   * the date does. Default: the date as it is added, or as either is set, and it lives by the frames too.
+   */
   date?: Date | undefined
 }
 

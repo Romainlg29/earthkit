@@ -53,7 +53,8 @@ With the defaults, a storm 12 km high: `cumulus` for 15 minutes as the tower cli
 `dissipating` for 30, then its `anvil` alone for an hour, and `over`. Before it, at a negative age, it is `forming`.
 
 - `date`: the earth's date at which it is at its `position` and `ageSeconds` old, for a storm that is at the same place at the
-  same time whenever it is mounted. Default: as it is placed.
+  same time whenever it is mounted. It then lives by the earth's date alone: a changed setting shows it as it would be by then, and
+  `restart()` does nothing. Default: as it is placed.
 - `ageSeconds` (0): how old it is then. 1500 is a storm at its height; -600 one that forms ten minutes later by the date.
 - `matureSeconds` (1200): how long it rains at its height. `Infinity` for a storm that never dies.
 - `updraftMetersPerSecond` (25): the tower climbs at half of it; 10 for a weak storm, 40 for a violent one.

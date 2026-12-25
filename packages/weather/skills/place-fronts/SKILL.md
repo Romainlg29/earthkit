@@ -80,7 +80,8 @@ the sky over a town goes from cirrus to a grey sheet to low cloud, over a day at
 ### Where it is
 
 - `position` is a point of the line and `date` the earth's date at which it is there. With the same `date`, every part of a front
-  is where the others are, whenever it is mounted or changed. Without, each starts from `position` as it is mounted.
+  is where the others are, whenever it is mounted or changed; it moves by the earth's date alone, so move that on (`<Earth date>`).
+  Without, each starts from `position` as it is mounted, and moves by the frames too.
 - `headingDegrees` (90) is the way it moves, square to the
   line; `speedMetersPerSecond` 12 for a cold front, 7 for a warm one, 0 to stand still.
 - `lengthMeters` is 1 500 000 for `<FrontClouds>` and 63 000 for `<SquallLine>`.
@@ -101,7 +102,8 @@ the sky over a town goes from cirrus to a grey sheet to low cloud, over a day at
 - **One layer for a whole front.** Each layer has one height. A warm front needs its three.
 - **A different place, date or speed in one part.** The clouds and the storms then drift apart. Share one object, but leave
   `lengthMeters` out of it: as long as the clouds, the line's 8 storms would stand 200 km apart.
-- **No `date`, and parts mounted at different times.** They start from `position` one after the other and never meet.
+- **No `date`, and parts mounted at different times, or a new heading.** Some start from `position` while others go on, and never meet.
+- **No storms before the `date`.** They are 40 minutes old at it: a larger `ageSeconds` shows them longer before.
 - **Three cold fronts in one layer.** A layer draws 4 bands, and a cold front takes 2 (a warm one 1). It warns; the last made are left out.
 - **`<FrontClouds>` inside `<StormClouds>`.** It throws: storms have no cover to change. Use `<SquallLine>` there.
 - **`coverage={1}` around it.** A front does not show in an overcast, but for the clearing behind a cold one.

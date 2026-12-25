@@ -23,7 +23,10 @@ export interface SquallLineSettings
   lengthMeters?: number
   /** The radius of its towers, about, metres. Default: 6500. */
   radiusMeters?: number
-  /** How old its youngest storm is, seconds; the others are up to twenty minutes older. Default: 2400, all of them grown. */
+  /**
+   * How old its youngest storm is, seconds; the others are up to twenty minutes older. With a `date`, at that date: more to show the
+   * front long before it. Default: 2400, all of them grown.
+   */
   ageSeconds?: number
 }
 
