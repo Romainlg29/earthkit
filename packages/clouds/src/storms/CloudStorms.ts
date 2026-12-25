@@ -1,7 +1,7 @@
 import { Vector3, Vector4 } from 'three'
 import { uniform, uniformArray } from 'three/tsl'
 
-import { TOWERS_REACH } from './stormShapes.js'
+import { ANVIL_REACH, FLANKING_TOWERS, MOST_BILLOW_KILOMETERS, TOWERS_REACH } from './stormShapes.js'
 import { EARTH_RADIUS_KILOMETERS } from '../cloudNodes.js'
 import { WGS84_EQUATORIAL_RADIUS_METERS, WGS84_POLAR_RADIUS_METERS } from '../shell.js'
 import { CloudStorm } from './CloudStorm.js'
@@ -21,6 +21,7 @@ const POLAR_SCALE = 1 / WGS84_POLAR_RADIUS_METERS ** 2
 const scratchUp = new Vector3()
 const scratchFoot = new Vector3()
 const scratchDownwind = new Vector3()
+const scratchCrosswind = new Vector3()
 const scratchAcross = new Vector3()
 const scratchPacked = new Vector4()
 
@@ -47,8 +48,8 @@ export class CloudStorms {
   protected created = 0
 
   create(): CloudStorm {
-    // Kilometres along the noise, no multiple of the 9 and 2.6 km it repeats over: two storms would look the same.
-    const storm = new CloudStorm((this.created++ % 64) * 23.7, disposed => this.storms.delete(disposed))
+    // Kilometres along the noise, far from multiples of the 11 and 5 km it repeats over: two storms would look the same.
+    const storm = new CloudStorm((this.created++ % 64) * 19.6, disposed => this.storms.delete(disposed))
 
     this.storms.add(storm)
 
@@ -88,7 +89,7 @@ export class CloudStorms {
 
       scratchFoot.set(point.x / 1000 - foot.x, point.y / 1000 - foot.y, point.z / 1000 - foot.z)
       scratchFoot.addScaledVector(scratchUp.set(x, y, z), -scratchFoot.dot(scratchUp))
-      const tower = radius > 0 ? strength - scratchFoot.lengthSq() / (radius * radius) : 0
+      const tower = towerCover(downwind, radius, strength)
 
       scratchFoot.addScaledVector(scratchDownwind.set(downwind.x, downwind.y, downwind.z), -downwind.w)
       const rim = anvil.x > 0 ? scratchFoot.lengthSq() / (anvil.x * anvil.x) : 1
@@ -154,7 +155,11 @@ export class CloudStorms {
     scratchUp.set(scratchFoot.x * EQUATORIAL_SCALE, scratchFoot.y * EQUATORIAL_SCALE, scratchFoot.z * POLAR_SCALE).normalize()
     scratchFoot.multiplyScalar(1e-3).addScaledVector(scratchUp, base)
     this.aimDownwind(storm.windDirectionDegrees)
-    const reach = Math.max(radius * TOWERS_REACH, radius + Math.abs(rainDrift), anvilRadius + Math.abs(anvilDrift))
+    const reach = Math.max(
+      radius * TOWERS_REACH + MOST_BILLOW_KILOMETERS,
+      radius * 2 + Math.abs(rainDrift) + MOST_BILLOW_KILOMETERS,
+      anvilRadius * ANVIL_REACH + Math.abs(anvilDrift),
+    )
 
     this.write(first, scratchPacked.set(scratchUp.x, scratchUp.y, scratchUp.z, radius))
     this.write(first + 1, scratchPacked.set(scratchFoot.x, scratchFoot.y, scratchFoot.z, Math.max(storm.topMeters / 1000 - base, 0.01)))
@@ -215,6 +220,29 @@ const isFiniteStorm = (storm: CloudStorm): boolean =>
 
 /** @hot */
 const clampShare = (share: number): number => Math.min(Math.max(share, 0), 1)
+
+/** How much of the sky the towers cover over a point `scratchFoot` from their foot, level, past 1 in their middle. @hot */
+const towerCover = (downwind: Vector4, radius: number, strength: number): number => {
+  if (radius <= 0) return 0
+
+  const along = scratchFoot.dot(scratchDownwind.set(downwind.x, downwind.y, downwind.z)) / radius
+  const across = scratchFoot.dot(scratchCrosswind.crossVectors(scratchUp, scratchDownwind)) / radius
+  let cover = coverOf(along * along + across * across, radius, strength)
+
+  for (let index = 0; index < FLANKING_TOWERS.length; index++) {
+    const { downwind: center, across: side, radius: share } = FLANKING_TOWERS[index]!
+    const x = along - center
+    const y = across - side
+
+    cover = Math.max(cover, coverOf((x * x + y * y) / (share * share), radius * share, strength))
+  }
+
+  return cover
+}
+
+/** As `heapedDepth` at the base, over half the tower's radius. @hot */
+const coverOf = (squaredShare: number, radius: number, left: number): number =>
+  1 - squaredShare - (1 - left) * (1 - left) * (1 + (2 * MOST_BILLOW_KILOMETERS) / radius)
 
 /** How much wider than itself a storm is looked for, kilometres: the up leans that much from its foot to its rim, 20 km high. @hot */
 const reachMargin = (reachKilometers: number): number => 0.1 + (20 * reachKilometers) / EARTH_RADIUS_KILOMETERS

@@ -116,6 +116,25 @@ describe('the storms a layer looks for', () => {
   })
 })
 
+describe('the sky a storm covers', () => {
+  it('reaches under its flanking towers, upwind and not down, and goes before the storm has', () => {
+    const storms = new CloudStorms()
+    const storm = place(storms.create())
+    const coverAt = (eastMeters: number): number => {
+      storms.update(BASE_METERS, EQUATOR)
+
+      return storms.coverAt(EQUATOR.clone().setY(eastMeters))
+    }
+
+    storm.radiusMeters = 5000
+    expect(coverAt(0)).toBe(1)
+    expect(coverAt(-5500)).toBeGreaterThan(0.1)
+    expect(coverAt(5500)).toBeLessThanOrEqual(0)
+    storm.strength = 0.1
+    expect(coverAt(0)).toBeLessThanOrEqual(0)
+  })
+})
+
 describe('StormClouds', () => {
   it('keeps the storms’ defaults for settings left out, and stays a layer of placed storms', () => {
     const clouds = new StormClouds({ altitudeMeters: 1500 })

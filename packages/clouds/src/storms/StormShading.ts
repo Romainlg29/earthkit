@@ -13,7 +13,18 @@ import {
 import { CloudShading, type CloudRain, type CloudSpan } from '../cloudShading.js'
 import type { CloudPoint } from '../cloudVolumeShape.js'
 import { CloudStorms, VALUES_PER_STORM } from './CloudStorms.js'
-import { TOWERS_REACH, type StormNodes, anvilDepth, anvilThickness, columnTop, heapedDepth, rayAgainst } from './stormShapes.js'
+import {
+  MOST_BILLOW_KILOMETERS,
+  SHOULDER_REACH,
+  TOWERS_REACH,
+  type StormNodes,
+  anvilDepth,
+  anvilThickness,
+  columnTop,
+  heapedDepth,
+  mostFibres,
+  rayAgainst,
+} from './stormShapes.js'
 
 type Float = Node<'float'>
 type Vec3 = Node<'vec3'>
@@ -23,9 +34,8 @@ const LARGE_BILLOW_TILE_KILOMETERS = 11
 const MIDDLE_BILLOW_TILE_KILOMETERS = 5
 const LARGE_BILLOW_KILOMETERS = 3.2
 const MIDDLE_BILLOW_KILOMETERS = 1.3
-/** The surface the billows make is at most this far out of the plain shape, kilometres. */
-const MOST_BILLOW_KILOMETERS = 1.5
-const MOST_ANVIL_LUMP_KILOMETERS = 1
+/** Under the layer's top the billows lie down over this height, kilometres, or it would cut them flat. */
+const CEILING_KILOMETERS = 1.5
 /** How deep inside its surface the cloud is as dense as it gets, kilometres: sharp water billows, soft ice. */
 const TOWER_EDGE_KILOMETERS = 0.15
 const ANVIL_EDGE_KILOMETERS = 0.6
@@ -52,19 +62,17 @@ const LIGHT_PATH_SAMPLES = [
 /** Past this much cloud no more light is lost, kilometres: what is scattered many times still greys the shaded side. */
 const LONGEST_LIGHT_PATH_KILOMETERS = 2
 
-/** A point against a storm: across from its foot, how high over the layer's base, and the squared distances over the radii of its parts. */
+/** A point against a storm: across from its foot, and how high over the layer's base, kilometres. */
 interface StormPoint {
   across: Vec3
   height: Float
+  /** The squared distance to the rain's middle, over the tower's radius. */
   flank: Float
-  /** How deep the point is in each part's plain shape, kilometres: less than 0 outside. */
-  heaped: Float
-  anvil: Float
 }
 
 /**
- * The cloud field of a layer of storms: each a tower, a lower flank over its rain and an anvil, rounded shapes that billows
- * eat into, in place of the layer's fractal noise. How: docs/spike/SPIKE.md, "Clouds: placed storms".
+ * The cloud field of a layer of storms: each a line of towers, a shoulder over its rain and an anvil, plain shapes whose
+ * surface billows push out and in, in place of the layer's fractal noise. How: docs/spike/SPIKE.md, "Clouds: placed storms".
  *
  * @internal
  */
@@ -119,7 +127,7 @@ export class StormShading extends CloudShading {
       const anvil = saturate(anvilThickness(storm, offset).add(rim)).mul(FAR_ANVIL_DENSITY)
 
       density.assign(max(density, max(anvil, tower)))
-      top.assign(max(top, columnTop(storm, offset)))
+      top.assign(max(top, columnTop(storm, offset, 0)))
     })
 
     return { density: density as unknown as Float, top: saturate(top.div(this.thicknessKilometers)).toConst() as unknown as Float }
@@ -130,16 +138,21 @@ export class StormShading extends CloudShading {
     const anvil = float(-1e3).toVar()
     const top = float(0).toVar()
 
-    this.eachStorm(drifted, (point, storm, offset) => {
-      heaped.assign(max(heaped, point.heaped))
-      anvil.assign(max(anvil, point.anvil))
-      top.assign(max(top, columnTop(storm, offset)))
+    const fibrous = float(-1e3).toVar()
+
+    this.eachStorm(drifted, ({ height }, storm, offset) => {
+      const deep = anvilDepth(storm, offset, height).toConst()
+
+      heaped.assign(max(heaped, heapedDepth(storm, offset, height)))
+      anvil.assign(max(anvil, deep))
+      fibrous.assign(max(fibrous, deep.add(mostFibres(storm, offset))))
+      top.assign(max(top, columnTop(storm, offset, 1)))
     })
-    const isInside = heaped.greaterThan(-MOST_BILLOW_KILOMETERS).or(anvil.greaterThan(-MOST_ANVIL_LUMP_KILOMETERS))
+    const isInside = heaped.greaterThan(-MOST_BILLOW_KILOMETERS).or(fibrous.greaterThan(0))
 
     return {
       coverage: select(isInside, float(1), float(0)).toConst(),
-      top: clamp(top.add(MOST_BILLOW_KILOMETERS).div(this.thicknessKilometers), 1e-3, 1).toConst(),
+      top: clamp(top.div(this.thicknessKilometers), 1e-3, 1).toConst(),
       heaping: float(1),
       // From smooth ice to billows over the tower's edge.
       lumpiness: mix(float(ANVIL_LUMPINESS), float(1), saturate(heaped.add(MOST_BILLOW_KILOMETERS))).toConst(),
@@ -149,7 +162,7 @@ export class StormShading extends CloudShading {
     } as unknown as CloudEnvelope
   }
 
-  override cloudAt(textures: CloudNoiseTextures, { noisePoint, footprintKilometers }: CloudPoint): Float {
+  override cloudAt(textures: CloudNoiseTextures, { noisePoint, height: layerHeight, footprintKilometers }: CloudPoint): Float {
     const drifted = this.stormPoint(noisePoint)
     const heaped = float(-1e3).toVar()
     const anvil = float(-1e3).toVar()
@@ -159,16 +172,21 @@ export class StormShading extends CloudShading {
     const anvilPoint = vec3(0).toVar()
     const base = float(0).toVar()
 
-    this.eachStorm(drifted, (point, storm) => {
+    const fibres = float(0).toVar()
+
+    this.eachStorm(drifted, (point, storm, offset) => {
+      const deepInTowers = heapedDepth(storm, offset, point.height).toConst()
+      const deepInAnvil = anvilDepth(storm, offset, point.height).toConst()
       const own = point.across.add(storm.up.mul(point.height.sub(storm.billowRise))).toConst()
 
-      If(point.heaped.greaterThan(heaped), () => {
-        heaped.assign(point.heaped)
+      If(deepInTowers.greaterThan(heaped), () => {
+        heaped.assign(deepInTowers)
         billowPoint.assign(own)
         billowSize.assign(saturate(storm.radius.div(3)))
       })
-      If(point.anvil.greaterThan(anvil), () => {
-        anvil.assign(point.anvil)
+      If(deepInAnvil.greaterThan(anvil), () => {
+        anvil.assign(deepInAnvil)
+        fibres.assign(mostFibres(storm, offset))
         anvilPoint.assign(
           own.add(storm.downwind.mul(dot(point.across, storm.downwind).mul(1 / ANVIL_STRETCH - 1))).sub(storm.up.mul(point.height.mul(1 - ANVIL_FLATTENING))),
         )
@@ -190,13 +208,14 @@ export class StormShading extends CloudShading {
       const large = read(textures.shape, billowPoint as unknown as Vec3, LARGE_BILLOW_TILE_KILOMETERS, SHAPE_NOISE_MEAN).toConst()
       const middle = read(textures.detail, billowPoint as unknown as Vec3, MIDDLE_BILLOW_TILE_KILOMETERS, DETAIL_NOISE_MEAN)
       const pushed = large.mul(LARGE_BILLOW_KILOMETERS).add(middle.mul(MIDDLE_BILLOW_KILOMETERS)).mul(billowSize)
+      const underCeiling = saturate(float(1).sub(layerHeight).mul(this.thicknessKilometers).div(CEILING_KILOMETERS))
 
-      density.assign(max(heaped.add(pushed).div(TOWER_EDGE_KILOMETERS), 0))
+      density.assign(max(heaped.add(min(pushed, underCeiling.mul(MOST_BILLOW_KILOMETERS))).div(TOWER_EDGE_KILOMETERS), 0))
     })
-    If(anvil.greaterThan(-MOST_ANVIL_LUMP_KILOMETERS).and(density.lessThan(1)), () => {
-      const fibres = read(textures.shape, anvilPoint as unknown as Vec3, LARGE_BILLOW_TILE_KILOMETERS, SHAPE_NOISE_MEAN)
+    If(anvil.add(fibres).greaterThan(0).and(density.lessThan(1)), () => {
+      const pushed = read(textures.shape, anvilPoint as unknown as Vec3, LARGE_BILLOW_TILE_KILOMETERS, SHAPE_NOISE_MEAN)
 
-      density.assign(max(density, anvil.add(fibres.mul(ANVIL_LUMP_KILOMETERS)).div(ANVIL_EDGE_KILOMETERS)))
+      density.assign(max(density, anvil.add(min(pushed.mul(ANVIL_LUMP_KILOMETERS), fibres)).div(ANVIL_EDGE_KILOMETERS)))
     })
 
     return density.mul(base) as unknown as Float
@@ -211,8 +230,8 @@ export class StormShading extends CloudShading {
   protected depthAt(point: Vec3): Float {
     const depth = float(-1e3).toVar()
 
-    this.eachStorm(point, ({ heaped, anvil }) => {
-      depth.assign(max(depth, max(heaped, anvil)))
+    this.eachStorm(point, ({ height }, storm, offset) => {
+      depth.assign(max(depth, max(heapedDepth(storm, offset, height), anvilDepth(storm, offset, height))))
     })
 
     return depth as unknown as Float
@@ -269,12 +288,12 @@ export class StormShading extends CloudShading {
 
       // The towers, then the anvil in the part of the sky it takes up: a ray to a tower's side does not cross 50 km of clear air under the anvil.
       meet(
-        storm.radius.mul(TOWERS_REACH).add(MOST_BILLOW_KILOMETERS) as unknown as Float,
+        max(storm.radius.mul(TOWERS_REACH), storm.rainDrift.abs().add(storm.radius.mul(SHOULDER_REACH))).add(MOST_BILLOW_KILOMETERS) as unknown as Float,
         float(-1) as unknown as Float,
         storm.top.add(MOST_BILLOW_KILOMETERS) as unknown as Float,
       )
       If(storm.anvilThickness.greaterThan(0), () => {
-        meet(storm.reach, storm.anvilTop.sub(storm.anvilThickness.mul(1.3)).sub(1.5) as unknown as Float, storm.anvilTop.add(1) as unknown as Float)
+        meet(storm.reach, storm.anvilTop.sub(storm.anvilThickness.mul(2.1)).sub(1) as unknown as Float, storm.anvilTop.add(1) as unknown as Float)
       })
     })
 
@@ -353,8 +372,6 @@ export class StormShading extends CloudShading {
             across,
             height,
             flank: dot(fromRain, fromRain).div(storm.radius.mul(storm.radius)).toConst() as unknown as Float,
-            heaped: heapedDepth(storm, offset, height).toConst() as unknown as Float,
-            anvil: anvilDepth(storm, offset, height).toConst() as unknown as Float,
           },
           storm,
           offset,

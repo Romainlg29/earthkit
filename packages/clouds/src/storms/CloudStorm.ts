@@ -30,13 +30,13 @@ export class CloudStorm {
   anvilRadiusMeters = 0
   /** The anvil's top above the ellipsoid: a tower that rises past it overshoots. Default: 10 000. */
   anvilTopMeters = 10_000
-  /** The anvil's thickness at its middle, thinning to nothing at its rim. Default: 2000. */
+  /** The anvil's thickness: up to twice as much where the tower flares into it, thinning to a third towards its rim. Default: 2000. */
   anvilThicknessMeters = 2000
   /** How far the anvil's middle has drifted from the tower, downwind aloft. Default: 0. */
   anvilDriftMeters = 0
   /** How hard it rains, 0 (dry) to 1 (as `showerVisibilityMeters` says, at the middle). Default: 0. */
   rain = 0
-  /** How far downwind of the tower the rain falls, from a lower flank of cloud. Default: 0. */
+  /** How far downwind of the tower the rain falls, from a lower shoulder of cloud. Default: 0. */
   rainDriftMeters = 0
   /** The direction the wind aloft blows from, degrees clockwise from north: the anvil and the rain drift the other way. Default: 270. */
   windDirectionDegrees = 270

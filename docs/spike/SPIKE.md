@@ -2421,7 +2421,7 @@ in kilometres (`stormShapes.ts`), 0 at their surface, that the shape noise and t
 the size, where a share of a density gave a smooth pillar with holes.
 
 - The tower is a dome `1 - r² - h⁴`, leaning with the wind aloft, with four smaller ones against it: three lower and lower upwind and to one side (the flanking
-  line) and a shoulder downwind over the rain. About as wide as deep (Stull, "Practical Meteorology", ch. 14); the first version was half as wide, a pillar.
+  line) and a shoulder over the rain, that drifts with it. About as wide as deep (Stull, "Practical Meteorology", ch. 14); the first version was half as wide, a pillar.
 - The anvil is flat on top, under the tropopause, and a wedge below: up to twice `anvilThicknessMeters` where the tower flares into it, a third at its rim. CloudSat
   sees anvils 95 km wide and 6.4 km thick over pedestals 11 km wide (ACPD, doi 10.5194/acp-2015-271); the first one was a lens apart from its tower. Its fibres are drawn out
   four times along the wind and change little with height, else its edge has shelves.

@@ -1,5 +1,5 @@
 import type { Node } from 'three/webgpu'
-import { dot, exp, float, max, min, saturate, select, sqrt, vec2 } from 'three/tsl'
+import { clamp, dot, exp, float, max, min, saturate, select, sqrt, vec2 } from 'three/tsl'
 
 import { EARTH_RADIUS_KILOMETERS } from '../cloudNodes.js'
 
@@ -7,15 +7,18 @@ type Float = Node<'float'>
 type Vec3 = Node<'vec3'>
 
 /**
- * The towers that lean on the main one, in shares of its radius and height: a line of younger ones, lower and lower upwind and to
- * one side (the flanking line), and the shoulder downwind that the rain falls from.
+ * The line of younger towers against the main one, lower and lower upwind and to one side (the flanking line), in shares of its
+ * radius and height.
+ *
+ * @internal
  */
-const TURRETS = [
+export const FLANKING_TOWERS = [
   { downwind: -0.75, across: 0.35, radius: 0.72, height: 0.7 },
   { downwind: -1.45, across: 0.75, radius: 0.55, height: 0.45 },
   { downwind: -2.05, across: 1, radius: 0.42, height: 0.27 },
-  { downwind: 0.55, across: -0.6, radius: 0.7, height: 0.58 },
 ] as const
+/** The shoulder the rain falls from, at the rain's place but no nearer the main tower than `downwind`. */
+const SHOULDER = { downwind: 0.55, across: -0.35, radius: 0.7, height: 0.58 } as const
 
 /**
  * How far from the foot the towers reach, of the main one's radius.
@@ -23,6 +26,26 @@ const TURRETS = [
  * @internal
  */
 export const TOWERS_REACH = 2.75
+/**
+ * How far past the rain's middle its shoulder reaches, of the main tower's radius.
+ *
+ * @internal
+ */
+export const SHOULDER_REACH = 1.1
+/**
+ * How far out the billows push the towers' surface at most, kilometres.
+ *
+ * @internal
+ */
+export const MOST_BILLOW_KILOMETERS = 1.5
+/**
+ * How far the anvil's frayed rim reaches, of its radius.
+ *
+ * @internal
+ */
+export const ANVIL_REACH = 1.15
+/** How far out the fibres push a thick anvil's surface at most, kilometres. */
+const MOST_FIBRE_KILOMETERS = 0.5
 
 /**
  * A storm as the shader reads it (`CloudStorms.pack`), kilometres.
@@ -82,7 +105,32 @@ export const rayAgainst = (cameraKilometers: Vec3, direction: Vec3, storm: Storm
 }
 
 /** How far downwind the main tower's top is of its foot, kilometres. */
-const towerLean = ({ anvilDrift, radius }: StormNodes): Float => min(anvilDrift, radius.mul(0.8)) as unknown as Float
+const towerLean = ({ anvilDrift, radius }: StormNodes): Float => clamp(anvilDrift, 0, radius.mul(0.8)) as unknown as Float
+
+/** One of the storm's towers: where it stands, its size, kilometres, and how much of it is left, 0 to 1. */
+interface Tower {
+  center: Node<'vec2'>
+  radius: Float
+  top: Float
+  left: Float
+}
+
+const flankingTowers = ({ radius, top, strength, rain, rainDrift }: StormNodes): Tower[] => {
+  const tower = (downwind: Float, { across, radius: share, height }: { across: number; radius: number; height: number }, left: Float): Tower =>
+    ({ center: vec2(downwind, radius.mul(across)), radius: radius.mul(share), top: top.mul(height), left }) as unknown as Tower
+
+  return [
+    ...FLANKING_TOWERS.map(flank => tower(radius.mul(flank.downwind) as unknown as Float, flank, strength)),
+    tower(max(rainDrift, radius.mul(SHOULDER.downwind)) as unknown as Float, SHOULDER, max(rain, strength.mul(0.9)) as unknown as Float),
+  ]
+}
+
+/** What a tower's surface has shrunk by, kilometres: at nothing left, past what the billows could push back out. */
+const shrinkage = ({ radius, left }: Tower): Float => {
+  const gone = float(1).sub(left)
+
+  return gone.mul(gone).mul(radius.mul(0.5).add(MOST_BILLOW_KILOMETERS)) as unknown as Float
+}
 
 /**
  * How deep in the towers a point is, kilometres: steep sides under rounded tops, the main one leaning with the wind aloft.
@@ -90,36 +138,22 @@ const towerLean = ({ anvilDrift, radius }: StormNodes): Float => min(anvilDrift,
  * @internal
  */
 export const heapedDepth = (storm: StormNodes, offset: Node<'vec2'>, height: Float): Float => {
-  const dome = (center: Node<'vec2'>, radius: Float, top: Float, left: Float): Float => {
-    const away = offset.sub(center).toConst()
-    const rise = max(height.div(top), 0).toConst()
+  const depthIn = (tower: Tower): Float => {
+    const away = offset.sub(tower.center).toConst()
+    const rise = max(height.div(tower.top), 0).toConst()
     const squaredRise = rise.mul(rise).toConst()
 
-    return left
-      .sub(dot(away, away).div(radius.mul(radius)))
+    return float(1)
+      .sub(dot(away, away).div(tower.radius.mul(tower.radius)))
       .sub(squaredRise.mul(squaredRise))
-      .mul(radius.mul(0.5)) as unknown as Float
+      .mul(tower.radius.mul(0.5))
+      .sub(shrinkage(tower)) as unknown as Float
   }
-  const { radius, top, rain } = storm
-  // Under 0 at none, or the billows would leave puffs of a tower that is gone.
-  const strength = storm.strength.mul(1.8).sub(0.8).toConst() as unknown as Float
+  const { radius, top, strength } = storm
   const rise = saturate(height.div(top)).toConst()
-  const lean = vec2(towerLean(storm).mul(rise.mul(rise)), 0) as unknown as Node<'vec2'>
-  let depth = dome(lean, radius, top, strength)
+  const center = vec2(towerLean(storm).mul(rise.mul(rise)), 0) as unknown as Node<'vec2'>
 
-  TURRETS.forEach(({ downwind, across, radius: share, height: tall }) => {
-    const left = downwind > 0 ? max(rain.mul(1.8).sub(0.8), strength.mul(0.8)) : strength
-    const turret = dome(
-      vec2(downwind, across).mul(radius) as unknown as Node<'vec2'>,
-      radius.mul(share) as unknown as Float,
-      top.mul(tall) as unknown as Float,
-      left as unknown as Float,
-    )
-
-    depth = max(depth, turret) as unknown as Float
-  })
-
-  return depth
+  return flankingTowers(storm).reduce((depth, tower) => max(depth, depthIn(tower)) as unknown as Float, depthIn({ center, radius, top, left: strength }))
 }
 
 /**
@@ -158,25 +192,53 @@ export const anvilDepth = (storm: StormNodes, offset: Node<'vec2'>, height: Floa
 }
 
 /**
- * How high the storm's cloud stands over the layer's base at a point's column, kilometres.
+ * How far out the anvil's fibres may push its surface at a point, kilometres: less where it is thin, and nothing past `ANVIL_REACH`:
+ * they fray its rim, but would run on level for kilometres.
  *
  * @internal
  */
-export const columnTop = (storm: StormNodes, offset: Node<'vec2'>): Float => {
-  const { radius, top, strength, anvilTop } = storm
-  const domeTop = (center: Node<'vec2'>, share: number, tall: number): Float => {
-    const away = offset.sub(center).toConst()
+export const mostFibres = ({ anvilRadius, anvilThickness: thickness, anvilDrift }: StormNodes, offset: Node<'vec2'>): Float => {
+  const away = offset.sub(vec2(anvilDrift, 0)).toConst()
+  const share = dot(away, away).div(max(anvilRadius.mul(anvilRadius), 1e-6))
 
-    return sqrt(sqrt(saturate(strength.sub(dot(away, away).div(radius.mul(radius).mul(share * share)))))).mul(top.mul(tall)) as unknown as Float
+  return saturate(
+    float(ANVIL_REACH * ANVIL_REACH)
+      .sub(share)
+      .mul(3),
+  )
+    .mul(saturate(thickness.div(1.5)))
+    .mul(MOST_FIBRE_KILOMETERS) as unknown as Float
+}
+
+/**
+ * How high the storm's cloud may stand over the layer's base at a point's column, kilometres: the surface of `heapedDepth` and
+ * `anvilDepth`, pushed out by the most the billows may, or not at all (`billows` 0).
+ *
+ * @internal
+ */
+export const columnTop = (storm: StormNodes, offset: Node<'vec2'>, billows: 0 | 1): Float => {
+  const topOf = (tower: Tower): Float => {
+    const away = offset.sub(tower.center).toConst()
+    const left = float(1)
+      .sub(dot(away, away).div(tower.radius.mul(tower.radius)))
+      .add(
+        float(billows * MOST_BILLOW_KILOMETERS)
+          .sub(shrinkage(tower))
+          .div(tower.radius.mul(0.5)),
+      )
+
+    return sqrt(sqrt(max(left, 0))).mul(tower.top) as unknown as Float
   }
-  let highest = max(
-    domeTop(vec2(0) as unknown as Node<'vec2'>, 1.2, 0.8),
-    domeTop(vec2(towerLean(storm), 0) as unknown as Node<'vec2'>, 1.2, 1),
-  ) as unknown as Float
+  const { radius, top, strength } = storm
+  // The nearest the leaning tower comes, at any height.
+  const center = vec2(clamp(offset.x, 0, towerLean(storm)), 0) as unknown as Node<'vec2'>
+  const fibres = mostFibres(storm, offset).mul(billows).toConst()
 
-  for (const { downwind, across, radius: share, height } of TURRETS) {
-    highest = max(highest, domeTop(vec2(downwind, across).mul(radius) as unknown as Node<'vec2'>, share * 1.2, height)) as unknown as Float
-  }
-
-  return max(highest, select(anvilThickness(storm, offset).greaterThan(-0.3), anvilTop, float(0))) as unknown as Float
+  return flankingTowers(storm).reduce(
+    (highest, tower) => max(highest, topOf(tower)) as unknown as Float,
+    max(
+      topOf({ center, radius, top, left: strength }),
+      select(anvilThickness(storm, offset).add(fibres.mul(2)).greaterThan(0), storm.anvilTop.add(fibres), float(0)),
+    ) as unknown as Float,
+  )
 }

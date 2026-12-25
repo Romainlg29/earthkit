@@ -81,7 +81,7 @@ Set them whenever they change, then ask for a frame (`earth.requestFrame()`); no
 - `anvilRadiusMeters` (0, none), `anvilTopMeters` (10 000), `anvilThicknessMeters` (2000) and `anvilDriftMeters` (0): the
   anvil, and how far downwind of the tower its middle is. It is flat on top, up to twice as thick where the tower flares into it
   and a third at its rim. It outlives the tower: thin it to nothing.
-- `rain` (0 to 1) and `rainDriftMeters`: the rain, under a lower flank of cloud downwind of the tower.
+- `rain` (0 to 1) and `rainDriftMeters`: the rain, under a shoulder of cloud that drifts with it, downwind of the tower.
 - `windDirectionDegrees` (270): where the wind aloft blows from; the anvil and the rain drift the other way.
 - `billowRiseMeters` (0): raise it at about the updraft's speed, and the tower boils.
 
