@@ -87,7 +87,7 @@ export class StormShading extends CloudShading {
     return float(1) as unknown as Float
   }
 
-  override localCoverage(): Float {
+  override layerCoverage(): Float {
     return float(1) as unknown as Float
   }
 

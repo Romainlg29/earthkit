@@ -1,12 +1,12 @@
 import { Vector3, Vector4 } from 'three'
-import { abs, asin, clamp, dot, float, If, Loop, mix, normalize, smoothstep, uniform, uniformArray, vec4 } from 'three/tsl'
+import { abs, asin, clamp, dot, float, If, Loop, max, mix, normalize, saturate, smoothstep, uniform, uniformArray, vec4 } from 'three/tsl'
 import type { Node } from 'three/webgpu'
 
 import { EARTH_RADIUS_KILOMETERS } from './cloudNodes.js'
 
 /** The most bands a layer draws: past them, the first ones made. */
 export const MOST_CLOUD_BANDS = 4
-/** Even where the cover is 0 the noise's peaks make a few clouds: it takes this much less for none, from this small a cover down. */
+/** Even where the cover is 0 the noise's peaks make a few clouds: where a band clears the sky it takes this much less, from this small a cover down. */
 const CLEAR_MARGIN = 0.5
 const NEARLY_CLEAR_COVERAGE = 0.1
 /** The vectors of one band in `values`: see `pack`. */
@@ -15,7 +15,8 @@ const VALUES_PER_BAND = 4
 const SHARPEST_EDGE_KILOMETERS = 0.1
 /** A layer whose settings leave the sky clear is still drawn, for its bands: at the least cover it draws whole. */
 const LEAST_DRAWN_COVERAGE = 0.02
-const LONGEST_KILOMETERS = 1e6
+/** A quarter of the way around: past it, the ground is on the far side of the globe from a band. */
+const QUARTER_KILOMETERS = (EARTH_RADIUS_KILOMETERS * Math.PI) / 2
 const NORTH_POLE = new Vector3(0, 0, 1)
 
 const scratchUp = new Vector3()
@@ -30,13 +31,13 @@ export interface CloudBandShape {
   headingDegrees: number
   /** Where it starts, metres ahead of the line, negative behind it. Default: 0. */
   startMeters: number
-  /** Where it ends, metres ahead of the line. Default: 200 000. */
+  /** Where it ends, metres ahead of the line; Infinity for all the way. Default: 200 000. */
   endMeters: number
   /** How far before its start it fades in. Default: 50 000. */
   startFadeMeters: number
   /** How far past its end it fades out. Default: 50 000. */
   endFadeMeters: number
-  /** How far it runs along the line on either side of `position`, fading over the last fifth. Default: Infinity, half the globe around. */
+  /** How far it runs along the line on either side of `position`, fading over the last fifth. Default: Infinity, a quarter of the way around the globe. */
   halfLengthMeters: number
   /** The share of the sky covered in it, 0 (clear) to 1 (overcast), in place of the layer's own. Default: 1. */
   coverage: number
@@ -110,8 +111,8 @@ export class CloudBands {
   protected readonly values = Array.from({ length: MOST_CLOUD_BANDS * VALUES_PER_BAND }, () => new Vector4())
   protected readonly nodes = uniformArray(this.values, 'vec4')
   protected readonly count = uniform(0, 'int')
-  /** What the layer's own cover is less by, so that a clear one stays clear while it is drawn for a band. */
-  protected readonly clearMargin = uniform(0)
+  /** 1 for a layer with no cover of its own, drawn for its bands alone: it stays clear around them. */
+  protected readonly isBare = uniform(0)
   /** How far what is drawn has changed since the layer was made, kilometres: it only grows. */
   changes = 0
 
@@ -141,7 +142,7 @@ export class CloudBands {
 
   /** Sets the shaders up for the layer's `coverage`, and returns the one to draw it with: when a band has cloud, enough to be drawn. @hot */
   drawnCoverage(coverage: number): number {
-    this.clearMargin.value = marginOf(coverage)
+    this.isBare.value = 1 - Math.min(coverage / LEAST_DRAWN_COVERAGE, 1)
     for (let index = 0; index < this.count.value; index++) {
       if (this.values[index * VALUES_PER_BAND + 3]!.x > 0) return Math.max(coverage, LEAST_DRAWN_COVERAGE)
     }
@@ -169,7 +170,7 @@ export class CloudBands {
       const left = eased((distance - along.w) * edges.w)
       const within = eased((1 - Math.abs(aside) / up.w) * 5)
 
-      cover += (Math.max(edges.x, 0) - cover) * entered * (1 - left) * within * edges.y
+      cover += (edges.x - cover) * entered * (1 - left) * within * edges.y
     }
 
     return cover
@@ -180,7 +181,8 @@ export class CloudBands {
     const cover = float(coverage).toVar()
 
     If(this.count.greaterThan(0), () => {
-      cover.subAssign(this.clearMargin)
+      // Where a band has its say, 0 is to mean no cloud; elsewhere the layer keeps its own few.
+      const cleared = float(this.isBare).toVar()
       const direction = normalize(point).toConst()
       const vector = (index: Node<'int'>, offset: number): Node<'vec4'> =>
         vec4(this.nodes.element(index.mul(VALUES_PER_BAND).add(offset)) as unknown as Node<'vec4'>).toConst() as unknown as Node<'vec4'>
@@ -200,9 +202,17 @@ export class CloudBands {
           const left = easedNode(distance.sub(along.w).mul(edges.w) as unknown as Node<'float'>)
           const within = easedNode(float(1).sub(abs(aside).div(up.w)).mul(5) as unknown as Node<'float'>)
 
-          cover.assign(mix(cover, edges.x, entered.mul(float(1).sub(left)).mul(within).mul(edges.y)))
+          const weight = entered.mul(float(1).sub(left)).mul(within).mul(edges.y).toConst()
+
+          cover.assign(mix(cover, edges.x, weight))
+          cleared.assign(max(cleared, weight))
         })
       })
+      cover.subAssign(
+        saturate(float(1).sub(cover.div(NEARLY_CLEAR_COVERAGE)))
+          .mul(cleared)
+          .mul(CLEAR_MARGIN),
+      )
     })
 
     return cover as unknown as Node<'float'>
@@ -221,18 +231,18 @@ export class CloudBands {
     scratchNorth.crossVectors(scratchUp, scratchEast)
     const east = Math.sin(heading)
     const north = Math.cos(heading)
-    const start = band.startMeters / 1000
-    const coverage = clampShare(band.coverage)
-    const end = Math.max(band.endMeters / 1000, start)
+    // Faded out before the far side of the globe, where a band is cut off.
+    const start = Math.max(band.startMeters / 1000, fadeOf(band.startFadeMeters) - QUARTER_KILOMETERS)
+    const end = Math.max(Math.min(band.endMeters / 1000, QUARTER_KILOMETERS - fadeOf(band.endFadeMeters)), start)
 
     scratchAhead.copy(scratchEast).multiplyScalar(east).addScaledVector(scratchNorth, north)
     this.write(first, scratchPacked.set(scratchAhead.x, scratchAhead.y, scratchAhead.z, start))
     scratchAhead.copy(scratchEast).multiplyScalar(north).addScaledVector(scratchNorth, -east)
     this.write(first + 1, scratchPacked.set(scratchAhead.x, scratchAhead.y, scratchAhead.z, end))
-    this.write(first + 2, scratchPacked.set(scratchUp.x, scratchUp.y, scratchUp.z, Math.min(Math.max(band.halfLengthMeters / 1000, 1e-3), LONGEST_KILOMETERS)))
+    this.write(first + 2, scratchPacked.set(scratchUp.x, scratchUp.y, scratchUp.z, Math.min(Math.max(band.halfLengthMeters / 1000, 1e-3), QUARTER_KILOMETERS)))
     this.write(
       first + 3,
-      scratchPacked.set(coverage - marginOf(coverage), clampShare(band.strength), overFade(band.startFadeMeters), overFade(band.endFadeMeters)),
+      scratchPacked.set(clampShare(band.coverage), clampShare(band.strength), 1 / fadeOf(band.startFadeMeters), 1 / fadeOf(band.endFadeMeters)),
     )
   }
 
@@ -253,26 +263,16 @@ const isShown = (band: CloudBand): boolean =>
   band.strength > 0 &&
   band.halfLengthMeters > 0 &&
   band.position.lengthSq() > 0 &&
-  Number.isFinite(
-    band.position.x +
-      band.position.y +
-      band.position.z +
-      band.headingDegrees +
-      band.startMeters +
-      band.endMeters +
-      band.startFadeMeters +
-      band.endFadeMeters +
-      band.coverage,
-  )
+  Number.isFinite(band.position.x + band.position.y + band.position.z + band.headingDegrees + band.coverage) &&
+  !Number.isNaN(band.startMeters) &&
+  !Number.isNaN(band.endMeters) &&
+  !Number.isNaN(band.startFadeMeters + band.endFadeMeters)
 
 /** @hot */
 const clampShare = (value: number): number => Math.min(Math.max(value, 0), 1)
 
-/** What a cover is less by in the shaders, so that none leaves no cloud. @hot */
-const marginOf = (coverage: number): number => CLEAR_MARGIN * (1 - Math.min(coverage / NEARLY_CLEAR_COVERAGE, 1))
-
-/** One over a fade, per kilometre. @hot */
-const overFade = (meters: number): number => 1 / Math.max(meters / 1000, SHARPEST_EDGE_KILOMETERS)
+/** A fade in kilometres, neither a step nor longer than half a quarter of the globe. @hot */
+const fadeOf = (meters: number): number => Math.min(Math.max(meters / 1000, SHARPEST_EDGE_KILOMETERS), QUARTER_KILOMETERS / 2)
 
 /** @hot */
 const eased = (value: number): number => {

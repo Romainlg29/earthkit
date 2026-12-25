@@ -66,6 +66,11 @@ export class StormClouds extends Clouds {
     return this.stormShading.storms.create()
   }
 
+  /** Throws: the storms are this layer's only clouds. */
+  override createBand(): never {
+    throw new Error('StormClouds: it has no cover to change along a band; call createBand() on a Clouds layer beside it.')
+  }
+
   protected override get volumeRangeMeters(): number {
     return STORM_VOLUME_RANGE_METERS
   }

@@ -106,3 +106,60 @@ export const placedStorm = async () => {
   })
   await page.close()
 }
+
+/** A strip of overcast in a clear layer seen from space, then a clear strip in an overcast one (`clouds/bands`). */
+export const cloudBands = async () => {
+  const { page, errors } = await open('/?fixtures&example=clouds&details=0&cloudQuality=high&date=2026-06-21T17:00:00Z&camera=-75,-3,2500000', {
+    width: 480,
+    height: 300,
+  })
+
+  await page.waitForFunction(() => window.clouds?.isInstalled, null, { timeout: 60_000 })
+  const show = settings =>
+    page.evaluate(({ coverage, band }) => {
+      const { clouds, earth } = window
+
+      for (const plugin of [...earth.plugins]) if ('createFlash' in plugin && plugin !== clouds) earth.removePlugin(plugin)
+
+      clouds.setSettings({ ...clouds.settings, coverage, windMetersPerSecond: 0 })
+      window.cloudBand?.dispose()
+      if (band !== null) {
+        const [longitude, latitude] = [(-75 * Math.PI) / 180, (-3 * Math.PI) / 180]
+
+        window.cloudBand = clouds.createBand()
+        window.cloudBand.position.set(Math.cos(latitude) * Math.cos(longitude), Math.cos(latitude) * Math.sin(longitude), Math.sin(latitude))
+        Object.assign(window.cloudBand, { endMeters: 1_500_000, coverage: band })
+      }
+
+      earth.requestFrame()
+    }, settings)
+  const shot = async (name, settings) => {
+    await show(settings)
+    await cloudsSettled(page, 12)
+    const png = await page.screenshot()
+
+    writeFileSync(new URL(`clouds-bands-${name}.png`, OUT), png)
+
+    return png
+  }
+
+  await page.waitForFunction(
+    () => {
+      const { atmosphere, shadersCompiling, terrain } = window.earth.inspect()
+
+      return atmosphere?.ready && shadersCompiling === 0 && terrain?.tilesLoaded > 0 && terrain.tilesDownloading === 0 && terrain.tilesParsing === 0
+    },
+    null,
+    { timeout: 240_000, polling: 500 },
+  )
+  const clear = await shot('none', { coverage: 0, band: null })
+  const overcast = await shot('overcast', { coverage: 0, band: 1 })
+  const clearing = await shot('clearing', { coverage: 1, band: 0 })
+  const shares = async png => ({
+    band: await changedShare(page, clear, png, [0.507, 0.4, 0.533, 0.6]),
+    beside: await changedShare(page, clear, png, [0.38, 0.4, 0.48, 0.6]),
+  })
+
+  results.push({ check: 'clouds, bands', overcast: await shares(overcast), clearing: await shares(clearing), errors })
+  await page.close()
+}

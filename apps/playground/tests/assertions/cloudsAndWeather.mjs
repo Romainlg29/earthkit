@@ -96,6 +96,12 @@ export const EXPECTATIONS = {
     ['its shadow falls on the ground (over 50 % changed)', result.shadow > 0.5],
     ['the storm gone, the sky and the ground are as before (under 2 %)', result.after < 0.02],
   ],
+  'clouds, bands': result => [
+    ['a band stands in a clear layer (over 90 % of its pixels change)', result.overcast.band > 0.9],
+    ['and the sky stays clear beside it (under 2 %)', result.overcast.beside < 0.02],
+    ['a band of no cover clears an overcast (under 5 % of its pixels differ from a clear sky)', result.clearing.band < 0.05],
+    ['beside which the overcast stays (over 80 %)', result.clearing.beside > 0.8],
+  ],
   'clouds, in motion': result => [
     ['clouds keep their edges in flight (under 800 pixels off the picture at rest; 164 to 225, and 2,123 before)', result.changed < 800],
     ['a turn leaves no dots of cloud on an object before them (under 10 pixels; 3, and 76 before)', result.crossPixels > 1000 && result.cloudOnCross < 10],

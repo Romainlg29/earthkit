@@ -228,10 +228,12 @@ export class CloudShading {
   /**
    * The weather's coverage along a pixel's ray from `start` to `end` (kilometres, `end` past `start`), read at both ends
    * and halfway and mixed between: its finest octave is about 60 km, so it changes little over a ray through the layer,
-   * and reading it at every step would cost five octaves of noise each.
+   * and reading it at every step would cost five octaves of noise each. The bands, as narrow as the app likes, are read where asked.
    */
   weatherAlongRay(span: CloudRaySpan): (distanceKilometers: Node<'float'>) => Node<'float'> {
-    return this.alongRay(span, (point, drifted, footprintKilometers) => this.localCoverage(point, drifted, footprintKilometers))
+    const weather = this.alongRay(span, (point, drifted, footprintKilometers) => this.layerCoverage(point, drifted, footprintKilometers))
+
+    return distanceKilometers => this.bands.over(span.cameraKilometers.add(span.direction.mul(distanceKilometers)), weather(distanceKilometers))
   }
 
   /**
@@ -415,8 +417,13 @@ export class CloudShading {
     return this.windTurn.mul(point).toConst() as unknown as Node<'vec3'>
   }
 
-  /** The share of the sky under cloud around a point, 0 to 1: a band's, else the coverage map's once loaded, else the weather noise's. */
+  /** The share of the sky under cloud around a point: a band's, or the layer's own. Less than 0 where there is to be none. */
   localCoverage(point: Node<'vec3'>, drifted: Node<'vec3'>, footprintKilometers: Node<'float'>): Node<'float'> {
+    return this.bands.over(point, this.layerCoverage(point, drifted, footprintKilometers))
+  }
+
+  /** The layer's own share of the sky under cloud around a point, 0 to 1: from the coverage map once loaded, else from the weather noise. */
+  layerCoverage(point: Node<'vec3'>, drifted: Node<'vec3'>, footprintKilometers: Node<'float'>): Node<'float'> {
     const { weatherOctaves } = CLOUD_QUALITY_LEVELS[this.quality()]
     const localCoverage = float(0).toVar()
 
@@ -441,7 +448,7 @@ export class CloudShading {
       localCoverage.assign(saturate(this.weatherCoverage.add(weather.value.sub(0.5).mul(WEATHER_CONTRAST))))
     })
 
-    return this.bands.over(point, localCoverage as unknown as Node<'float'>)
+    return localCoverage as unknown as Node<'float'>
   }
 
   /**

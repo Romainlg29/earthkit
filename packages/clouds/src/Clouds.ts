@@ -311,7 +311,7 @@ export class Clouds implements EarthPlugin {
   /**
    * Sets the atmosphere's overcast from the clouds over the camera: under them its haze and skylight dim (its sky only
    * where the clouds do not show), and above their top they clear. The cover is the coverage map's over the camera once
-   * loaded, else `coverage` (the procedural weather's average cover). Passing null, or another atmosphere, puts the last
+   * loaded, else `coverage` (the procedural weather's average cover), or a band's there. Passing null, or another atmosphere, puts the last
    * one back as it was before.
    */
   protected followOvercast(atmosphere: Atmosphere | null): void {

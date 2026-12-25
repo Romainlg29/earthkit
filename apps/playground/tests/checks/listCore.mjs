@@ -8,7 +8,7 @@ import { cameraAndEvents, cameraAnimations } from './camera.mjs'
 import { overcastDeck } from './cloudDeck.mjs'
 import { stormHorizon } from './cloudHorizon.mjs'
 import { cloudsInMotion } from './cloudMotion.mjs'
-import { placedStorm } from './cloudStorms.mjs'
+import { cloudBands, placedStorm } from './cloudStorms.mjs'
 import { cloudLayer, precipitation } from './clouds.mjs'
 import { controls, pointerControls } from './controls.mjs'
 import { drawing, editing } from './drawing.mjs'
@@ -162,6 +162,7 @@ export const LIST_CORE = [
   ['clouds/motion', () => cloudsInMotion()],
   ['clouds/horizon', () => stormHorizon()],
   ['clouds/storms', () => placedStorm()],
+  ['clouds/bands', () => cloudBands()],
   ['clouds/light-shafts', () => lightShafts()],
   ['exaggeration/raster-dem', () => terrainExaggeration('raster-dem', '&terrain=dem&exaggeration=2')],
   ['exaggeration/quantized-mesh', () => terrainExaggeration('quantized-mesh', '&exaggeration=2')],

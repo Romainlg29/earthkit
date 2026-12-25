@@ -201,7 +201,8 @@ export function TiledClouds({ template }: { template: string }) {
 
 `<CloudBand>` gives the layer another cover in a strip of the globe: a front's overcast, or the clearing behind it. It lies from
 `startMeters` to `endMeters` ahead of a line through `position`, square to `headingDegrees`, and fades over `startFadeMeters` and
-`endFadeMeters`. A `coverage` of 0 clears the sky there; on `<Clouds coverage={0}>`, only the bands have clouds. Up to 4 a layer.
+`endFadeMeters`. A `coverage` of 0 clears the sky there; on `<Clouds coverage={0}>`, only the bands have clouds (the layer is
+then drawn, and costs, as one with clouds). Up to 4 a layer.
 
 ```tsx
 import { CloudBand, Clouds } from '@earthkit/clouds/react'

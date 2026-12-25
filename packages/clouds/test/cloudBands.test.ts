@@ -40,6 +40,18 @@ describe('CloudBands', () => {
     expect(withBand({ halfLengthMeters: 300_000 }).bands.coverAt(at(100_000, 310_000), 0.1)).toBeCloseTo(0.1)
   })
 
+  it('goes on for ever with Infinity, fading out before the far side of the globe', () => {
+    const { bands } = withBand({ endMeters: Infinity })
+    const around = (degrees: number) =>
+      bands.coverAt(new Vector3(Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180), 0).multiplyScalar(RADIUS_METERS), 0.2)
+    const alongside = (degrees: number) => bands.coverAt(new Vector3(Math.cos((degrees * Math.PI) / 180), 0.01, Math.sin((degrees * Math.PI) / 180)), 0.2)
+
+    expect(around(80)).toBeCloseTo(0.9)
+    expect(around(89.99)).toBeCloseTo(0.2, 2)
+    expect(alongside(70)).toBeCloseTo(0.9)
+    expect(alongside(89.9)).toBeCloseTo(0.2, 2)
+  })
+
   it('has the layer drawn for a band with cloud in a clear sky, and not for one that clears it', () => {
     expect(withBand().bands.drawnCoverage(0)).toBeGreaterThan(0)
     expect(withBand({ coverage: 0 }).bands.drawnCoverage(0)).toBe(0)

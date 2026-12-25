@@ -2435,8 +2435,9 @@ Poisson process that waits for an exponential share of the flashes due, so the r
 
 A `CloudBand` replaces a layer's local cover (`CloudShading.localCoverage`, which every reader of the field goes through) ahead of a great circle: the distance is
 `R asin(p · ahead)`, one dot product per band. A coverage map could do it too, but at 20 km a texel, and uploaded again as it moves. Where the cover is 0 the noise's
-peaks still make a few clouds (`coverageThreshold` leaves about a tenth), and a layer with `coverage: 0` was clear only because it was not drawn: under a band, covers
-below 0.1 are taken down to -0.5, past the noise's highest peak.
+peaks still make a few clouds (`coverageThreshold` leaves about a tenth), and a layer with `coverage: 0` was clear only because it was not drawn: under a band, or around
+one in a clear layer, covers below 0.1 are taken down to -0.5, past the noise's highest peak. The marches read the weather three times along a ray but the bands at
+every step, as one may be narrower than the ray is long.
 
 ### Clouds: silhouettes
 
