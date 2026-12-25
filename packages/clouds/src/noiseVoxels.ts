@@ -150,7 +150,7 @@ const CELL_BEND = 0.05
 
 /**
  * Internal: spreads the texels' values evenly over 0 to 255, keeping their order: a threshold at a value then leaves that
- * share of the texels under it, so a cover is met exactly.
+ * share of the texels under it, so a cover is met.
  *
  * @example
  * // no-check

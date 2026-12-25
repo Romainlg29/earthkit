@@ -2654,7 +2654,7 @@ Heaped clouds (stratocumulus up) are single clouds modelled by their depth, afte
 texture, the cells (64³, a 12 km tile), holds spheres of many radii in two sizes, bent out of round, each point the
 depth inside its nearest one. Read where the point's column meets the base, it says which columns hold a cloud and how
 far inside they are. The layer cuts the spheres anywhere, so its clouds differ in size and stand apart. The values are
-spread evenly over 0 to 1, so a threshold at 1 - cover leaves exactly that cover. A cell stands tall in its core and
+spread evenly over 0 to 1, so a threshold at 1 - cover leaves that cover. A cell stands tall in its core and
 short at its edge, so small clouds stay low, and its base is nearly flat. The density is the depth under the nearest
 of flank, head and base, 1 at 150 m: billows of the shape noise (4.3 km tile, lumps of about 1 km down to 60 m) push that
 surface in and out, four times more at the head than at the base, and the detail noise frays it. The type shapes the
@@ -2670,8 +2670,8 @@ added past them (the mean density of the field above greyed the sunlit sides), t
 instead of 4 (stopping early let the light through to the far side), and the sum is held under 30, as light diffuses
 around a thick cloud. Each pixel reads its own point of each step: at the same point, the steps' ends drew hard edges in
 the shade. The skylight is dimmed by the way out of the cloud, not by the column above. The Moon and the ground's light still use the mean
-density over the field, measured on the real noise (300,000 points): 0.17 at a cumulus cover of 0.38, 0.38 at a stratocumulus
-cover of 0.6. Placed storms keep their own light.
+density over the field, measured on the real noise (300,000 points): 0.17 at a cumulus cover of 0.38, 0.45 at 0.7, 0.38 at a stratocumulus
+cover of 0.6, 0.67 at a full one. Placed storms keep their own light.
 
 What it costs and leaves open: a heaped step reads two textures instead of three. The far layer and the ground shadows
 still draw a cumulus field's core in full, so its cover differs across the fade band at 50 km. `cloudPowderMean` and

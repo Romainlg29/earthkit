@@ -1,5 +1,25 @@
 import type { Node } from 'three/webgpu'
-import { Break, If, Loop, asin, atan, float, max, min, mix, mx_noise_float, saturate, select, sin, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl'
+import {
+  Break,
+  If,
+  Loop,
+  asin,
+  atan,
+  float,
+  max,
+  min,
+  mix,
+  mx_noise_float,
+  pow,
+  saturate,
+  select,
+  sin,
+  smoothstep,
+  texture,
+  uniform,
+  vec2,
+  vec3,
+} from 'three/tsl'
 import { CloudBands } from './cloudBands.js'
 import { CLOUD_MAXIMUM_OPTICAL_DEPTH, CLOUD_QUALITY_LEVELS, CLOUD_VOLUME_FADE_SHARE, type CloudQuality, DEFAULTS } from './cloudSettings.js'
 import {
@@ -22,6 +42,7 @@ import {
   VOLUME_MEAN_DENSITY,
   STRATOCUMULUS_MEAN_DENSITY,
   CUMULUS_MEAN_DENSITY,
+  CUMULUS_MEAN_DENSITY_POWER,
   VOLUME_TOP_GAIN,
   WEATHER_CONTRAST,
   cloudPowderMean,
@@ -366,9 +387,11 @@ export class CloudShading {
 
   /** The clouds' mean density below their top, gaps included, against their densest. */
   meanDensity({ coverage, heaping, lumpiness }: CloudEnvelope): Node<'float'> {
-    const heaped = mix(float(STRATOCUMULUS_MEAN_DENSITY), float(CUMULUS_MEAN_DENSITY), saturate(heaping.mul(2).sub(1)))
+    const stratocumulus = coverage.mul(STRATOCUMULUS_MEAN_DENSITY)
+    const cumulus = pow(coverage, CUMULUS_MEAN_DENSITY_POWER).mul(CUMULUS_MEAN_DENSITY)
+    const heaped = mix(stratocumulus, cumulus, saturate(heaping.mul(2).sub(1)))
 
-    return coverage.mul(coverage).mul(mix(float(VOLUME_MEAN_DENSITY), heaped, lumpiness)) as unknown as Node<'float'>
+    return mix(coverage.mul(coverage).mul(VOLUME_MEAN_DENSITY), heaped, lumpiness) as unknown as Node<'float'>
   }
 
   /** How much cloud dims the skylight at a point of a sheet, kilometres: the column above. */

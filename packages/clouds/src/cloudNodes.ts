@@ -379,7 +379,7 @@ export const SHAPE_NOISE_MEAN = 0.56
  * @internal
  */
 export const VOLUME_EDGE_COVERAGE = 0.45
-/** Under this cover hardly a cloud is left: the step is skipped. @internal */
+/** Under this cover hardly a cloud is left, of any type: the step is skipped. @internal */
 export const VOLUME_SMALLEST_COVERAGE = 0.03
 /** @internal */
 export const VOLUME_COVERAGE_GAIN = 1
@@ -446,17 +446,19 @@ export const VOLUME_LOWEST_TOP = 0.35
 /** @internal */
 export const VOLUME_TOP_GAIN = 1.5
 /**
- * The clouds' mean density below their top, against their densest: what light crosses on its way down. It goes about as
- * the square of the cover, times 0.75 for stratus (measured on the raw shape noise, not on stratus itself), and for heaped clouds as
- * measured on `heapedDensity` over the real noise: 0.17 at cumulus' 0.38 cover, 0.38 at stratocumulus' 0.6.
+ * The clouds' mean density below their top, against their densest: what light crosses on its way down. Stratus' goes as the square of its
+ * cover (measured on the raw shape noise, not on stratus itself); heaped clouds' were measured on `heapedDensity` over the real noise, and
+ * go as the cover in stratocumulus and as its power `CUMULUS_MEAN_DENSITY_POWER` in cumulus, within 0.05 from a cover of 0.4 up.
  *
  * @internal
  */
 export const VOLUME_MEAN_DENSITY = 0.75
 /** @internal */
-export const STRATOCUMULUS_MEAN_DENSITY = 1
+export const STRATOCUMULUS_MEAN_DENSITY = 0.67
 /** @internal */
-export const CUMULUS_MEAN_DENSITY = 1.2
+export const CUMULUS_MEAN_DENSITY = 0.83
+/** @internal */
+export const CUMULUS_MEAN_DENSITY_POWER = 1.7
 /**
  * The longest path the light takes through a cloud to a point in it, kilometres: at a low light, it comes in through the
  * cloud's flank rather than down its column.
