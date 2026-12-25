@@ -33,7 +33,7 @@ import {
 } from './cloudNodes.js'
 import { cloudNoiseAlongRay } from './cloudNoiseAlongRay.js'
 import type { CloudShading } from './cloudShading.js'
-import { type CloudRaySpan } from './cloudShading.js'
+import type { CloudRaySpan } from './cloudShadingTypes.js'
 import { cloudDetail } from './cloudVolumeShape.js'
 import { cloudNoiseTextures } from './noise.js'
 import {

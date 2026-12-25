@@ -6,7 +6,8 @@ import type { CloudMarch } from './cloudMarch.js'
 import type { VolumeSampling } from './cloudMarchTypes.js'
 import { cloudNoiseAlongRay } from './cloudNoiseAlongRay.js'
 import type { CloudViewNodes } from './cloudNodes.js'
-import type { CloudRaySpan, CloudShading } from './cloudShading.js'
+import type { CloudShading } from './cloudShading.js'
+import type { CloudRaySpan } from './cloudShadingTypes.js'
 import { cloudNoiseTextures } from './noise.js'
 
 /**

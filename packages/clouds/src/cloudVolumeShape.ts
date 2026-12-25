@@ -57,7 +57,11 @@ export const stratusDensity = (lumps: Node<'float'>, height: Node<'float'>, { co
   ) as unknown as Node<'float'>
 }
 
-/** The clouds' mean density below their top, gaps included, against their densest. @internal */
+/**
+ * The clouds' mean density below their top, gaps included, against their densest.
+ *
+ * @internal
+ */
 export const cloudMeanDensity = ({ coverage, heaping, lumpiness }: CloudEnvelope): Node<'float'> => {
   const stratocumulus = coverage.mul(STRATOCUMULUS_MEAN_DENSITY)
   const cumulus = pow(coverage, CUMULUS_MEAN_DENSITY_POWER).mul(CUMULUS_MEAN_DENSITY)

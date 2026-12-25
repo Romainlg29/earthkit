@@ -10,7 +10,8 @@ import {
   VOLUME_SHAPE_TILE_KILOMETERS,
   type CloudEnvelope,
 } from '../cloudNodes.js'
-import { CloudShading, type CloudRain, type CloudSpan } from '../cloudShading.js'
+import { CloudShading } from '../cloudShading.js'
+import type { CloudRain, CloudSpan } from '../cloudShadingTypes.js'
 import type { CloudPoint } from '../cloudVolumeShape.js'
 import { CloudStorms, VALUES_PER_STORM } from './CloudStorms.js'
 import {

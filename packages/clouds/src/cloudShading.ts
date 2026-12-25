@@ -10,18 +10,29 @@ import {
   min,
   mix,
   mx_noise_float,
-  pow,
   saturate,
   select,
   sin,
   smoothstep,
   texture,
+  texture3D,
   uniform,
   vec2,
   vec3,
 } from 'three/tsl'
 import { CloudBands } from './cloudBands.js'
-import { CLOUD_MAXIMUM_OPTICAL_DEPTH, CLOUD_QUALITY_LEVELS, CLOUD_VOLUME_FADE_SHARE, type CloudQuality, DEFAULTS } from './cloudSettings.js'
+import {
+  CLOUD_MAXIMUM_OPTICAL_DEPTH,
+  CLOUD_QUALITY_LEVELS,
+  CLOUD_VOLUME_FADE_SHARE,
+  type CloudQuality,
+  DEFAULTS,
+  CLOUD_TYPE_HEAPING,
+  type CloudState,
+  drawnThicknessMeters,
+  typeDensityScale,
+} from './cloudSettings.js'
+import type { CloudFractalOctaves, CloudRain, CloudRaySpan, CloudSpan } from './cloudShadingTypes.js'
 import {
   CLOUD_PERSISTENCE,
   type CloudEnvelope,
@@ -45,77 +56,23 @@ import {
   heapedTop,
   loopBound,
   shellCrossing,
-} from './cloudNodes.js'
-import { cirrusField } from './cirrus.js'
-import { COVERAGE_NOISE_SPREAD, weatherCoverageMean } from './shell.js'
-import { DataTexture, LinearFilter, Matrix3, Vector3 } from 'three'
-import { CLOUD_TYPE_HEAPING, type CloudState, drawnThicknessMeters, typeDensityScale } from './cloudSettings.js'
-import {
   DOME_EDGE_HEIGHT_SHARE,
   DOME_RISE_GAIN,
   VOLUME_EXTINCTION_SCALE,
   VOLUME_SMALLEST_THICKNESS_KILOMETERS,
   fractional,
   setInverseRadii,
+  VOLUME_HEAPED_MOST_COVERAGE,
+  VOLUME_OVERCAST_MOST_COVERAGE,
+  VOLUME_LONGEST_LIGHT_PATH_KILOMETERS,
+  VOLUME_SHAPE_TILE_KILOMETERS,
 } from './cloudNodes.js'
+import { cirrusField } from './cirrus.js'
+import { COVERAGE_NOISE_SPREAD, weatherCoverageMean } from './shell.js'
+import { Matrix3, Vector3 } from 'three'
+import { PLACEHOLDER_TEXTURE } from './placeholderTexture.js'
 import { type CloudNoiseTextures } from './cloudMarchTypes.js'
 import { type CloudPoint, cloudMeanDensity, heapedDensity, stratusDensity } from './cloudVolumeShape.js'
-import { VOLUME_HEAPED_MOST_COVERAGE, VOLUME_OVERCAST_MOST_COVERAGE, VOLUME_LONGEST_LIGHT_PATH_KILOMETERS, VOLUME_SHAPE_TILE_KILOMETERS } from './cloudNodes.js'
-import { texture3D } from 'three/tsl'
-
-/**
- * Bound until a coverage map loads: one clear texel.
- *
- * @internal
- */
-export const PLACEHOLDER_TEXTURE = new DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1)
-
-// Filtered as the maps are, so that swapping one in never changes the shader's cache key.
-PLACEHOLDER_TEXTURE.minFilter = LinearFilter
-PLACEHOLDER_TEXTURE.magFilter = LinearFilter
-PLACEHOLDER_TEXTURE.needsUpdate = true
-
-/**
- * A pixel's ray through the layer, from `start` to `end` kilometres along it (`end` past `start`), and a pixel's width
- * at one kilometre: what `CloudShading.alongRay` reads a slowly changing field over.
- *
- * @internal
- */
-export interface CloudRaySpan {
-  cameraKilometers: Node<'vec3'>
-  direction: Node<'vec3'>
-  start: Node<'float'>
-  end: Node<'float'>
-  pixelPerKilometer: Node<'float'>
-  /** A ray no longer than this, kilometres, reads what changes slowly along it once, halfway, instead of three times. Default: never. */
-  readOnceKilometers?: number
-}
-
-/**
- * The octaves of `CloudShading.fractalNoise`: how many, from which corner of the noise (`offset`), how fast they drift
- * as the clouds reshape (`evolution`), each one's amplitude against the one before, and how many it is normalised over.
- *
- * @internal
- */
-export interface CloudFractalOctaves {
-  octaves: number
-  offset: number
-  evolution: number
-  persistence: number
-  normalizingOctaves?: number
-}
-
-/** Where a stretch of a ray starts and ends, kilometres from the camera. @internal */
-export interface CloudSpan {
-  start: Node<'float'>
-  end: Node<'float'>
-}
-
-/** The rain over a point: the density of the cloud it falls from, 0 to 1, and how hard it falls, 0 to 1. @internal */
-export interface CloudRain {
-  core: Node<'float'>
-  rain: Node<'float'>
-}
 
 /** The cloud's density over which it rains, and where the rain is at its heaviest. */
 const RAIN_DENSITY_START = 0.25

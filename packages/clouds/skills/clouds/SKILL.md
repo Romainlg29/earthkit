@@ -19,6 +19,7 @@ sources:
   - 'Romainlg29/earthkit:packages/clouds/src/cloudSettings.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudLayers.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudShading.ts'
+  - 'Romainlg29/earthkit:packages/clouds/src/cloudShadingTypes.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudVolumeShape.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudLighting.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudReflectionCover.ts'

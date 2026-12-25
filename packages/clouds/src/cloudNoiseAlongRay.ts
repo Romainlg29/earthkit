@@ -1,7 +1,8 @@
 import type { Node } from 'three/webgpu'
 import { If, float, max, mix, select } from 'three/tsl'
 import { VOLUME_CLOUD_OCTAVES } from './cloudNodes.js'
-import type { CloudRaySpan, CloudShading } from './cloudShading.js'
+import type { CloudShading } from './cloudShading.js'
+import type { CloudRaySpan } from './cloudShadingTypes.js'
 
 /** Reads of the noise over the widest of its finest octave's cells: between them, a straight line is off by 1 % of its spread (RMS). */
 const NOISE_READS_PER_CELL = 6

@@ -33,7 +33,8 @@ import {
   orderSkyLayers,
   sameCloudState,
 } from './cloudLayers.js'
-import { CloudShading, PLACEHOLDER_TEXTURE } from './cloudShading.js'
+import { CloudShading } from './cloudShading.js'
+import { PLACEHOLDER_TEXTURE } from './placeholderTexture.js'
 import { CloudLighting } from './cloudLighting.js'
 import { CloudMarch } from './cloudMarch.js'
 import { type CloudTransmittanceAlongRay, type CloudTransmittanceOptions, createTransmittanceAlongRay } from './cloudTransmittance.js'
