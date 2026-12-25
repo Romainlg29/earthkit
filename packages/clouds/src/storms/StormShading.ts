@@ -167,7 +167,6 @@ export class StormShading extends CloudShading {
       lumpiness: mix(float(ANVIL_LUMPINESS), float(1), saturate(heaped.add(MOST_BILLOW_KILOMETERS))).toConst(),
       // Down to none past the towers' outermost billows, on the ice: the detail noise left only its peaks of a thin anvil, white dots in the sky.
       carving: saturate(heaped.add(MOST_BILLOW_KILOMETERS)).toConst(),
-      size: float(1),
       upNoise: drifted.normalize().toConst(),
       insideKilometers: max(heaped, anvil).toConst(),
     } as unknown as CloudEnvelope
@@ -283,6 +282,11 @@ export class StormShading extends CloudShading {
     }
 
     return min(path, LONGEST_LIGHT_PATH_KILOMETERS) as unknown as Float
+  }
+
+  /** The storms' own `lightPath` shades them. */
+  override heapedShare(): Float {
+    return float(0) as unknown as Float
   }
 
   /** The sky lights a tower's sides too: what dims it is how far inside the cloud the point is. */

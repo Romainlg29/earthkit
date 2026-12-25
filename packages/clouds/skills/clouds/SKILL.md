@@ -402,10 +402,10 @@ one draws volumetric clouds near the camera; they differ in steps, noise octaves
 | `'low'` | 40 | 1/3 | about 2.5 km |
 
 Within `CLOUD_VOLUME_RANGE_METERS` (50 km) of the camera the layer's clouds set how much of the sky 3D noise covers and how
-high it rises, so heaped clouds stand apart as single clouds of many sizes (a cumulus field's core covers about 60 % of the
-sky), each with its own rounded, uneven base and cauliflower billows: cumulus rise as towers with rounded heads,
-stratocumulus stay broad with flat tops, and their edges erode into wisps, lit by the sun, the Moon, the sky and the ground
-below with light scattered many times. The camera can fly into them. Farther away they cross-fade into a height field, seen
+high it rises, so heaped clouds stand apart as single, solid clouds of many sizes, up to about 3 km across (a cumulus field's core covers
+about 40 % of the sky, up to 70 % at a full `coverage`), each with a nearly flat base and cauliflower billows: cumulus rise as towers with
+rounded heads, the larger the taller, stratocumulus stay broad with flat tops, and their edges erode into wisps. The side towards the sun is
+white, the other grey-blue, with light scattered many times. For towers as from an airliner: `cloudType="cumulus"`, `altitudeMeters={1300}`, `thicknessMeters={3000}`. The camera can fly into them. Farther away they cross-fade into a height field, seen
 at a slant in up to 12 steps. Octaves finer than a few pixels are skipped, so the layer costs least from far away.
 
 The clouds are drawn at `resolutionScale` (cirrus at a third at most) and rebuilt at full resolution from the frames before:

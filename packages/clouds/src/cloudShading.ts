@@ -39,7 +39,13 @@ import {
 } from './cloudNodes.js'
 import { type CloudNoiseTextures } from './cloudMarchTypes.js'
 import { type CloudPoint, heapedDensity, stratusDensity } from './cloudVolumeShape.js'
-import { VOLUME_HEAPED_MOST_COVERAGE, VOLUME_LONGEST_LIGHT_PATH_KILOMETERS, VOLUME_SIZE_GAIN, VOLUME_SHAPE_TILE_KILOMETERS } from './cloudNodes.js'
+import {
+  VOLUME_HEAPED_MOST_COVERAGE,
+  VOLUME_OVERCAST_MOST_COVERAGE,
+  HEAPED_EDGE_KILOMETERS,
+  VOLUME_LONGEST_LIGHT_PATH_KILOMETERS,
+  VOLUME_SHAPE_TILE_KILOMETERS,
+} from './cloudNodes.js'
 import { texture3D } from 'three/tsl'
 
 /**
@@ -355,9 +361,14 @@ export class CloudShading {
     return min(aboveKilometers.div(cosine), VOLUME_LONGEST_LIGHT_PATH_KILOMETERS) as unknown as Node<'float'>
   }
 
-  /** How much cloud dims the skylight at a point, kilometres: the column above. */
-  skyPath(_envelope: CloudEnvelope, aboveKilometers: Node<'float'>): Node<'float'> {
-    return aboveKilometers
+  /** The share of a point lit as a single heaped cloud, whose shade the light's steps see whole: 0 in a sheet, and in a field with a `lightPath` of its own. */
+  heapedShare(envelope: CloudEnvelope): Node<'float'> {
+    return envelope.lumpiness
+  }
+
+  /** How much cloud dims the skylight at a point `depth` densities inside, kilometres: the column above a sheet's, the way out of a single cloud. */
+  skyPath(envelope: CloudEnvelope, aboveKilometers: Node<'float'>, depth: Node<'float'>): Node<'float'> {
+    return mix(aboveKilometers, depth.mul(HEAPED_EDGE_KILOMETERS), this.heapedShare(envelope)) as unknown as Node<'float'>
   }
 
   /** As `cloudySpan`, for the rain under the clouds. */
@@ -545,11 +556,12 @@ export class CloudShading {
     // Stratus covers its area in full, with a sharper edge about the same place; from stratocumulus up, the clouds are lumps.
     const lumpiness = smoothstep(0, 0.5, heaping).toConst() as unknown as Node<'float'>
     const coverageGain = mix(float(STRATUS_COVERAGE_GAIN), float(VOLUME_COVERAGE_GAIN), lumpiness)
+    const mostCumulus = mix(float(VOLUME_HEAPED_MOST_COVERAGE), float(VOLUME_OVERCAST_MOST_COVERAGE), smoothstep(0.6, 1, localCoverage))
     const edgeCoverage = mix(float(0.5), float(VOLUME_EDGE_COVERAGE), lumpiness)
 
     return {
       // Cumulus stand apart with clear sky between them even in their field's core; stratocumulus may close into a deck.
-      coverage: min(saturate(margin.mul(coverageGain).add(edgeCoverage)), mix(float(1), float(VOLUME_HEAPED_MOST_COVERAGE), smoothstep(0.5, 1, heaping)))
+      coverage: min(saturate(margin.mul(coverageGain).add(edgeCoverage)), mix(float(1), mostCumulus, smoothstep(0.5, 1, heaping)))
         .mul(saturate(this.coverage.mul(50)))
         .toConst() as unknown as Node<'float'>,
       top: mix(float(VOLUME_LOWEST_TOP), float(1), saturate(margin.mul(VOLUME_TOP_GAIN).add(0.5)))
@@ -559,7 +571,6 @@ export class CloudShading {
       lumpiness,
       // A flat sheet is smooth: it is carved less, and so its creases are shallower.
       carving: mix(float(STRATUS_EROSION_SHARE), float(1), lumpiness).toConst() as unknown as Node<'float'>,
-      size: saturate(margin.mul(VOLUME_SIZE_GAIN)).toConst() as unknown as Node<'float'>,
       // Geocentric rather than geodetic up: a fifth of a degree apart at most, which a column of the layer's thickness never shows.
       upNoise: drifted.normalize().toConst() as unknown as Node<'vec3'>,
     }

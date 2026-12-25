@@ -2652,25 +2652,30 @@ look like 400 even ones. The history is clamped to the 3 by 3 pixels around, not
 The clouds' density at a point of the noise, at a height in the layer, before erosion (Schneider 2015, 2017): the
 layer's own clouds set how much of the sky is covered here and how high the clouds may rise.
 
-Heaped clouds (stratocumulus up) are single cells. The shape noise read where the point's column meets the base, at
-two scales (the tile's and 2.63 times it, more of the large one in the cores of the layer's clouds, the mix spread
-back to one read's contrast about the noise's mean), says which columns hold a cloud and how far inside it they are. A
-cell stands tall in its core and short at its edge, its base sits low in its core and lifted up to a twentieth of the top
-at its edge, rounding over 15 % of the top's height (nearly flat undersides, as a cumulus' at the condensation level, no
-two exactly in line), and billows of the shape noise at a quarter of its tile (about 375 m down to 95 m) carve its
-outline, about a quarter as deep at the cell's base as at its head (flat underside, cauliflower top); finer than a
-pixel or a step they fade to the noise's mean, as the detail noise does, so they never shimmer. The type shapes the cells: stratocumulus' edges stand at 70 % of the
-core's height and round from 60 % of their height up (broad, flat-topped cells), cumulus' edges at 20 % and narrow
-from 15 % of the height up (towers with rounded heads). The column is read only 60 % of the way down, so the cells'
-sides bulge and lean rather than stand as walls. In a cumulus field's core the columns cover about 60 % at most, so
-single clouds keep clear sky between them; stratocumulus may close into a deck.
+Heaped clouds (stratocumulus up) are single clouds modelled by their depth, after Nubis Cubed (Schneider 2023). A third
+texture, the cells (64³, a 12 km tile), holds spheres of many radii in two sizes, bent out of round, each point the
+depth inside its nearest one. Read where the point's column meets the base, it says which columns hold a cloud and how
+far inside they are. The layer cuts the spheres anywhere, so its clouds differ in size and stand apart. The values are
+spread evenly over 0 to 1, so a threshold at 1 - cover leaves exactly that cover. A cell stands tall in its core and
+short at its edge, so small clouds stay low, and its base is nearly flat. The density is the depth under the nearest
+of flank, head and base, 1 at 150 m: billows of the shape noise (4 km tile, lumps of about 1 km down to 60 m) push that
+surface in and out, four times more at the head than at the base, and the detail noise frays it. The type shapes the
+cells: stratocumulus' edges stand at 70 % of the core's height, cumulus' at 15 %. The column is read three quarters of
+the way down, so the sides bulge and lean. In a cumulus field's core the columns cover 38 %, rising to 70 % as the
+local cover goes from 0.6 to 1.
 
-What it costs and leaves open: a heaped step reads the shape texture three times (the billows, the small and the large
-cells), in the view's steps and in each of the light's, and branches on the type so stratus and heaped clouds each pay
-for their own formula only. The light's mean density over the cells is modelled over uniform noise
-(`STRATOCUMULUS_MEAN_DENSITY`, `CUMULUS_MEAN_DENSITY`, 0.7 and 0.55 of the cover squared since the flat bases), not measured on the texture; `cloudPowderMean` and the
-near/far reflectance seam were measured on the old shape and not again. The far layer and the ground shadows still
-draw a cumulus field's core in full, so its cover differs across the fade band at 50 km.
+Before, the cells were the shape noise's own at two scales, and billows of 375 m carved up to nine tenths of the density
+away: clouds came out as clusters of small lumps, with creases dark all over and no side in the sun or the shade.
+
+Their light: the three steps towards the sun reach 2.5 km, so they cross a whole cloud. For heaped clouds nothing is
+added past them (the mean density of the field above greyed the sunlit sides), they run on to an optical depth of 24
+instead of 4 (stopping early let the light through to the far side), and the sum is held under 30, as light diffuses
+around a thick cloud. Each pixel reads its own point of each step: at the same point, the steps' ends drew hard edges in
+the shade. The skylight is dimmed by the way out of the cloud, not by the column above. Placed storms keep their own light.
+
+What it costs and leaves open: a heaped step reads two textures instead of three. The far layer and the ground shadows
+still draw a cumulus field's core in full, so its cover differs across the fade band at 50 km. `cloudPowderMean` and
+the near/far reflectance seam were measured on the old shape and not again.
 
 Stratus flattens it all: one sheet from a soft base, its profile narrowing only near its top, and the shape noise
 pressed towards its high values, so the layer fills in as a sheet with soft swells.
