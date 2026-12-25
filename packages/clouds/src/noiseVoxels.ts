@@ -22,7 +22,7 @@ export interface CloudNoiseTexels {
 export type CloudNoiseResponse = CloudNoiseTexels | { error: string }
 
 /**
- * Internal: fills the noise textures' texels, stretched: about a second of work on a desktop CPU.
+ * Internal: fills the noise textures' texels, stretched: one to two seconds of work on a desktop CPU.
  *
  * @example
  * // no-check
@@ -145,7 +145,7 @@ export const cellNoise = (x: number, y: number, z: number): number => {
   return Math.max(periodicBlobs(bentX, bentY, bentZ, 4), periodicBlobs(bentX, bentY, bentZ, 8)) * 4
 }
 
-/** How far the cells' outlines are bent, in tiles, and how deep the small ones are against the large ones. */
+/** How far the cells' outlines are bent, in tiles. */
 const CELL_BEND = 0.05
 
 /**
@@ -220,7 +220,7 @@ export const periodicWorley = (x: number, y: number, z: number, cells: number): 
   return saturate(1 - Math.sqrt(nearest))
 }
 
-/** Spheres of radii of their own, one in each of `cells` cells across the unit cube, repeating at its sides: 1 at a middle, 0 outside. */
+/** Spheres of radii of their own, one in each of `cells` cells across the unit cube, repeating at its sides: how deep inside the nearest, in tiles, 0 outside. */
 const periodicBlobs = (x: number, y: number, z: number, cells: number): number => {
   const cx = Math.floor(x * cells)
   const cy = Math.floor(y * cells)

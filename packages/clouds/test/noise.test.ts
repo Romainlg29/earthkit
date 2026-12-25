@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { CLOUD_QUALITY_LEVELS } from '../src/index.js'
+import { EVOLUTION_PERIOD, HEAPED_CELL_EVOLUTION_SHARE, VOLUME_EVOLUTION_SHARE } from '../src/cloudNodes.js'
 import { cellNoise, cloudNoiseSlices, detailNoise, equalizeVoxels, periodicPerlin, periodicWorley, shapeNoise, stretchVoxels } from '../src/noise.js'
 
 describe('volumetric noise', () => {
@@ -38,6 +39,11 @@ describe('volumetric noise', () => {
 })
 
 describe('cloud cells', () => {
+  it('move by whole tiles over a period of the evolution, so that its wrap shows no jump', () => {
+    expect((EVOLUTION_PERIOD * VOLUME_EVOLUTION_SHARE) % 1).toBe(0)
+    expect((EVOLUTION_PERIOD * VOLUME_EVOLUTION_SHARE * HEAPED_CELL_EVOLUTION_SHARE) % 1).toBe(0)
+  })
+
   it('leave the share of the sky a cover asks for in clouds, once spread evenly', () => {
     const size = 32
     const voxels = new Uint8Array(size ** 3)

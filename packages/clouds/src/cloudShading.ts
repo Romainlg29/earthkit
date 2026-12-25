@@ -17,7 +17,11 @@ import {
   UNRESOLVED_EDGE_WIDTH,
   VOLUME_COVERAGE_GAIN,
   VOLUME_EDGE_COVERAGE,
+  VOLUME_EVOLUTION_SHARE,
   VOLUME_LOWEST_TOP,
+  VOLUME_MEAN_DENSITY,
+  STRATOCUMULUS_MEAN_DENSITY,
+  CUMULUS_MEAN_DENSITY,
   VOLUME_TOP_GAIN,
   WEATHER_CONTRAST,
   cloudPowderMean,
@@ -39,13 +43,7 @@ import {
 } from './cloudNodes.js'
 import { type CloudNoiseTextures } from './cloudMarchTypes.js'
 import { type CloudPoint, heapedDensity, stratusDensity } from './cloudVolumeShape.js'
-import {
-  VOLUME_HEAPED_MOST_COVERAGE,
-  VOLUME_OVERCAST_MOST_COVERAGE,
-  HEAPED_EDGE_KILOMETERS,
-  VOLUME_LONGEST_LIGHT_PATH_KILOMETERS,
-  VOLUME_SHAPE_TILE_KILOMETERS,
-} from './cloudNodes.js'
+import { VOLUME_HEAPED_MOST_COVERAGE, VOLUME_OVERCAST_MOST_COVERAGE, VOLUME_LONGEST_LIGHT_PATH_KILOMETERS, VOLUME_SHAPE_TILE_KILOMETERS } from './cloudNodes.js'
 import { texture3D } from 'three/tsl'
 
 /**
@@ -366,9 +364,16 @@ export class CloudShading {
     return envelope.lumpiness
   }
 
-  /** How much cloud dims the skylight at a point `depth` densities inside, kilometres: the column above a sheet's, the way out of a single cloud. */
-  skyPath(envelope: CloudEnvelope, aboveKilometers: Node<'float'>, depth: Node<'float'>): Node<'float'> {
-    return mix(aboveKilometers, depth.mul(HEAPED_EDGE_KILOMETERS), this.heapedShare(envelope)) as unknown as Node<'float'>
+  /** The clouds' mean density below their top, gaps included, against their densest. */
+  meanDensity({ coverage, heaping, lumpiness }: CloudEnvelope): Node<'float'> {
+    const heaped = mix(float(STRATOCUMULUS_MEAN_DENSITY), float(CUMULUS_MEAN_DENSITY), saturate(heaping.mul(2).sub(1)))
+
+    return coverage.mul(coverage).mul(mix(float(VOLUME_MEAN_DENSITY), heaped, lumpiness)) as unknown as Node<'float'>
+  }
+
+  /** How much cloud dims the skylight at a point of a sheet, kilometres: the column above. */
+  skyPath(_envelope: CloudEnvelope, aboveKilometers: Node<'float'>): Node<'float'> {
+    return aboveKilometers
   }
 
   /** As `cloudySpan`, for the rain under the clouds. */
@@ -628,7 +633,7 @@ export class CloudShading {
    */
   cloudAt(textures: CloudNoiseTextures, { noisePoint, height, footprintKilometers }: CloudPoint, envelope: CloudEnvelope): Node<'float'> {
     const { lumpiness } = envelope
-    const evolving = vec3(0, 0, this.evolution.mul(0.5))
+    const evolving = vec3(0, 0, this.evolution.mul(VOLUME_EVOLUTION_SHARE))
     const density = float(0).toVar()
 
     // Each shape only where some of it shows: the types vary over hundreds of kilometres, so a pixel's neighbours branch

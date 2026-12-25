@@ -2328,10 +2328,8 @@ The phase has three lobes (0.5 at g 0.8, 0.4 at g -0.25, 0.1 at g 0.97); the nar
 cloud against the sun. What looked flat before was the light scattered past the octaves (isotropic) reaching too deep
 and the sky lighting the bases nearly as much as the tops: the remainder's optical depth scale went from 1/8 to 1/4,
 the bases' skylight from 0.35 to 0.2 of the tops', and the cloud above dims the skylight twice as fast (0.5).
-The `rest` path past the steps still counts their reach again at the mean density (at most 1.5 km; the heaped types'
-means rose to 0.7 and 0.55 of the cover squared with the cumulus' flat bases, see "the volume's shape"), so a thick cloud
-seen from above now reflects about 0.85 of the far layer instead of about 0.9: a fade band seen from above is the place
-to look for a seam. So is the narrow lobe against the sun (12 times the old peak; the far layer's lobe is 0.6).
+The `rest` path past the steps still counts their reach again at the mean density (at most 1.5 km), except in heaped clouds (see
+"the volume's shape"): a fade band seen from above is the place to look for a seam. So is the narrow lobe against the sun (12 times the old peak; the far layer's lobe is 0.6).
 
 ### Clouds: rain shafts
 
@@ -2541,8 +2539,8 @@ march still ignores the detail, but for the creases.
 
 ### Clouds: the gaps the sea mirrors
 
-The sky layer map drew the flat layer, which covers a cumulus field's core in full (the volume's cells cover 60 % at
-most). Under a fair-weather field the map let through 0.2 % of the sky on average where the view showed separate clouds
+The sky layer map drew the flat layer, which covers a cumulus field's core in full (the volume's cells covered 60 % at
+most then, 38 to 70 % now). Under a fair-weather field the map let through 0.2 % of the sky on average where the view showed separate clouds
 with sky between them, so the sea mirrored a closed grey deck. Within the volume's range the map now takes its opacity
 from the volume's own density (`volumeReflectionCover`: eight steps through the layer's height, without the detail
 noise), under the flat layer's light: 26 % on average in the same place, with the high cirrus showing in the gaps. The sun's light
@@ -2658,7 +2656,7 @@ depth inside its nearest one. Read where the point's column meets the base, it s
 far inside they are. The layer cuts the spheres anywhere, so its clouds differ in size and stand apart. The values are
 spread evenly over 0 to 1, so a threshold at 1 - cover leaves exactly that cover. A cell stands tall in its core and
 short at its edge, so small clouds stay low, and its base is nearly flat. The density is the depth under the nearest
-of flank, head and base, 1 at 150 m: billows of the shape noise (4 km tile, lumps of about 1 km down to 60 m) push that
+of flank, head and base, 1 at 150 m: billows of the shape noise (4.3 km tile, lumps of about 1 km down to 60 m) push that
 surface in and out, four times more at the head than at the base, and the detail noise frays it. The type shapes the
 cells: stratocumulus' edges stand at 70 % of the core's height, cumulus' at 15 %. The column is read three quarters of
 the way down, so the sides bulge and lean. In a cumulus field's core the columns cover 38 %, rising to 70 % as the
@@ -2671,7 +2669,9 @@ Their light: the three steps towards the sun reach 2.5 km, so they cross a whole
 added past them (the mean density of the field above greyed the sunlit sides), they run on to an optical depth of 24
 instead of 4 (stopping early let the light through to the far side), and the sum is held under 30, as light diffuses
 around a thick cloud. Each pixel reads its own point of each step: at the same point, the steps' ends drew hard edges in
-the shade. The skylight is dimmed by the way out of the cloud, not by the column above. Placed storms keep their own light.
+the shade. The skylight is dimmed by the way out of the cloud, not by the column above. The Moon and the ground's light still use the mean
+density over the field, measured on the real noise (300,000 points): 0.17 at a cumulus cover of 0.38, 0.38 at a stratocumulus
+cover of 0.6. Placed storms keep their own light.
 
 What it costs and leaves open: a heaped step reads two textures instead of three. The far layer and the ground shadows
 still draw a cumulus field's core in full, so its cover differs across the fade band at 50 km. `cloudPowderMean` and

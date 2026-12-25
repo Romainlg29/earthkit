@@ -47,6 +47,9 @@ const ANVIL_STRETCH = 4
 const ANVIL_FLATTENING = 0.3
 const ANVIL_LUMP_KILOMETERS = 1
 const ANVIL_LUMPINESS = 0.15
+/** The mean density of the ice and of the towers, against their densest, for the light past the steps. */
+const ANVIL_MEAN_DENSITY = 0.75
+const TOWERS_MEAN_DENSITY = 0.55
 /** The base firms up over this height, kilometres. */
 const BASE_SOFTNESS_KILOMETERS = 0.12
 /** An anvil's density in the far layer against a tower's. */
@@ -287,6 +290,11 @@ export class StormShading extends CloudShading {
   /** The storms' own `lightPath` shades them. */
   override heapedShare(): Float {
     return float(0) as unknown as Float
+  }
+
+  /** From smooth ice to the towers. */
+  override meanDensity({ lumpiness }: CloudEnvelope): Float {
+    return mix(float(ANVIL_MEAN_DENSITY), float(TOWERS_MEAN_DENSITY), lumpiness) as unknown as Float
   }
 
   /** The sky lights a tower's sides too: what dims it is how far inside the cloud the point is. */

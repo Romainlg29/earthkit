@@ -94,7 +94,7 @@ export interface CloudOptions extends CloudSettings {
   /**
    * Starts the worker that generates the volume's 3D noise, read once. Default: `createCloudNoiseWorker`, the
    * package's own, which bundlers that follow `new Worker(new URL(…, import.meta.url))` (Vite, webpack 5, Rollup) load.
-   * Pass a factory for your bundler's worker, or null to generate the noise on the main thread (about a second, a row at
+   * Pass a factory for your bundler's worker, or null to generate the noise on the main thread (one to two seconds, a row at
    * a time). The noise is generated once per page, by the first clouds installed.
    */
   createNoiseWorker?: (() => Worker) | null

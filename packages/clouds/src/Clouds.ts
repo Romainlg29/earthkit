@@ -457,7 +457,7 @@ export class Clouds implements EarthPlugin {
     })
   }
 
-  /** Starts the volume's noise, for the first settings with a volume: until it is ready (under a second), the clouds draw as they do far away. */
+  /** Starts the volume's noise, for the first settings with a volume: until it is ready (a second or so), the clouds draw as they do far away. */
   protected generateVolumeNoise(context: PluginContext): void {
     if (!this.volumeNoiseReady && !this.volumeNoiseRequested && this.hasVolume) {
       this.volumeNoiseRequested = true

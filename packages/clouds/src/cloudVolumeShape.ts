@@ -6,6 +6,7 @@ import {
   HEAPED_BASE_BILLOWS,
   HEAPED_BILLOW_REACH,
   HEAPED_BILLOW_TILE_KILOMETERS,
+  HEAPED_CELL_EVOLUTION_SHARE,
   HEAPED_CELL_SOFTNESS,
   HEAPED_CELL_TILE_KILOMETERS,
   HEAPED_EDGE_KILOMETERS,
@@ -85,8 +86,9 @@ export const heapedDensity = (
   // Stratocumulus (0) to cumulus (1): broad cells with flat tops, or towers rising from their cores to rounded heads.
   const cumulus = saturate(heaping.mul(2).sub(1)).toConst()
   const columnPoint = noisePoint.sub(upNoise.mul(height.mul(thicknessKilometers).mul(VOLUME_CELL_VERTICALITY))).toConst()
-  // Half as many tiles as the billows move by, over a tile twice as large and more: they travel together.
-  const cell = texture3D(textures.cells, columnPoint.div(HEAPED_CELL_TILE_KILOMETERS).add(evolving.mul(0.5)).add(0.37)).level(float(0)).r
+  const cell = texture3D(textures.cells, columnPoint.div(HEAPED_CELL_TILE_KILOMETERS).add(evolving.mul(HEAPED_CELL_EVOLUTION_SHARE)).add(0.37)).level(
+    float(0),
+  ).r
   // The cells' values are spread evenly, so this leaves `coverage` of the columns in a cloud.
   const strength = cell.sub(float(1).sub(coverage)).div(HEAPED_CELL_SOFTNESS).toConst()
   const density = float(0).toVar()
@@ -110,6 +112,8 @@ export const heapedDensity = (
       .sub(SHAPE_NOISE_MEAN)
       .mul(shownLumps)
       .mul(mix(float(HEAPED_BASE_BILLOWS), float(HEAPED_TOP_BILLOWS), rise))
+      // Down to none at their reach outside the cell, where they stop being read: cut there, they ended in sheer walls.
+      .mul(saturate(strength.div(HEAPED_BILLOW_REACH).add(1)))
     const edges = thicknessKilometers.div(HEAPED_EDGE_KILOMETERS).toConst()
     const underTop = cellTop.sub(height).mul(edges)
     const overBase = height.sub(cellBase).mul(edges)

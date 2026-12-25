@@ -28,6 +28,10 @@ export const EVOLUTION_RATE = 0.25
  * @internal
  */
 export const EVOLUTION_PERIOD = 256
+/** How many of its tiles the shape noise moves per cell of evolution, and the cells' texture against it: whole tiles a period, so the wrap shows no jump. @internal */
+export const VOLUME_EVOLUTION_SHARE = 0.5
+/** @internal */
+export const HEAPED_CELL_EVOLUTION_SHARE = 0.5
 /**
  * How far the weather noise spreads the coverage either way around its mean.
  *
@@ -341,18 +345,18 @@ export const STRATOCUMULUS_LOWEST_TOP = 0.7
 /** @internal */
 export const CUMULUS_LOWEST_TOP = 0.15
 /**
- * Heaped clouds' billows: the shape noise's tile for them, kilometres (lumps of about 1 km down to 60 m), and how far they push the
+ * Heaped clouds' billows: the shape noise's tile for them, kilometres, no part of the cells' so the two never repeat together (lumps of about 1 km down to 60 m), and how far they push the
  * surface, in densities, at the base and at the head: a smooth underside under a cauliflower head.
  *
  * @internal
  */
-export const HEAPED_BILLOW_TILE_KILOMETERS = 4
+export const HEAPED_BILLOW_TILE_KILOMETERS = 4.3
 /** @internal */
 export const HEAPED_BASE_BILLOWS = 1.5
 /** @internal */
 export const HEAPED_TOP_BILLOWS = 6
 /** How far outside a cell its billows still reach, in the cell's strength. @internal */
-export const HEAPED_BILLOW_REACH = 0.1
+export const HEAPED_BILLOW_REACH = 0.25
 /** Noise fades out once a pixel or a step spans more than this share of its tile: finer, it would only shimmer. @internal */
 export const NOISE_FADE_TILE_SHARE = 0.15
 /**
@@ -443,17 +447,16 @@ export const VOLUME_LOWEST_TOP = 0.35
 export const VOLUME_TOP_GAIN = 1.5
 /**
  * The clouds' mean density below their top, against their densest: what light crosses on its way down. It goes about as
- * the square of the cover, times 0.75 for stratus (measured on the raw shape noise heaped clouds once used; stratus' own
- * not measured), 0.7 for stratocumulus' broad cells and 0.55 for cumulus' towers (`heapedDensity` modelled over uniform
- * noise at the covers each type usually shows).
+ * the square of the cover, times 0.75 for stratus (measured on the raw shape noise, not on stratus itself), and for heaped clouds as
+ * measured on `heapedDensity` over the real noise: 0.17 at cumulus' 0.38 cover, 0.38 at stratocumulus' 0.6.
  *
  * @internal
  */
 export const VOLUME_MEAN_DENSITY = 0.75
 /** @internal */
-export const STRATOCUMULUS_MEAN_DENSITY = 0.7
+export const STRATOCUMULUS_MEAN_DENSITY = 1
 /** @internal */
-export const CUMULUS_MEAN_DENSITY = 0.55
+export const CUMULUS_MEAN_DENSITY = 1.2
 /**
  * The longest path the light takes through a cloud to a point in it, kilometres: at a low light, it comes in through the
  * cloud's flank rather than down its column.
@@ -511,6 +514,8 @@ export const HEAPED_LIGHT_JITTER = 0.6
 export const HEAPED_DEEPEST_SHADE = 30
 /** As `VOLUME_BASE_SKY_SHARE`, for single heaped clouds, open to the sky on their sides. @internal */
 export const HEAPED_BASE_SKY_SHARE = 0.4
+/** The density that dims the skylight on its way into a single heaped cloud, against the densest: most of it comes in by the nearest side. @internal */
+export const HEAPED_SKY_DENSITY = 0.08
 /** How much of `VOLUME_CREASE_SHADE` heaped clouds take: their billows shade themselves. @internal */
 export const HEAPED_CREASE_SHARE = 0.5
 /** @internal */

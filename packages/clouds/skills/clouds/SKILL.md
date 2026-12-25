@@ -415,7 +415,7 @@ clouds to settle, then stops. A fast turn can leave a soft edge on a cloud for a
 of the frame) compiles in the background (`compileInBackground`): the map keeps moving and the clouds appear once it is
 ready, a few seconds on a first load (longer on WebGL 2), instead of freezing the page.
 
-The 3D noise is generated in a worker when the plugin installs (under a second; the earth counts as loading meanwhile, and
+The 3D noise is generated in a worker when the plugin installs (a second or so; the earth counts as loading meanwhile, and
 the clouds draw as they do far away). The worker starts with `new Worker(new URL(…, import.meta.url))`, which Vite, webpack
 5 and Rollup follow; otherwise pass `createNoiseWorker` (a factory for your bundler's worker), or `createNoiseWorker: null`
 to generate it on the main thread, a row at a time. If the worker fails to load, the clouds warn and fall back to the main thread.
