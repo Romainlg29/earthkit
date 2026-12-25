@@ -102,10 +102,20 @@ const instance: GeographicInstance = {
   scaleY: 1,
   scaleZ: 1,
 }
+/** Scratch: a track's start and end. */
+const span = new Float64Array(2)
 const cameraPosition = new Vector3()
 const scenePoint = new Vector3()
 const color = new Color()
 const scenePosition: [number, number, number] = [0, 0, 0]
+
+/** What a pixel covers a metre away, in metres. @hot */
+const readPixelAngle = ({ camera, earth }: PluginFrame): number => {
+  // Times the projection's vertical scale, a perspective camera's field of view.
+  const verticalScale = (camera as PerspectiveCamera).projectionMatrix.elements[5]!
+
+  return 2 / (verticalScale * Math.max(earth.camera.viewportHeightPixels, 1))
+}
 
 const modelSizeMeters = (model: Object3D): number => 2 * new Box3().setFromObject(model).getBoundingSphere(new Sphere()).radius
 
@@ -154,6 +164,8 @@ export class Tracks implements EarthPlugin {
   protected context: PluginContext | null = null
   protected readonly lastCamera = new Matrix4()
   protected frame = 0
+  /** What a pixel covers a metre away this frame, in metres. */
+  protected pixelAngle = 0
   protected placeAll = true
   /** Counts the changes of the terrain in view, for heights above it; -1 for heights above the ellipsoid. */
   protected groundVersion = -1
@@ -403,17 +415,16 @@ export class Tracks implements EarthPlugin {
    * ```
    */
   queryVolume(volume: GeographicVolume, target: string[] = []): string[] {
-    const { timeSeconds } = this.clock
     let found = 0
 
     volumeTest.set(volume)
     for (const object of this.objects) {
       const { track } = object
 
-      if (!this.isShownAt(track, timeSeconds)) continue
+      if (!this.isShown(track)) continue
 
       // Not the state it was placed with: an object that moved too little to see is not placed again.
-      track.read(timeSeconds, queryState)
+      track.readAt(this.clock, queryState)
       if (volumeTest.contains(queryState.longitudeDegrees, queryState.latitudeDegrees, queryState.heightMeters)) target[found++] = object.id
     }
 
@@ -442,14 +453,13 @@ export class Tracks implements EarthPlugin {
    * ```
    */
   queryVolumes(volumes: readonly GeographicVolume[], target: string[][] = []): string[][] {
-    const { timeSeconds } = this.clock
     const placed = (this.volumes ??= new TrackVolumes())
 
     placed.begin(this.objects.length)
     for (const { id, track } of this.objects) {
-      if (!this.isShownAt(track, timeSeconds)) continue
+      if (!this.isShown(track)) continue
 
-      track.read(timeSeconds, queryState)
+      track.readAt(this.clock, queryState)
       placed.add(id, queryState)
     }
 
@@ -465,18 +475,17 @@ export class Tracks implements EarthPlugin {
   protected update(frame: PluginFrame): boolean {
     const { earth, camera } = frame
     const running = this.clock.tick(performance.now())
-    const nowSeconds = this.clock.timeSeconds
     const cameraMoved = !this.lastCamera.equals(camera.matrixWorld)
     const placeAll = this.instances.begin(camera, earth.view) || this.placeAll
 
     const terrain = this.watchTerrain(earth)
 
-    this.trails?.begin(nowSeconds, terrain)
+    this.trails?.begin(this.clock.timeSeconds, terrain)
     this.placeAll = false
     this.frame++
     this.lastCamera.copy(camera.matrixWorld)
     cameraPosition.setFromMatrixPosition(camera.matrixWorld)
-    const pixelAngle = this.pixelAngle(frame)
+    this.pixelAngle = readPixelAngle(frame)
     // The size on screen, and how exactly it must be placed, depend on the distance.
     const placeMoved = placeAll || cameraMoved
     let waitsForGround = false
@@ -484,11 +493,11 @@ export class Tracks implements EarthPlugin {
     for (let index = 0; index < this.objects.length; index++) {
       const object = this.objects[index]!
 
-      if (placeMoved || this.isPlaceDue(object, nowSeconds)) this.place(frame, index, pixelAngle)
+      if (placeMoved || this.isPlaceDue(object)) this.place(frame, index)
 
       if (object.shown && this.isGroundStale(object)) waitsForGround = true
 
-      this.extendTrail(object, nowSeconds)
+      this.extendTrail(object)
     }
 
     this.instances.commit(this.objects.length)
@@ -511,31 +520,23 @@ export class Tracks implements EarthPlugin {
   }
 
   /** @hot */
-  protected extendTrail(object: TrackedObject, nowSeconds: number): void {
+  protected extendTrail(object: TrackedObject): void {
     const { trail, track } = object
 
     if (trail === null || this.trails === null || track.sampleCount === 0) return
 
     trail.heightMeters = this.groundOffset(object)
-    this.trails.extend(trail, track, trailState, nowSeconds)
-  }
-
-  /** What a pixel covers a metre away, in metres. @hot */
-  protected pixelAngle({ camera, earth }: PluginFrame): number {
-    // Times the projection's vertical scale, a perspective camera's field of view.
-    const verticalScale = (camera as PerspectiveCamera).projectionMatrix.elements[5]!
-
-    return 2 / (verticalScale * Math.max(earth.camera.viewportHeightPixels, 1))
+    this.trails.extend(trail, track, trailState, this.clock)
   }
 
   /** @hot */
-  protected isPlaceDue(object: TrackedObject, nowSeconds: number): boolean {
-    return this.hasMoved(object, nowSeconds) || this.isGroundDue(object)
+  protected isPlaceDue(object: TrackedObject): boolean {
+    return this.hasMoved(object) || this.isGroundDue(object)
   }
 
   /** Whether an object went far enough since it was placed for it to show. @hot */
-  protected hasMoved(object: TrackedObject, nowSeconds: number): boolean {
-    const elapsed = Math.abs(nowSeconds - object.placedSeconds)
+  protected hasMoved(object: TrackedObject): boolean {
+    const elapsed = Math.abs(this.clock.timeSeconds - object.placedSeconds)
 
     if (elapsed === 0) return false
 
@@ -546,20 +547,22 @@ export class Tracks implements EarthPlugin {
   }
 
   /** @hot */
-  protected place(frame: PluginFrame, index: number, pixelAngle: number): void {
+  protected place(frame: PluginFrame, index: number): void {
     const object = this.objects[index]!
     const { state, track } = object
     const { settings, clock } = this
-    const { timeSeconds } = clock
 
-    track.read(timeSeconds, state)
-    object.shown = this.isShownAt(track, timeSeconds)
-    object.placedSeconds = timeSeconds
+    track.readAt(clock, state)
+    object.shown = this.isShown(track)
+    object.placedSeconds = clock.timeSeconds
     if (object.shown && settings.heightReference === 'ground') this.readGround(frame, object)
 
     this.readScenePosition(object)
     frame.earth.camera.toScenePosition(scenePosition, scenePoint)
-    object.metersPerPixel = scenePoint.distanceTo(cameraPosition) * pixelAngle
+    // Not `distanceTo`: V8 allocates what it returns.
+    const { x, y, z } = scenePoint.sub(cameraPosition)
+
+    object.metersPerPixel = Math.sqrt(x * x + y * y + z * z) * this.pixelAngle
     const smallest = this.modelSize > 0 ? (settings.minimumSizePixels * object.metersPerPixel) / this.modelSize : 0
     const scale = object.shown ? Math.max(settings.scale, smallest) : 0
 
@@ -575,11 +578,15 @@ export class Tracks implements EarthPlugin {
     this.instances.setAt(index, instance)
   }
 
-  /** Whether a track has a place to show at a time. @hot */
-  protected isShownAt(track: Track, timeSeconds: number): boolean {
-    if (track.sampleCount === 0) return false
+  /** Whether a track has a place to show at the clock's time. @hot */
+  protected isShown(track: Track): boolean {
+    if (track.sampleCount === 0 || this.settings.showOutsideSamples) return track.sampleCount > 0
 
-    return this.settings.showOutsideSamples || (timeSeconds >= track.startSeconds && timeSeconds <= track.endSeconds + track.extrapolateSeconds)
+    const { timeSeconds } = this.clock
+
+    track.readSpan(span)
+
+    return timeSeconds >= span[0]! && timeSeconds <= span[1]!
   }
 
   /** Where an object was last placed, into `scenePosition`. @hot */

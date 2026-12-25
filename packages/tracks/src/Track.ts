@@ -57,6 +57,18 @@ const velocity = new Float64Array(4)
 const tangentFrom = new Float64Array(4)
 const tangentTo = new Float64Array(4)
 
+/**
+ * Whatever holds a time, such as a `TrackClock`.
+ *
+ * @internal
+ */
+export interface TimeHolder {
+  readonly timeSeconds: number
+}
+
+/** Scratch: the time `Track.read` was asked for. */
+const askedTime = { timeSeconds: 0 }
+
 /** The angle from `from` to `to` the short way round, in degrees. @hot */
 const turnDegrees = (from: number, to: number): number => ((((to - from) % 360) + 540) % 360) - 180
 
@@ -119,6 +131,20 @@ export class Track {
     return this.interpolation === 'linear' || this.count < 2 ? this.endSeconds : this.timeAt(this.count - 2)
   }
 
+  /**
+   * Writes the first sample's time and when the object stops (`extrapolateSeconds` past the last one) into `target`; NaN
+   * without samples. For each frame: V8 allocates the fractions `startSeconds` and `endSeconds` return.
+   *
+   * @internal
+   * @hot
+   */
+  readSpan(target: Float64Array): void {
+    const { data, first, count } = this
+
+    target[0] = count === 0 ? Number.NaN : data[first * STRIDE + TIME]!
+    target[1] = count === 0 ? Number.NaN : data[(first + count - 1) * STRIDE + TIME]! + this.extrapolateSeconds
+  }
+
   /** The time of sample `index`, counted from the oldest held. */
   timeAt(index: number): number {
     return this.data[(this.first + index) * STRIDE + TIME]!
@@ -165,18 +191,30 @@ export class Track {
    * @hot
    */
   read(timeSeconds: number, target: TrackState): boolean {
+    askedTime.timeSeconds = timeSeconds
+
+    return this.readAt(askedTime, target)
+  }
+
+  /**
+   * `read` at the time an object holds (a clock): V8 allocates a fraction passed as an argument, one per object and frame.
+   *
+   * @internal
+   * @hot
+   */
+  readAt(time: TimeHolder, target: TrackState): boolean {
     if (this.count === 0) return false
 
-    const index = this.intervalAt(timeSeconds)
+    const index = this.intervalAt(time)
 
     if (index < 0) this.standAt(0)
-    else if (index >= this.count - 1) this.runOn(timeSeconds)
-    else this.passBetween(index, timeSeconds)
+    else if (index >= this.count - 1) this.runOn(time)
+    else this.passBetween(index, time)
 
     this.writeState(target)
-    if (target.speedMetersPerSecond <= STANDING_METERS_PER_SECOND) this.faceLastMove(Math.max(index, 0), timeSeconds, target)
+    if (target.speedMetersPerSecond <= STANDING_METERS_PER_SECOND) this.faceLastMove(Math.max(index, 0), time, target)
 
-    this.writeAttitude(Math.max(index, 0), timeSeconds, target)
+    this.writeAttitude(Math.max(index, 0), time, target)
 
     return true
   }
@@ -226,13 +264,15 @@ export class Track {
   }
 
   /** The last sample at or before a time: -1 before the first. @hot */
-  protected intervalAt(timeSeconds: number): number {
-    const { hint } = this
+  protected intervalAt({ timeSeconds }: TimeHolder): number {
+    const { hint, data } = this
+    // Read from the data, not `timeAt`: V8 allocates the fraction it returns, several per object and frame.
+    const firstTime = this.first * STRIDE + TIME
 
-    if (hint < this.count && this.timeAt(hint) <= timeSeconds) {
-      if (hint + 1 >= this.count || timeSeconds < this.timeAt(hint + 1)) return hint
+    if (hint < this.count && data[firstTime + hint * STRIDE]! <= timeSeconds) {
+      if (hint + 1 >= this.count || timeSeconds < data[firstTime + (hint + 1) * STRIDE]!) return hint
 
-      if (hint + 2 >= this.count || timeSeconds < this.timeAt(hint + 2)) return (this.hint = hint + 1)
+      if (hint + 2 >= this.count || timeSeconds < data[firstTime + (hint + 2) * STRIDE]!) return (this.hint = hint + 1)
     }
 
     let low = 0
@@ -241,7 +281,7 @@ export class Track {
     while (low < high) {
       const middle = (low + high) >> 1
 
-      if (this.timeAt(middle) <= timeSeconds) low = middle + 1
+      if (data[firstTime + middle * STRIDE]! <= timeSeconds) low = middle + 1
       else high = middle
     }
 
@@ -261,15 +301,16 @@ export class Track {
   }
 
   /** Past the last sample: on as it went, for `extrapolateSeconds`. @hot */
-  protected runOn(timeSeconds: number): void {
+  protected runOn({ timeSeconds }: TimeHolder): void {
     const last = this.count - 1
 
     this.standAt(last)
-    const past = Math.min(timeSeconds - this.timeAt(last), this.extrapolateSeconds)
+    const lastSeconds = this.data[(this.first + last) * STRIDE + TIME]!
+    const past = Math.min(timeSeconds - lastSeconds, this.extrapolateSeconds)
 
     if (last === 0 || past <= 0) return
 
-    const moving = timeSeconds - this.timeAt(last) < this.extrapolateSeconds
+    const moving = timeSeconds - lastSeconds < this.extrapolateSeconds
 
     this.chord(last - 1, tangentFrom)
     for (let axis = 0; axis < 4; axis++) {
@@ -279,7 +320,7 @@ export class Track {
   }
 
   /** Between sample `index` and the next. @hot */
-  protected passBetween(index: number, timeSeconds: number): void {
+  protected passBetween(index: number, { timeSeconds }: TimeHolder): void {
     const from = (this.first + index) * STRIDE
     const to = from + STRIDE
     const { data } = this
@@ -371,7 +412,7 @@ export class Track {
   }
 
   /** Standing still: the way it came, or else the way it will go. @hot */
-  protected faceLastMove(index: number, timeSeconds: number, target: TrackState): void {
+  protected faceLastMove(index: number, { timeSeconds }: TimeHolder, target: TrackState): void {
     // A heading given with the sample goes before any other.
     if (!Number.isNaN(this.data[(this.first + index) * STRIDE + HEADING]!)) return
 
@@ -428,7 +469,7 @@ export class Track {
   }
 
   /** The heading given with the samples (over the one it moves along), the pitch and the roll. @hot */
-  protected writeAttitude(index: number, timeSeconds: number, target: TrackState): void {
+  protected writeAttitude(index: number, { timeSeconds }: TimeHolder, target: TrackState): void {
     const from = (this.first + index) * STRIDE
     const to = index + 1 < this.count ? from + STRIDE : from
     const { data } = this

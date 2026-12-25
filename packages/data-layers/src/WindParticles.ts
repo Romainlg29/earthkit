@@ -283,10 +283,14 @@ export class WindParticles implements EarthPlugin {
     let { longitudeDegrees, latitudeDegrees } = ground
     let step = 0
 
+    // The vertex holds each step's place, not `append`'s arguments: V8 allocates each fraction passed on.
     for (; step <= this.segments; step++) {
       if (!this.fieldValue!.sample(longitudeDegrees, latitudeDegrees, flow)) break
 
-      this.append(particle.line, longitudeDegrees, latitudeDegrees, this.seconds + step * stepSeconds)
+      vertex.longitudeDegrees = longitudeDegrees
+      vertex.latitudeDegrees = latitudeDegrees
+      vertex.value = this.seconds + step * stepSeconds
+      this.append(particle.line)
       const degreesPerMeter = 1 / (EARTH_MEAN_RADIUS_METERS * DEGREES)
 
       longitudeDegrees += (flow.east * hurry * stepSeconds * degreesPerMeter) / Math.max(Math.cos(latitudeDegrees * DEGREES), 0.01)
@@ -310,22 +314,20 @@ export class WindParticles implements EarthPlugin {
     return false
   }
 
-  /** @hot */
-  protected append(line: GeographicLine, longitudeDegrees: number, latitudeDegrees: number, value: number): void {
+  /** Continues a way to `vertex`, coloured by `flow`. @hot */
+  protected append(line: GeographicLine): void {
     const { heightMeters, heightReference } = this.settings
 
-    this.readColor(Math.sqrt(flow.east * flow.east + flow.north * flow.north), line)
-    vertex.longitudeDegrees = longitudeDegrees
-    vertex.latitudeDegrees = latitudeDegrees
-    if (heightReference === 'ground') this.groundMeters = readGround(this.earth, longitudeDegrees, latitudeDegrees) ?? this.groundMeters
+    this.readColor(line)
+    if (heightReference === 'ground') this.groundMeters = readGround(this.earth, vertex.longitudeDegrees, vertex.latitudeDegrees) ?? this.groundMeters
 
     vertex.heightMeters = heightMeters + (heightReference === 'ground' ? this.groundMeters : 0)
-    vertex.value = value
     this.lines.append(line, vertex)
   }
 
-  /** A speed's colour, onto the line's pen. @hot */
-  protected readColor(speed: number, line: GeographicLine): void {
+  /** The colour of the speed of `flow`, onto the line's pen. @hot */
+  protected readColor(line: GeographicLine): void {
+    const speed = Math.sqrt(flow.east * flow.east + flow.north * flow.north)
     const { ramp } = this
     const last = ramp.length / 4 - 1
     let stop = 0

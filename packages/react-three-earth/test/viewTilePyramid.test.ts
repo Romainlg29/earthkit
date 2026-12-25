@@ -31,11 +31,11 @@ it('keeps its list while the camera sees the same tiles, and makes another when 
   expect(moved).toEqual(computeViewTilePyramid(input))
 })
 
-it('allocates nothing per tile for a camera that sees the same tiles', () => {
+it('makes no new list for a camera that sees the same tiles', () => {
   const input = createInput()
   const pyramid = new ViewTilePyramid()
 
   pyramid.follow(input)
-  // three's frustum and the numbers V8 boxes take 200 to 1,000 bytes a call, depending on the machine. A list per call takes tens of thousands.
+  // three's frustum and the numbers V8 boxes take 200 to 1,000 bytes a call, depending on the machine. A new list per call takes about 5,500 for these tiles.
   expectNoAllocations(() => void pyramid.follow(input), 1000, 4000)
 })

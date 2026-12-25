@@ -14,9 +14,9 @@ import {
 } from 'three'
 
 import type { ViewMorph } from '../view/ViewMorph.js'
-import { Anchor } from './Anchor.js'
-import type { ElevatedTuple } from './geographicTuple.js'
 import { GeographicRebase } from './geographicRebase.js'
+import { placeOnMap, turnToHeading, type MapFrame } from './mapFrame.js'
+import type { GeodeticPlace } from './placeOnGlobe.js'
 
 const DEGREES = Math.PI / 180
 
@@ -51,15 +51,14 @@ export interface GeographicInstancesOptions {
   colors?: boolean
 }
 
-const instancePosition: ElevatedTuple = [0, 0, 0]
 const instanceMatrix = new Matrix4()
-const turn = new Quaternion()
+const place: GeodeticPlace = { longitudeRadians: 0, latitudeRadians: 0, heightMeters: 0 }
+const frame: MapFrame = { position: new Vector3(), quaternion: new Quaternion(), scale: 1 }
+/** About x, and about y: their other parts stay 0. */
 const pitchTurn = new Quaternion()
 const rollTurn = new Quaternion()
 const origin = new Vector3()
 const scale = new Vector3()
-const X_AXIS = new Vector3(1, 0, 0)
-const Y_AXIS = new Vector3(0, 1, 0)
 
 /** The meshes of a model, each with its geometry in the model's own frame. */
 const modelParts = (model: Object3D): Array<{ geometry: BufferGeometry; material: Material | Material[] }> => {
@@ -117,8 +116,6 @@ export class GeographicInstances {
   readonly object = new Group()
   protected readonly parts: Array<{ geometry: BufferGeometry; material: Material | Material[] }>
   protected readonly rebase = new GeographicRebase()
-  /** Places one instance at a time, as an anchored object stands. */
-  protected readonly anchor = new Anchor([0, 0, 0])
   protected readonly withColors: boolean
   protected meshes: InstancedMesh[] = []
   protected matrices: InstancedBufferAttribute
@@ -188,21 +185,30 @@ export class GeographicInstances {
   setAt(index: number, instance: Readonly<GeographicInstance>): void {
     if (index >= this.capacity) this.grow(index + 1)
 
-    const { anchor, object } = this
+    place.longitudeRadians = instance.longitudeDegrees * DEGREES
+    place.latitudeRadians = instance.latitudeDegrees * DEGREES
+    place.heightMeters = instance.heightMeters
+    placeOnMap(place, this.view, this.view?.morph ?? 0, frame)
+    const { position, quaternion: turn, scale: mapScale } = frame
 
-    instancePosition[0] = instance.longitudeDegrees
-    instancePosition[1] = instance.latitudeDegrees
-    instancePosition[2] = instance.heightMeters
-    anchor.setPosition(instancePosition, instance.headingDegrees)
-    anchor.update(this.view)
-    turn.copy(anchor.quaternion)
-    if (instance.pitchDegrees !== 0) turn.multiply(pitchTurn.setFromAxisAngle(X_AXIS, instance.pitchDegrees * DEGREES))
+    turnToHeading(turn, instance)
+    if (instance.pitchDegrees !== 0) {
+      pitchTurn.x = Math.sin((instance.pitchDegrees * DEGREES) / 2)
+      pitchTurn.w = Math.cos((instance.pitchDegrees * DEGREES) / 2)
+      turn.multiply(pitchTurn)
+    }
 
-    if (instance.rollDegrees !== 0) turn.multiply(rollTurn.setFromAxisAngle(Y_AXIS, instance.rollDegrees * DEGREES))
+    if (instance.rollDegrees !== 0) {
+      rollTurn.y = Math.sin((instance.rollDegrees * DEGREES) / 2)
+      rollTurn.w = Math.cos((instance.rollDegrees * DEGREES) / 2)
+      turn.multiply(rollTurn)
+    }
 
-    scale.set(instance.scaleX, instance.scaleY, instance.scaleZ).multiply(anchor.scale)
-    anchor.position.sub(object.position)
-    instanceMatrix.compose(anchor.position, turn, scale)
+    scale.x = instance.scaleX * mapScale
+    scale.y = instance.scaleY * mapScale
+    scale.z = instance.scaleZ * mapScale
+    position.sub(this.object.position)
+    instanceMatrix.compose(position, turn, scale)
     instanceMatrix.toArray(this.matrices.array, index * 16)
     this.changed = true
   }

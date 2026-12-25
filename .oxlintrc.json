@@ -102,7 +102,7 @@
     // A const and a type of the same name is the TypeScript idiom for an enum-like object.
     "no-redeclare": "off",
     "typescript/strict-boolean-expressions": ["error", { "allowNullableObject": true }],
-    "id-length": ["error", { "min": 2, "exceptions": ["i", "j", "k", "x", "y", "z"] }],
+    "id-length": ["error", { "min": 2, "exceptions": ["i", "j", "k", "x", "y", "z", "w"] }],
     "curly": ["error", "multi-line"],
     "max-lines-per-function": ["error", { "max": 60, "skipBlankLines": true, "skipComments": true }],
     "complexity": ["error", 15],
