@@ -270,9 +270,12 @@ export class CloudBands {
     const value = this.values[index]!
     // Unit vectors turn by a share of the Earth's radius; the last vector's shares are worth a few kilometres.
     const isShares = index % VALUES_PER_BAND === 3
-    const turned = Math.abs(value.x - x) + Math.abs(value.y - y) + Math.abs(value.z - z)
+    const first = Math.abs(value.x - x) + Math.abs(value.y - y)
 
-    this.changes += turned * (isShares ? 10 : EARTH_RADIUS_KILOMETERS) + Math.abs(value.w - w) * (isShares ? 10 : 1)
+    // One over a fade is small: it counts by how far the fade itself changed.
+    if (isShares) this.changes += first * 10 + fadeChange(value.z, z) + fadeChange(value.w, w)
+    else this.changes += (first + Math.abs(value.z - z)) * EARTH_RADIUS_KILOMETERS + Math.abs(value.w - w)
+
     value.set(x, y, z, w)
   }
 }
@@ -286,6 +289,9 @@ const isShown = (band: CloudBand): boolean =>
   !Number.isNaN(band.startMeters) &&
   !Number.isNaN(band.endMeters) &&
   !Number.isNaN(band.startFadeMeters + band.endFadeMeters)
+
+/** From one over a fade to another, kilometres; from none, before the band was first drawn, any will do. @hot */
+const fadeChange = (before: number, after: number): number => (before === after ? 0 : before === 0 ? 1 : Math.abs(1 / before - 1 / after))
 
 /** @hot */
 const clampShare = (value: number): number => Math.min(Math.max(value, 0), 1)

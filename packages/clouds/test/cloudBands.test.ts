@@ -69,6 +69,15 @@ describe('the bands of a layer', () => {
     expect(bands.update()).toBe(false)
     band.startMeters += 100
     expect(bands.update()).toBe(true)
+    const { changes } = bands
+
+    // Wide fades too: 400 km more of one.
+    band.startFadeMeters = 600_000
+    bands.update()
+    band.startFadeMeters = 1_000_000
+    bands.update()
+    expect(bands.changes - changes).toBeGreaterThan(900)
+    band.startFadeMeters = 50_000
     band.endMeters = Number.NaN
     expect(bands.update()).toBe(true)
     expect(bands.coverAt(at(100_000), 0.2)).toBe(0.2)
