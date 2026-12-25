@@ -59,6 +59,10 @@ export class ThunderQueue {
     this.waiting.push({ discharge, channel: new Line3(discharge.start, discharge.end), startSeconds })
   }
 
+  get isWaiting(): boolean {
+    return this.waiting.length > 0
+  }
+
   clear(): void {
     this.waiting.length = 0
   }
@@ -66,7 +70,12 @@ export class ThunderQueue {
   /** Calls `onThunder` for each flash whose sound has reached `listener` by `seconds`. @hot */
   update(seconds: number, listener: Vector3, onThunder: (thunder: LightningThunder) => void): void {
     for (let index = this.waiting.length - 1; index >= 0; index--) {
-      const { discharge, channel, startSeconds } = this.waiting[index]!
+      const waiting = this.waiting[index]
+
+      // A listener may remove the effect, which clears the queue.
+      if (waiting === undefined) return
+
+      const { discharge, channel, startSeconds } = waiting
       const reachMeters = (seconds - startSeconds) * SPEED_OF_SOUND_METERS_PER_SECOND
       const distanceMeters = channel.closestPointToPoint(listener, true, scratchNearest).distanceTo(listener)
 

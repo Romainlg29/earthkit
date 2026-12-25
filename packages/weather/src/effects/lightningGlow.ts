@@ -1,7 +1,7 @@
 import type { CloudFlash, Clouds } from '@earthkit/clouds'
 import type { Earth } from '@earthkit/globe'
 import type { EarthPlugin } from '@earthkit/globe/plugin'
-import type { Vector3 } from 'three'
+import { Vector3 } from 'three'
 
 /** How high in the layer a flash lights it, as a share of its thickness: a storm's negative charge, about a third up. */
 const FLASH_HEIGHT_SHARE = 0.35
@@ -11,6 +11,9 @@ const HEIGHT_WITHOUT_CLOUDS_METERS = 1000
 const INSIDE_BASE_METERS = 50
 /** Lightning's light on cloud a kilometre away, against white on screen: chosen by eye, so that some two kilometres of cloud flare. */
 const ILLUMINANCE_AT_ONE_KILOMETER = 150
+
+/** How many frames apart the layers are looked for, unless a plugin came or went: listing the plugins allocates. */
+const FRAMES_BETWEEN_LOOKS = 30
 
 /** By shape rather than class, so that lightning without clouds does not bundle them. */
 const isCloudLayer = (plugin: EarthPlugin): plugin is Clouds => 'createFlash' in plugin
@@ -23,15 +26,28 @@ const isCloudLayer = (plugin: EarthPlugin): plugin is Clouds => 'createFlash' in
  */
 export class LightningGlow {
   protected readonly flashes = new Map<Clouds, CloudFlash>()
+  /** Where the last flash was: a layer found while it shows lights up there. */
+  protected readonly position = new Vector3()
+  protected framesUntilLook = 0
+  protected pluginCount = 0
 
   /** Finds the layers to light: before the first flash, as a layer's first compiles its clouds again. @hot */
   follow(earth: Earth, cloudBaseMeters: number): void {
+    if (this.framesUntilLook-- > 0 && earth.plugins.size === this.pluginCount) return
+
+    this.framesUntilLook = FRAMES_BETWEEN_LOOKS
+    this.pluginCount = earth.plugins.size
     for (const plugin of earth.plugins) {
-      if (isCloudLayer(plugin) && !this.flashes.has(plugin) && holds(plugin, cloudBaseMeters)) this.flashes.set(plugin, plugin.createFlash())
+      if (!isCloudLayer(plugin) || this.flashes.has(plugin) || !holds(plugin, cloudBaseMeters)) continue
+
+      const flash = plugin.createFlash()
+
+      flash.position.copy(this.position)
+      this.flashes.set(plugin, flash)
     }
 
     for (const layer of this.flashes.keys()) {
-      if (layer.isInstalled && holds(layer, cloudBaseMeters)) continue
+      if (earth.plugins.has(layer) && holds(layer, cloudBaseMeters)) continue
 
       this.flashes.get(layer)!.dispose()
       this.flashes.delete(layer)
@@ -53,6 +69,7 @@ export class LightningGlow {
   }
 
   place(position: Vector3): void {
+    this.position.copy(position)
     for (const flash of this.flashes.values()) flash.position.copy(position)
   }
 
@@ -67,6 +84,7 @@ export class LightningGlow {
     for (const flash of this.flashes.values()) flash.dispose()
 
     this.flashes.clear()
+    this.framesUntilLook = 0
   }
 }
 

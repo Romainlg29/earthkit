@@ -224,18 +224,21 @@ export class Lightning extends ScreenEffect {
    * @hot
    */
   protected update({ earth, deltaSeconds, camera, morph, renderer }: PluginFrame): boolean {
+    camera.updateMatrixWorld()
+    scratchPosition.setFromMatrixPosition(camera.matrixWorld)
+    // Standing by too: the clouds are built with the flashes' light before they show, not as a storm begins.
+    if (this.active) this.glow.follow(earth, this.settingsValue.cloudBaseMeters)
+
     if (!this.isDrawing) {
       this.brightness.value = 0
       this.showFlash(camera, renderer)
+      if (this.thunder.isWaiting) this.secondsElapsed += Math.min(Math.max(deltaSeconds, 0), 0.25)
 
-      return false
+      return this.hearThunder()
     }
 
-    camera.updateMatrixWorld()
-    scratchPosition.setFromMatrixPosition(camera.matrixWorld)
     const visibility = (1 - morph) * shareBelowCeiling(getHeightAboveEllipsoidMeters(scratchPosition), Infinity)
 
-    this.glow.follow(earth, this.settingsValue.cloudBaseMeters)
     // A slow frame counts a quarter of a second at most, so a stall does not jump over a whole storm.
     this.secondsElapsed += Math.min(Math.max(deltaSeconds, 0), 0.25)
     // Past the flash's last stroke: on to the next one, skipping those missed while no frame was drawn.
@@ -270,9 +273,15 @@ export class Lightning extends ScreenEffect {
 
     this.brightness.value = seen < 1e-3 ? 0 : seen
     this.showFlash(camera, renderer)
+
+    return this.hearThunder() || visibility > 0
+  }
+
+  /** Fires the thunder that has reached the camera: whether more is on its way, which needs frames though no flash shows. @hot */
+  protected hearThunder(): boolean {
     this.thunder.update(this.secondsElapsed, scratchPosition, this.onThunder)
 
-    return visibility > 0
+    return this.thunder.isWaiting
   }
 
   /**

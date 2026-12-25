@@ -152,7 +152,7 @@ export function Weather() {
   precipitation on the low layer.
 - `shadows`: whether the clouds shade the ground from the sun (see below). Default true on the plugin; in React it is the `<CloudShadows />` child, off without it.
 
-Changing the settings compiles nothing again (but for the first rain shafts, and the first time `shadows` is turned on). Outside React: `clouds.setSettings({ ...clouds.settings, coverage: 0.8 })`;
+Changing the settings compiles nothing again (but for the first rain shafts, the first time `shadows` is turned on, and the first volume of a layer with a flash). Outside React: `clouds.setSettings({ ...clouds.settings, coverage: 0.8 })`;
 `setSettings` replaces all settings, so spread the current ones. Out-of-range values throw an error stating the fix and
 change nothing. `clouds.state` has the resolved settings, and `earth.inspect().plugins.clouds` the same plus the quality.
 

@@ -41,6 +41,21 @@ describe('ThunderQueue', () => {
   })
 })
 
+describe('a listener that removes the effect', () => {
+  it('stops the thunder without an error', () => {
+    const queue = new ThunderQueue()
+    const near = new Vector3(340, 0, 0)
+
+    queue.add(discharge(near, near), 0)
+    queue.add(discharge(near, near), 0)
+    const hear = vi.fn(() => queue.clear())
+
+    queue.update(5, new Vector3(), hear)
+    expect(hear).toHaveBeenCalledTimes(1)
+    expect(queue.isWaiting).toBe(false)
+  })
+})
+
 interface OpenLightning {
   update(frame: PluginFrame): boolean
   glow: { flashes: Map<Clouds, CloudFlash> }
@@ -59,10 +74,14 @@ const openStorm = (boltShare: number) => {
 
   const inner = lightning as unknown as OpenLightning & { removePass: unknown }
   const renderer = { toneMappingExposure: 0.5, getDrawingBufferSize: (size: { set(x: number, y: number): void }) => size.set(800, 600) }
-  const step = (seconds: number): void => {
+  const step = (seconds: number): boolean => {
+    let asksForFrames = false
+
     for (let elapsed = 0; elapsed < seconds; elapsed += 0.02) {
-      inner.update({ earth, camera, renderer, morph: 0, deltaSeconds: 0.02 } as unknown as PluginFrame)
+      asksForFrames = inner.update({ earth, camera, renderer, morph: 0, deltaSeconds: 0.02 } as unknown as PluginFrame)
     }
+
+    return asksForFrames
   }
 
   return { earth, clouds, high, lightning, step, inner }
@@ -89,6 +108,29 @@ describe('Lightning with a position', () => {
 
     expect(heard.distanceMeters).toBeGreaterThan(2400)
     expect(heard.distanceMeters).toBeLessThan(12_100)
+  })
+
+  it('lets the thunder on its way arrive once the storm is over, then asks for no more frames', () => {
+    const { lightning, step } = openStorm(1)
+    const heard = vi.fn()
+    const flashes: string[] = []
+
+    lightning.addEventListener('flash', ({ discharge: { kind } }) => flashes.push(kind))
+    while (flashes.length === 0) step(0.02)
+
+    lightning.addEventListener('thunder', heard)
+    lightning.setSettings({ flashesPerMinute: 0 })
+    expect(step(0.02)).toBe(true)
+    expect(step(40)).toBe(false)
+    expect(heard).toHaveBeenCalledTimes(1)
+  })
+
+  it('has its light built into the clouds before the storm begins', () => {
+    const { clouds, lightning, step, inner } = openStorm(1)
+
+    lightning.setSettings({ flashesPerMinute: 0 })
+    step(0.02)
+    expect(inner.glow.flashes.has(clouds)).toBe(true)
   })
 
   it('keeps the others in the clouds', () => {
