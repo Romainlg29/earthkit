@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs'
 
-import { OUT, analyse, open, results } from './harness.mjs'
+import { OUT, analyse, analysePair, open, results } from './harness.mjs'
 
 // No wind, so nothing moves between the screenshots that are compared. Not waiting for idle: tiles near the horizon
 // under the clouds can keep streaming for minutes on a CPU rasteriser.
@@ -203,6 +203,80 @@ const cloudsInOrbit = async (query, changedShare) => {
   return { orbit, shares, settled, overcast, map, flat, flatView }
 }
 
+// Heaped clouds leave gaps at any cover, and the sun shines through one over the ground looked at.
+const STRATUS = { cloudType: 'stratus' }
+
+/**
+ * Under the clouds looking down at the ground: a closed deck shades it from the sun, each cumulus shades its own part of it, clear
+ * skies change nothing.
+ */
+const shadowsOnGround = async (query, name) => {
+  const ground = await open(`/?fixtures&example=clouds&date=2026-06-21T15:00:00Z&camera=-75,-3,0,1500,0,-60&cloudQuality=high${query}`)
+
+  await ready(ground.page)
+  await ground.page.evaluate(() => window.setExampleDetailsHidden(true))
+  const setShadows = (shadows, coverage, changes = STRATUS) =>
+    ground.page.evaluate(
+      ([shadows, coverage, changes]) => window.clouds.setSettings({ ...window.clouds.settings, windMetersPerSecond: 0, shadows, coverage, ...changes }),
+      [shadows, coverage, changes],
+    )
+  const meanLuminance = async label => {
+    await ground.page.waitForTimeout(1500)
+    const png = await ground.page.screenshot()
+
+    writeFileSync(new URL(`clouds-${name}-${label}.png`, OUT), png)
+
+    return analyse(
+      ground.page,
+      png,
+      `
+      let sum = 0, count = 0
+      for (let y = 200; y < 600; y += 2) for (let x = 0; x < 800; x += 2) { const i = (y * width + x) * 4; sum += 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]; count++ }
+      return +(sum / count).toFixed(1)
+    `,
+    )
+  }
+
+  // Each against the same clouds without shadows: the overcast's grey sky (the atmosphere's `sunOcclusion`, which the
+  // clouds set from their cover) lights the ground either way.
+  await setShadows(false, 1)
+  const sunlit = await meanLuminance('ground-sunlit')
+
+  await setShadows(true, 1)
+  const overcast = await meanLuminance('ground-overcast')
+
+  await setShadows(false, 0)
+  const clearSunlit = await meanLuminance('ground-clear-sunlit')
+
+  await setShadows(true, 0)
+  const clear = await meanLuminance('ground-clear')
+
+  // From 7 km up, under cumulus based at 8 km: some 10 km of ground, wide enough for several of their shadows.
+  const cumulus = { cloudType: 'cumulus', altitudeMeters: 8000 }
+
+  await ground.page.evaluate(() => window.earth.camera.jumpTo({ center: [-75, -3, 0], distanceMeters: 8000, headingDegrees: 0, pitchDegrees: -60 }))
+  await setShadows(false, 0.6, cumulus)
+  await meanLuminance('ground-cumulus-sunlit')
+  const cumulusSunlit = await ground.page.screenshot()
+
+  await setShadows(true, 0.6, cumulus)
+  await meanLuminance('ground-cumulus')
+  const cumulusShadedShare = await analysePair(
+    ground.page,
+    cumulusSunlit,
+    await ground.page.screenshot(),
+    `
+    let shaded = 0, count = 0
+    for (let y = 200; y < 600; y += 2) for (let x = 0; x < 800; x += 2) { const i = (y * width + x) * 4 + 1; if (secondPixels[i] < firstPixels[i] * 0.85) shaded++; count++ }
+    return +(shaded / count).toFixed(3)
+  `,
+  )
+
+  await ground.page.close()
+
+  return { shadow: { sunlit, overcast, clearSunlit, clear, cumulusShadedShare }, errors: ground.errors }
+}
+
 /**
  * The clouds plugin (`?example=clouds`, @earthkit/clouds) with no input, lit by the atmosphere (WebGPU) or unlit
  * (WebGL2), measured as the pixels they change against the same view without them: from orbit, that share grows with
@@ -220,55 +294,15 @@ export const cloudLayer = async (name, query) => {
   // Cumulus, so that the clouds rise through the whole thickness wherever the camera is.
   const { above, thick } = await cloudsAbove(query, changedShare)
 
-  // Under the clouds looking down at the ground: overcast clouds shade it from the sun, clear ones change nothing. Only
-  // with an atmosphere, whose sunlight the shadows dim.
   let shadow = null
   const errors = [...orbit.errors, ...under.errors, ...above.errors]
 
+  // Only with an atmosphere, whose sunlight the shadows dim.
   if (!query.includes('atmosphere=0')) {
-    const ground = await open(`/?fixtures&example=clouds&date=2026-06-21T15:00:00Z&camera=-75,-3,0,1500,0,-60&cloudQuality=high${query}`)
+    const ground = await shadowsOnGround(query, name)
 
-    await ready(ground.page)
-    await ground.page.evaluate(() => window.setExampleDetailsHidden(true))
-    const setShadows = (shadows, coverage) =>
-      ground.page.evaluate(
-        ([shadows, coverage]) => window.clouds.setSettings({ ...window.clouds.settings, windMetersPerSecond: 0, shadows, coverage }),
-        [shadows, coverage],
-      )
-    const meanLuminance = async label => {
-      await ground.page.waitForTimeout(1500)
-      const png = await ground.page.screenshot()
-
-      writeFileSync(new URL(`clouds-${name}-${label}.png`, OUT), png)
-
-      return analyse(
-        ground.page,
-        png,
-        `
-        let sum = 0, count = 0
-        for (let y = 200; y < 600; y += 2) for (let x = 0; x < 800; x += 2) { const i = (y * width + x) * 4; sum += 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]; count++ }
-        return +(sum / count).toFixed(1)
-      `,
-      )
-    }
-
-    // Each against the same clouds without shadows: the overcast's grey sky (the atmosphere's `sunOcclusion`, which the
-    // clouds set from their cover) lights the ground either way.
-    await setShadows(false, 1)
-    const sunlit = await meanLuminance('ground-sunlit')
-
-    await setShadows(true, 1)
-    const overcast = await meanLuminance('ground-overcast')
-
-    await setShadows(false, 0)
-    const clearSunlit = await meanLuminance('ground-clear-sunlit')
-
-    await setShadows(true, 0)
-    const clear = await meanLuminance('ground-clear')
-
-    shadow = { sunlit, overcast, clearSunlit, clear }
+    shadow = ground.shadow
     errors.push(...ground.errors)
-    await ground.page.close()
   }
 
   results.push({ check: `clouds, ${name}`, shares: Object.fromEntries(shares), settled, overcast, map, flat, flatView, sky, thick, shadow, errors })

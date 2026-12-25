@@ -44,6 +44,10 @@ const cloudShadows = result => [
     result.shadow?.overcast < result.shadow?.sunlit * 0.85,
   ],
   [
+    'cumulus each shade their own part of the ground, with sunlit ground between (5 to 70 % of it shaded)',
+    result.shadow?.cumulusShadedShare > 0.05 && result.shadow?.cumulusShadedShare < 0.7,
+  ],
+  [
     'clear skies cast no shadow (mean luminance within 2 levels of the ground without shadows)',
     Math.abs(result.shadow?.clear - result.shadow?.clearSunlit) < 2,
   ],
