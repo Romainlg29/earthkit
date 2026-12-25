@@ -120,7 +120,7 @@ export class CloudProbe {
     if (this.disposed) return
 
     if (!isDrawn || this.position.lengthSq() === 0) {
-      if (this.hasReading) this.clear()
+      if (this.hasReading || this.pending) this.clear()
 
       return
     }

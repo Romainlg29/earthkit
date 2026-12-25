@@ -159,6 +159,18 @@ describe('a cloud probe with nothing to read', () => {
     expectClear(probe)
   })
 
+  it('drops its first reading when the volume went away before it landed', async () => {
+    const { probe, answers, requestFrame, settle, update } = open()
+
+    update()
+    update(false)
+    answers[0]!(pixels(0.25, 0.5, 0.125))
+    await settle()
+
+    expectClear(probe)
+    expect(requestFrame).not.toHaveBeenCalled()
+  })
+
   it('reads nothing before it is given a position', () => {
     const { probe, answers, update } = open()
 
