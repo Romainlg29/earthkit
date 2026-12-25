@@ -90,6 +90,23 @@ export interface HeapedCloudPoint extends CloudPoint {
 }
 
 /**
+ * How far inside its cloud the column at a point stands: over 0 in a cloud, 1 and more in its core. Read where the column meets the base.
+ *
+ * @internal
+ */
+export const heapedStrength = (
+  { textures, noisePoint, height, evolving, thicknessKilometers }: Omit<HeapedCloudPoint, 'footprintKilometers'>,
+  { coverage, upNoise }: Pick<CloudEnvelope, 'coverage' | 'upNoise'>,
+): Node<'float'> => {
+  const columnPoint = noisePoint.sub(upNoise.mul(height.mul(thicknessKilometers).mul(VOLUME_CELL_VERTICALITY))).toConst()
+  const cellPoint = columnPoint.div(HEAPED_CELL_TILE_KILOMETERS).add(evolving.mul(HEAPED_CELL_EVOLUTION_SHARE)).add(0.37)
+  const cell = texture3D(textures.cells, cellPoint).level(float(0)).r
+
+  // The cells' values are spread evenly, so this leaves `coverage` of the columns in a cloud.
+  return cell.sub(float(1).sub(coverage)).div(HEAPED_CELL_SOFTNESS).toConst() as unknown as Node<'float'>
+}
+
+/**
  * Heaped clouds' density: how deep inside a single cloud the point is, against `HEAPED_EDGE_KILOMETERS`. A cell read where the column
  * meets the base says where a cloud stands and how far inside it the column is; the cloud rises with that to a rounded head, and billows push
  * its surface in and out, more towards the head. Stratocumulus' cells are broad and flat-topped, cumulus' tower. Why: docs/spike/SPIKE.md, "Clouds: the volume's shape".
@@ -102,12 +119,7 @@ export const heapedDensity = (
 ): Node<'float'> => {
   // Stratocumulus (0) to cumulus (1): broad cells with flat tops, or towers rising from their cores to rounded heads.
   const cumulus = saturate(heaping.mul(2).sub(1)).toConst()
-  const columnPoint = noisePoint.sub(upNoise.mul(height.mul(thicknessKilometers).mul(VOLUME_CELL_VERTICALITY))).toConst()
-  const cell = texture3D(textures.cells, columnPoint.div(HEAPED_CELL_TILE_KILOMETERS).add(evolving.mul(HEAPED_CELL_EVOLUTION_SHARE)).add(0.37)).level(
-    float(0),
-  ).r
-  // The cells' values are spread evenly, so this leaves `coverage` of the columns in a cloud.
-  const strength = cell.sub(float(1).sub(coverage)).div(HEAPED_CELL_SOFTNESS).toConst()
+  const strength = heapedStrength({ textures, noisePoint, height, evolving, thicknessKilometers }, { coverage, upNoise })
   const density = float(0).toVar()
 
   // Outside the clouds (most of what a ray crosses in a cumulus field) the billows, which reach a little past them, are not read.

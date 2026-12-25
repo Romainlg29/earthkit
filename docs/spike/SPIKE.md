@@ -2465,7 +2465,7 @@ sky beside it lost its clouds: a stepped outline, sky blue since the sky between
 blends and clamps the history to those on its own side. The depth is only read where the coverage around the pixel changes by over 0.01 (at 0.06, a thin sunlit veil left lines on a dark object in a turn), so a clear
 sky or the inside of a deck costs nothing more; a cloud's own edge costs eight depth reads, and the nine rays are only blended where one of seven
 saw something else: the nearest, the next on each axis on the pixel's side, and the corners of all that the blend reads, two rays away on that
-side. Looked for one ray away only, a turn of 3° a frame left pale dots of cloud on an object, near its edges (76 pixels of a cross, 3 now). A sliver thinner than a low-resolution pixel may find no ray on its side, and keeps the blend and its history; one of a few pixels at a slant can slip between the seven rays and keep a faint fringe. Not timed on a GPU yet. The rain shafts are rebuilt the same way.
+side. Looked for one ray away only, a turn of 3° a frame left pale dots of cloud on an object, near its edges (76 pixels of a cross, 3 now). A sliver thinner than a low-resolution pixel may find no ray on its side, and keeps the blend and its history; one of a few pixels at a slant can slip between the seven rays and keep a faint fringe. The lower gate cost nothing that shows in GPU time on an M4 (within 0.2 ms at 1920 × 1080), where no pixel of the cross was left in five runs. The rain shafts are rebuilt the same way.
 
 ### Clouds: in motion
 
@@ -2545,7 +2545,20 @@ with sky between them, so the sea mirrored a closed grey deck. Within the volume
 from the volume's own density (`volumeReflectionCover`: eight steps through the layer's height, without the detail
 noise), under the flat layer's light: 26 % on average in the same place, with the high cirrus showing in the gaps. The sun's light
 through a cloud counts by that opacity too. The map is 256 × 256 and redrawn when the clouds, the sun or the ground point under the
-camera move (every frame in flight), so the sea's shader stays as it was. Only the qualities with a volume build this. The ground shadows still draw the core in full.
+camera move (every frame in flight), so the sea's shader stays as it was. Only the qualities with a volume build this.
+
+### Clouds: a shadow for each cloud
+
+The sun shadow map read the flat layer, so a cumulus field dropped one wide shadow that matched none of its clouds. For heaped clouds it
+now reads the cells (`cloudShadowTransmittance`), where the ray towards the sun meets the middle of the clouds' own height (a stratocumulus
+reaches two fifths of the layer: met at the layer's middle, a sun at 20° dropped its shadow over a kilometre away). It is dark from a third of
+the way into a cloud, and a tower's height does not lengthen it. It reads the cells once and three octaves of the clouds' noise in place of the
+quality's four or six; only where a sheet turns into heaped clouds are both read.
+
+A texel over 0.9 km wide starts to blur the clouds, and one of 1.8 km holds none: there the shade is the clouds' average, their cover (less 0.035
+for the soft rims) of a full shadow. The map's far cascade is that coarse from about 5 km up, and the flat layer's core in its place left a
+square of separate shadows around the camera in a dark field. Past the volume's reach (50 km) the view still draws the core in full,
+over a lighter shadow. Placed storms, stratus and a layer without a volume keep the flat layer's shadow.
 
 ### Clouds: the far layer's domes
 
@@ -2673,8 +2686,8 @@ the shade. The skylight is dimmed by the way out of the cloud, not by the column
 density over the field, measured on the real noise (300,000 points): 0.17 at a cumulus cover of 0.38, 0.45 at 0.7, 0.38 at a stratocumulus
 cover of 0.6, 0.67 at a full one. Placed storms keep their own light.
 
-What it costs and leaves open: a heaped step reads two textures instead of three. The far layer and the ground shadows
-still draw a cumulus field's core in full, so its cover differs across the fade band at 50 km. `cloudPowderMean` and
+What it costs and leaves open: a heaped step reads two textures instead of three. The far layer
+still draws a cumulus field's core in full, so its cover differs across the fade band at 50 km. `cloudPowderMean` and
 the near/far reflectance seam were measured on the old shape and not again.
 
 Stratus flattens it all: one sheet from a soft base, its profile narrowing only near its top, and the shape noise
