@@ -448,7 +448,7 @@ export const VOLUME_TOP_GAIN = 1.5
 /**
  * The clouds' mean density below their top, against their densest: what light crosses on its way down. Stratus' goes as the square of its
  * cover (measured on the raw shape noise, not on stratus itself); heaped clouds' were measured on `heapedDensity` over the real noise, and
- * go as the cover in stratocumulus and as its power `CUMULUS_MEAN_DENSITY_POWER` in cumulus, within 0.05 from a cover of 0.4 up.
+ * go as the cover in stratocumulus and as its power `CUMULUS_MEAN_DENSITY_POWER` in cumulus, within 0.05 over the covers they reach, from 0.4 up.
  *
  * @internal
  */

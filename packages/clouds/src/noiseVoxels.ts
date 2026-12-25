@@ -252,7 +252,7 @@ const periodicBlobs = (x: number, y: number, z: number, { cells, spheres }: Blob
 
 interface Blobs {
   cells: number
-  /** Each cell's sphere: where in the cell, 0 to 1 along each axis, and its radius, in cells. Worked out once: hashed per texel, they took most of the time. */
+  /** Each cell's sphere: where in the cell, 0 to 1 along each axis, and its radius, in cells. Worked out once, not hashed again for each texel. */
   spheres: Float64Array
 }
 

@@ -27,8 +27,11 @@ export interface CloudRebuildDistances {
   readonly sceneDistance: CloudSceneDistance | null
 }
 
-/** How much the coverage must change around a pixel before the scene's depth is read there: flat cloud and clear sky go without. */
-const EDGE_COVERAGE_CHANGE = 0.06
+/**
+ * How much the coverage must change around a pixel before the scene's depth is read there: flat cloud and clear sky go without.
+ * A sunlit veil this thin still shows on a dark object: at 0.06, lines of it did.
+ */
+const EDGE_COVERAGE_CHANGE = 0.01
 /** Two pixels see the same thing when the nearer is at least this share of the other's distance. */
 const SAME_SCENE_SHARE = 0.7
 const NEIGHBOURS = [
