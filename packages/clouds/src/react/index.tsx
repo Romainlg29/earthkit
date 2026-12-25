@@ -1,7 +1,8 @@
-import { useInstance, useInstallPlugin } from '@earthkit/globe/react'
-import { use, useImperativeHandle, useLayoutEffect, type ReactNode, type Ref } from 'react'
+import { useInstance } from '@earthkit/globe/react'
+import { use, useLayoutEffect, type ReactNode, type Ref } from 'react'
 
 import { CloudsContext } from './context.js'
+import { useCloudLayer } from './useCloudLayer.js'
 import { CloudCoverageMap, type CloudCoverageMapOptions } from '../CloudCoverageMap.js'
 import { Clouds as CloudsImpl } from '../Clouds.js'
 import { type CloudOptions } from '../cloudSettings.js'
@@ -36,14 +37,7 @@ export interface CloudsProps extends Omit<CloudOptions, 'shadows'> {
 export const Clouds = ({ ref, name, quality, highestQuality, createNoiseWorker, children, ...settings }: CloudsProps) => {
   const clouds = useInstance(() => new CloudsImpl({ name, quality, highestQuality, createNoiseWorker, shadows: false, ...settings }), [])
 
-  useInstallPlugin(clouds)
-  const key = JSON.stringify(settings)
-
-  useLayoutEffect(() => {
-    // `shadows` belongs to <CloudShadows>, which mounted first.
-    clouds.setSettings({ ...settings, shadows: clouds.state.shadows })
-  }, [clouds, key])
-  useImperativeHandle(ref, () => clouds, [clouds])
+  useCloudLayer(clouds, settings, ref)
 
   return <CloudsContext value={clouds}>{children}</CloudsContext>
 }
@@ -88,6 +82,7 @@ export const CloudCoverageSource = (props: CloudCoverageSourceProps) => {
 }
 
 export { CloudShadows } from './CloudShadows.js'
+export { StormClouds, useStormCloudsInstance, type StormCloudsProps } from './StormClouds.js'
 
 /**
  * The `Clouds` plugin of the nearest `<Clouds>`: for a component that drives it (`<WeatherClouds>` of `@earthkit/weather`).

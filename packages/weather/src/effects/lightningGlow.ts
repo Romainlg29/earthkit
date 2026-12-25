@@ -15,8 +15,8 @@ const ILLUMINANCE_AT_ONE_KILOMETER = 150
 /** How many frames apart the layers are looked for, unless a plugin came or went: listing the plugins allocates. */
 const FRAMES_BETWEEN_LOOKS = 30
 
-/** By shape rather than class, so that lightning without clouds does not bundle them. */
-const isCloudLayer = (plugin: EarthPlugin): plugin is Clouds => 'createFlash' in plugin
+/** By shape rather than class, so that lightning without clouds does not bundle them. Not a layer of placed storms: these flashes are around the camera. */
+const isCloudLayer = (plugin: EarthPlugin): plugin is Clouds => 'createFlash' in plugin && !('createStorm' in plugin)
 
 /**
  * A `Lightning` effect's light inside the volumetric clouds: one `CloudFlash` in each installed `Clouds` layer that holds the

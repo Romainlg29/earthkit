@@ -3,7 +3,7 @@ export interface CloudSettings {
   /** The clouds' height above the ellipsoid, metres: 1000 to 2000 for low cumulus, 6000 and more for high cloud. Default: 3000. */
   altitudeMeters?: number
   /**
-   * How far the densest clouds rise above their base at `altitudeMeters`, metres, 0 to 10 000: seen at a slant (towards the
+   * How far the densest clouds rise above their base at `altitudeMeters`, metres, 0 to 20 000: seen at a slant (towards the
    * horizon, from a plane), thick clouds stand up from the layer and hide one another, and the camera flies through
    * them (from 100 m on). 0 draws a flat sheet.
    * Default: 1500.
@@ -365,8 +365,8 @@ const checkCloudState = (state: CloudState): CloudState => {
 const checkCloudLayer = (state: CloudState): void => {
   const { altitudeMeters, coverage, densityScale } = state
 
-  if (!Number.isFinite(state.thicknessMeters) || state.thicknessMeters < 0 || state.thicknessMeters > 10_000) {
-    throw new Error(`Clouds: thicknessMeters must be between 0 (a flat sheet) and 10000, got ${String(state.thicknessMeters)}.`)
+  if (!Number.isFinite(state.thicknessMeters) || state.thicknessMeters < 0 || state.thicknessMeters > 20_000) {
+    throw new Error(`Clouds: thicknessMeters must be between 0 (a flat sheet) and 20000, got ${String(state.thicknessMeters)}.`)
   }
 
   if (!Number.isFinite(altitudeMeters) || altitudeMeters < 100 || altitudeMeters > 20_000) {

@@ -219,8 +219,12 @@ export class CloudMarch {
     const { cameraKilometers } = view
     const { direction, enter, leave, pixelPerKilometer, maximumSteps, jitter } = ray
     // A ray going away from the layer still meets its shells behind the camera: only ahead counts.
-    const start = max(enter, 0).toConst()
-    const end = min(leave, this.shading.volumeEndKilometers(jitter)).toConst()
+    const span = this.shading.cloudySpan(cameraKilometers, direction, {
+      start: max(enter, 0).toConst() as unknown as Node<'float'>,
+      end: min(leave, this.shading.volumeEndKilometers(jitter)).toConst() as unknown as Node<'float'>,
+    })
+    const start = span.start.toConst()
+    const end = span.end.toConst()
 
     If(end.greaterThan(start), () => {
       const march = this.beginVolumeMarch(view, ray, { cameraKilometers, direction, start, end, pixelPerKilometer })

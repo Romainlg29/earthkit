@@ -14,7 +14,8 @@ whole globe that needs no data:
   (`<CloudCoverageSource>`);
 - lit by the atmosphere's sun and sky at their own height, and hazed by the air in between;
 - volumetric near the camera, so you can fly through them;
-- shadows on the ground, the sea and lit models (`<CloudShadows>`).
+- shadows on the ground, the sea and lit models (`<CloudShadows>`);
+- thunderstorms where you place them, with their towers, anvils and rain (`<StormClouds>`).
 
 ```sh
 pnpm add -E @earthkit/clouds @earthkit/globe three@0.187.0
@@ -53,7 +54,7 @@ function App() {
 
 ## Agent skill
 
-`clouds`, in `skills/`: the setup, patterns and common mistakes, for coding agents and people.
+`clouds` and `place-storms`, in `skills/`: the setup, patterns and common mistakes, for coding agents and people.
 
 ## License
 

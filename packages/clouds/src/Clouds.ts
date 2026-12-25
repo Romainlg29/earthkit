@@ -248,11 +248,16 @@ export class Clouds implements EarthPlugin {
     return cloudType !== 'cirrus' && thicknessMeters / 1000 >= VOLUME_SMALLEST_THICKNESS_KILOMETERS
   }
 
+  /** How far from the camera the clouds are volumetric. */
+  protected get volumeRangeMeters(): number {
+    return CLOUD_VOLUME_RANGE_METERS
+  }
+
   /** Turns the volume on once its noise is ready, unless the layer is a flat sheet or cirrus, or `'auto'` gave it up. */
   protected followVolumeRange(): void {
     const volumetric = !this.adaptive.withoutVolume && this.volumeNoiseReady && this.hasVolume
 
-    this.shading.volumeRangeKilometers.value = volumetric ? CLOUD_VOLUME_RANGE_METERS / 1000 : 0
+    this.shading.volumeRangeKilometers.value = volumetric ? this.volumeRangeMeters / 1000 : 0
   }
 
   /**
@@ -470,7 +475,7 @@ export class Clouds implements EarthPlugin {
     this.probes.update(renderer, atmosphere, this.revision.value, this.morphVisibility)
     this.settleFrames = Math.max(this.settleFrames, this.flashes.update() * SETTLE_FRAMES)
 
-    const showing = this.morphVisibility > 0 && this.lastVisibility > 0 && this.stateValue.coverage > 0
+    const showing = this.morphVisibility > 0 && this.lastVisibility > 0 && this.shading.coverage.value > 0
 
     // Not before the first view has loaded: parsing and composing its tiles slows frames the clouds do not cost. (Tiles
     // loading later, as the camera moves, are counted: they may never stop while it does.)
@@ -503,12 +508,12 @@ export class Clouds implements EarthPlugin {
   protected get withinVolumeReach(): boolean {
     const { altitudeMeters, thicknessMeters } = this.stateValue
 
-    return getHeightAboveEllipsoidMeters(this.cameraPositionMeters) - altitudeMeters - thicknessMeters <= CLOUD_VOLUME_RANGE_METERS
+    return getHeightAboveEllipsoidMeters(this.cameraPositionMeters) - altitudeMeters - thicknessMeters <= this.volumeRangeMeters
   }
 
   /**
    * With `quality: 'auto'`, measures frames drawn with the volume within reach (the camera within
-   * `CLOUD_VOLUME_RANGE_METERS` of the layer's top) and steps down while they are too slow (`AdaptiveCloudQuality`). Only
+   * `volumeRangeMeters` of the layer's top) and steps down while they are too slow (`AdaptiveCloudQuality`). Only
    * frames the clouds asked for count, with no pause longer than `MEASURED_FRAME_LONGEST_SECONDS`, and none before the
    * first view has loaded. A display capping frames at 30 per second counts as slow, but keeps the volume (a phone, after a round without it).
    */

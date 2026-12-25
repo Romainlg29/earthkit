@@ -2413,6 +2413,16 @@ to other latitudes in a plain west wind. Both parts in one turn, so the wind blo
 the same axis, fixed when the direction changes: following the camera, they would slide over the sky. Read by
 probes on both backends, 5 km of south wind moves the same clouds 5 km north.
 
+### Clouds: placed storms
+
+`StormClouds` is a cloud layer whose field is a list of storms instead of noise: `StormShading` overrides `CloudShading`'s field, so the march, the light, the
+shadow, the reflection and the probes are the layer's own, and `Clouds` pays nothing for it. A storm is three rounded shapes, each 1 in its middle and 0 at its
+edge: a tower `1 - r² - h⁴` (steep sides, flat top, as Aeronautic's `(1 - r²)^¼` dome), a flank half as high over the rain, and a lens for the anvil. The shape noise
+eats into the deepest of them, read in the storm's own axes so that its billows travel with it, and drawn out four times along the wind in the anvil. One
+storm is read for the noise, whatever their number. Each ray is narrowed to the storms' upright cylinders first, so its 64 to 96 steps fall in the cloud
+and not in the 12 km of clear air around, and the volume may reach 400 km: past the 50 km of a layer, a height field would fill the air under an anvil. Not
+timed on a GPU.
+
 ### Clouds: silhouettes
 
 The clouds are drawn at a third or half of the resolution, each ray up to the scene's depth. Blended across an object's edge, the

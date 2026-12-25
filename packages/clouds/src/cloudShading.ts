@@ -82,6 +82,22 @@ export interface CloudFractalOctaves {
   normalizingOctaves?: number
 }
 
+/** Where a stretch of a ray starts and ends, kilometres from the camera. @internal */
+export interface CloudSpan {
+  start: Node<'float'>
+  end: Node<'float'>
+}
+
+/** The rain over a point: the density of the cloud it falls from, 0 to 1, and how hard it falls, 0 to 1. @internal */
+export interface CloudRain {
+  core: Node<'float'>
+  rain: Node<'float'>
+}
+
+/** The cloud's density over which it rains, and where the rain is at its heaviest. */
+const RAIN_DENSITY_START = 0.25
+const RAIN_DENSITY_FULL = 0.6
+
 /**
  * The cloud layer's uniforms, which `Clouds` sets from its settings and each frame, and the node graphs of its cloud
  * field over them: the weather, the clouds' noise and density, and where a ray crosses the layer.
@@ -164,6 +180,9 @@ export class CloudShading {
 
   /** `cloudPowderMean` for the density scale. */
   readonly powderMean = uniform(cloudPowderMean(1))
+
+  /** How far from the camera the rain is drawn, kilometres, read when a shader is built: beyond, the haze has hidden it. */
+  readonly rainRangeKilometers: number = 40
 
   /** The quality level the clouds draw at, read when a shader is built. */
   protected readonly quality: () => CloudQuality
@@ -314,6 +333,23 @@ export class CloudShading {
       enter: select(aboveTop, top.near, select(belowBase, base.far, float(0))).toConst() as unknown as Node<'float'>,
       leave: select(meetsBase, base.near, top.far).toConst() as unknown as Node<'float'>,
     }
+  }
+
+  /** The part of a ray, kilometres, that may meet clouds: all of it here; a field of a few clouds narrows it to theirs, for finer steps. */
+  cloudySpan(_cameraKilometers: Node<'vec3'>, _direction: Node<'vec3'>, span: CloudSpan): CloudSpan {
+    return span
+  }
+
+  /** As `cloudySpan`, for the rain under the clouds. */
+  rainySpan(_cameraKilometers: Node<'vec3'>, _direction: Node<'vec3'>, span: CloudSpan): CloudSpan {
+    return span
+  }
+
+  /** The cloud a point's rain falls from (`cloudField`, coarse) and how hard it falls, 0 to 1: under the thickest cells. */
+  rainAt(drifted: Node<'vec3'>, localCoverage: Node<'float'>, footprintKilometers: Node<'float'>, octaves: number): CloudRain {
+    const core = this.cloudField(drifted, localCoverage, footprintKilometers, octaves).toConst() as unknown as Node<'float'>
+
+    return { core, rain: smoothstep(RAIN_DENSITY_START, RAIN_DENSITY_FULL, core) as unknown as Node<'float'> }
   }
 
   /**

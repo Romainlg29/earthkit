@@ -57,7 +57,7 @@ const SECTIONS: Section[] = [
   { packageFolder: 'water', section: 'water', packageName: '@earthkit/water', order: ['water', 'rivers-and-lakes'] },
   { packageFolder: 'boats', section: 'boats', packageName: '@earthkit/boats', order: ['boats'] },
   { packageFolder: 'physics', section: 'physics', packageName: '@earthkit/physics', order: ['ground-collision'] },
-  { packageFolder: 'clouds', section: 'clouds', packageName: '@earthkit/clouds', order: ['clouds'] },
+  { packageFolder: 'clouds', section: 'clouds', packageName: '@earthkit/clouds', order: ['clouds', 'place-storms'] },
   { packageFolder: 'scatter', section: 'scatter', packageName: '@earthkit/scatter', order: ['scatter', 'scatter-rendering', 'scatter-objects', 'grass'] },
   { packageFolder: 'weather', section: 'weather', packageName: '@earthkit/weather', order: ['weather'] },
   { packageFolder: 'controls', section: 'controls', packageName: '@earthkit/controls', order: ['custom-camera-controller'] },

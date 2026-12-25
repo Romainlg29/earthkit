@@ -123,7 +123,7 @@ export function Weather() {
 - `coverage`: the share of the sky under cloud, 0 (clear) to 1 (overcast). Default 0.5.
 - `altitudeMeters`: the layer's height, 100 to 20 000. Default 3000. Low cumulus sit at 1000 to 2000, high cloud at
   6000 and more.
-- `thicknessMeters`: how far the densest clouds rise above the base, 0 to 10 000. Default 1500. 0 draws a flat sheet.
+- `thicknessMeters`: how far the densest clouds rise above the base, 0 to 20 000. Default 1500. 0 draws a flat sheet.
   At least 100 m makes the clouds near the camera volumetric.
 - `densityScale`: the clouds' optical thickness. Under 1 thinner, paler clouds that let the ground through; over 1
   opaque clouds with grey bases. Default 1.
