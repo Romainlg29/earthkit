@@ -20,7 +20,8 @@ export interface CloudSettings {
   windMetersPerSecond?: number
   /**
    * The direction the wind blows from around the camera, degrees clockwise from north, as in a weather report. Far away the
-   * clouds turn with the globe. Cirrus' fibres lie along it where the camera is when it is set. Default: 270, from the west: they drift east.
+   * clouds turn with the globe. Cirrus' fibres lie along it where the camera is
+   * when it is set, and are laid anew at each change: do not animate it. Default: 270, from the west: they drift east.
    */
   windDirectionDegrees?: number
   /**

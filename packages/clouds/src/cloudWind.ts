@@ -12,6 +12,9 @@ const SMALLEST_LATITUDE_COSINE = 0.2
 /** The axis the fibres' field runs around: as laid out, in a west wind, the Earth's. */
 const POLE = new Vector3(0, 0, 1)
 
+/** Closer to the Earth's centre than this, the camera has not been placed. */
+const SMALLEST_CAMERA_RADIUS_METERS = WGS84_EQUATORIAL_RADIUS_METERS / 2
+
 const scratchTurn = new Quaternion()
 const scratchAxis = new Vector3()
 const scratchMatrix = new Matrix4()
@@ -44,10 +47,11 @@ export class CloudWind {
     this.camera = camera
   }
 
-  /** Forgets the date, for clouds installed again. */
+  /** Forgets the date and the fibres' lay, for clouds installed again. */
   reset(): void {
     this.lastDateMilliseconds = Number.NaN
     this.freeDriftMeters = 0
+    this.fibreDirectionDegrees = Number.NaN
   }
 
   /** Moves the clouds by the wind over the frame, or with the earth's date, and reshapes them as they drift. @hot */
@@ -126,7 +130,8 @@ export class CloudWind {
    * @hot
    */
   protected layFibres(shading: CloudShading, directionDegrees: number): void {
-    if (directionDegrees === this.fibreDirectionDegrees || this.camera.lengthSq() === 0) return
+    // A camera not placed yet stands by the Earth's centre: the wind has no direction there.
+    if (directionDegrees === this.fibreDirectionDegrees || this.camera.lengthSq() < SMALLEST_CAMERA_RADIUS_METERS ** 2) return
 
     this.fibreDirectionDegrees = directionDegrees
     const axis = this.axis(directionDegrees, scratchAxis).normalize().applyQuaternion(this.turnBack)

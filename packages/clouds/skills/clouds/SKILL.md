@@ -142,7 +142,7 @@ export function Weather() {
   `'stratocumulus'` (lumpy sheets about two fifths of it) or `'cumulus'` (heaped clouds up to the full thickness). It
   shapes the clouds seen at a slant and the volume; the coverage and the shadows are the
   same for every type. For a low grey overcast, `cloudType: 'stratus'` with a high `coverage`. `'cirrus'` is the
-  odd one: fine ice fibres drawn out along the wind (as it blows where the camera is when `windDirectionDegrees` is set) and hooked where they fall, with a small share of the others' optical
+  odd one: fine ice fibres drawn out along the wind (as it blows where the camera is when `windDirectionDegrees` is set; each change lays them anew, so do not animate it) and hooked where they fall, with a small share of the others' optical
   depth (`CIRRUS_OPTICAL_DEPTH_SHARE`, so the sun shows through and the overcast stays light). It is drawn through its thickness (at least 800 m, whatever `thicknessMeters`), so a camera flies up through it, and near the horizon its fibres run together into soft patches.
   `quality="high"` draws the same as `'ultra'`. Use it for a
   second, high layer (`altitudeMeters` 8000 to 12 000, `thicknessMeters={0}`); `'varied'` never forms it.

@@ -99,6 +99,17 @@ describe('the wind over cirrus and coverage maps', () => {
     expect(camera.clone().applyMatrix3(shading.fibreTurn.value).distanceTo(camera)).toBeLessThan(1e-3)
   })
 
+  it('waits for the camera to be placed before laying the fibres', () => {
+    const camera = new Vector3(0, 0, 5)
+    const { shading, go } = drift({ windMetersPerSecond: 0, windDirectionDegrees: 180 }, camera)
+
+    camera.copy(at(-74, 40))
+    go(200)
+    const placed = drift({ windMetersPerSecond: 0, windDirectionDegrees: 180 }, camera)
+
+    expect(shading.fibreTurn.value.elements).toEqual(placed.shading.fibreTurn.value.elements)
+  })
+
   it('moves a coverage map only from where it loaded, and counts the way it comes', () => {
     const camera = at(0, 20)
     const { wind, shading, go } = drift({ windMetersPerSecond: 10, windDirectionDegrees: 180 }, camera)
