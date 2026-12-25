@@ -1,5 +1,22 @@
 # @earthkit/clouds
 
+## 0.1.0-beta.8
+
+### Minor Changes
+
+- `<CloudBand>` (`clouds.createBand()`) gives a strip of the globe a cloud cover of its own, along a line: the overcast ahead of a front, or the clearing behind one. ([#481](https://github.com/Romainlg29/earthkit/pull/481))
+- `<StormClouds>` (`new StormClouds()`) draws thunderstorms where you place them: `createStorm()` gives one with a tower, an anvil that drifts with the wind aloft and rain, to move and shape through its fields. `thicknessMeters` goes up to 20 000. ([#479](https://github.com/Romainlg29/earthkit/pull/479))
+- `clouds.createProbe()` reads the clouds at a point that moves, on the CPU: how thick the cloud is there, how much sun gets through to it and the light around it, so that vapor, smoke or a cabin match the cloud they fly through. ([#475](https://github.com/Romainlg29/earthkit/pull/475))
+- Clouds drift in any direction. `windDirectionDegrees` on `<Clouds>` is where the wind blows from (270, from the west, by default), and a weather's clouds follow its whole wind rather than its eastward part. They now move at the wind's speed around the camera, where they were slower away from the equator, and cirrus' fibres lie along the wind. ([#478](https://github.com/Romainlg29/earthkit/pull/478))
+- Lightning has a place. The volumetric clouds glow around each flash instead of the whole sky flaring at once, and `<Lightning onFlash onThunder>` (or `addEventListener` on the effect) tell where it is and when its thunder reaches the camera, how loud and how long, for sound. `clouds.createFlash()` puts a light of your own inside the clouds. ([#477](https://github.com/Romainlg29/earthkit/pull/477))
+- Each cumulus casts its own shadow on the ground and the sea, under the cloud as drawn. A field of them used to cast one wide shadow that matched none of its clouds. ([#487](https://github.com/Romainlg29/earthkit/pull/487))
+- Heaped clouds are single, solid clouds: cumulus of many sizes stand apart with clear sky between them, the larger the taller, with cauliflower heads and nearly flat bases, white on the side of the sun and grey-blue on the other. They were clusters of small lumps before, evenly lit. Stratus sheets thin out a little further at their edges. The same settings and `seed` now draw other clouds. ([#486](https://github.com/Romainlg29/earthkit/pull/486))
+- Storms look like cumulonimbus: a tower about as wide as it is tall with a flanking line of smaller ones, crisp billows, an anvil it flares into, and light that comes in by its sides. A `CloudStorm` is 4500 m in radius by default (3000 before), a `Storm` a third of its height (a quarter before), and a `<StormClouds>` layer has 13 000 m of room (12 000 before). ([#484](https://github.com/Romainlg29/earthkit/pull/484))
+
+### Patch Changes
+
+- A storm's anvil no longer breaks into white dots along its thin edges, and several storms together cost less: each step works out only the towers and anvils near it. ([#485](https://github.com/Romainlg29/earthkit/pull/485))
+
 ## 0.1.0-beta.7
 
 ### Patch Changes
