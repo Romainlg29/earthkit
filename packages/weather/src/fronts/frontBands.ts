@@ -19,7 +19,7 @@ const band = ([start, end]: [number, number], [startFade, endFade]: [number, num
 
 /**
  * What each kind of front does to the clouds at each height, a later band over an earlier. Warm air climbs over the cold at about
- * 1 in 200, so ahead of a warm front come cirrus, 1000 km out, altostratus, then nimbostratus. A cold one is steep: cloud within
+ * 1 in 200, so ahead of a warm front come cirrus, 800 km out, altostratus, then nimbostratus. A cold one is steep: cloud within
  * tens of kilometres of it, and dry air sinking behind (Wallace and Hobbs 2006, the Norwegian model; the covers are estimates).
  */
 const FRONT_BANDS: Readonly<Record<FrontKind, Readonly<Record<FrontDeck, readonly FrontBand[]>>>> = {

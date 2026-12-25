@@ -2442,7 +2442,8 @@ every step, as one may be narrower than the ray is long.
 ### Weather: fronts
 
 A front is not a layer of its own: `FrontClouds` puts bands (`CloudBand`) in the app's layers, by their height, and `squallLine` returns the settings of ordinary `Storm`s. Every part
-travels with `StormTravel` from the same place, heading and speed, so they stay together without knowing of each other. The reaches follow the Norwegian model with
+travels with `StormTravel` from the same place, heading and speed, so they stay together without knowing of each other,
+given the same `date` (without one each starts as it is added). The reaches follow the Norwegian model with
 shorter cirrus (800 km, not 1000), so that a front fits a map of a country. New cells do not form ahead of the line as in Aeronautic: 8 storms are drawn at once, and
 the dying ones would take half of them, so the line's storms last instead. Drawn 14 km apart, 11 km wide, they looked like the piers of a bridge; 9 km apart they run together.
 

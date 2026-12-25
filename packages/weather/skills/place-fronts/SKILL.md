@@ -24,8 +24,8 @@ requires:
 # Place fronts
 
 A front is several cloud layers that agree on a line. `<FrontClouds>` in a `<Clouds>` gives that layer the front's clouds at its
-height, and `<SquallLine>` in a `<StormClouds>` stands storms along a cold one. All of them take the same place, heading and
-speed, and move with the earth's date.
+height, and `<SquallLine>` in a `<StormClouds>` stands storms along a cold one. All of them take the same place, date, heading
+and speed, and move with the earth's date.
 
 ## Setup
 
@@ -36,7 +36,7 @@ import { CloudShadows, Clouds, StormClouds } from '@earthkit/clouds/react'
 import { FrontClouds, SquallLine } from '@earthkit/weather/react'
 
 const position: [number, number] = [-4.5, 48.4]
-const front = { headingDegrees: 120, speedMetersPerSecond: 12 }
+const front = { date: new Date('2026-10-18T06:00:00Z'), headingDegrees: 120, speedMetersPerSecond: 12 }
 
 // Inside <Earth>, under a <RenderPipeline> with an <Atmosphere>.
 export function ColdFront() {
@@ -79,10 +79,12 @@ the sky over a town goes from cirrus to a grey sheet to low cloud, over a day at
 
 ### Where it is
 
-- `position` is a point of the line, at the earth's date as the front is placed; `headingDegrees` (90) the way it moves, square to the
+- `position` is a point of the line and `date` the earth's date at which it is there. With the same `date`, every part of a front
+  is where the others are, whenever it is mounted or changed. Without, each starts from `position` as it is mounted.
+- `headingDegrees` (90) is the way it moves, square to the
   line; `speedMetersPerSecond` 12 for a cold front, 7 for a warm one, 0 to stand still.
 - `lengthMeters` is 1 500 000 for `<FrontClouds>` and 63 000 for `<SquallLine>`.
-- It moves as `earth.date` does, back too, and by the frames while the date stands. A new `position` puts it there; `ref.current.restart()` puts it back at its start.
+- It moves as `earth.date` does, back too, and by the frames while the date stands. To play it again, set the earth's date back.
 - `front.inspect()` gives where its middle has got to and which clouds its layer has.
 
 ### The line of storms
@@ -97,7 +99,10 @@ the sky over a town goes from cirrus to a grey sheet to low cloud, over a day at
 ## Common Mistakes
 
 - **One layer for a whole front.** Each layer has one height. A warm front needs its three.
-- **A different place or speed in one part.** The clouds and the storms then drift apart. Share one object.
+- **A different place, date or speed in one part.** The clouds and the storms then drift apart. Share one object, but leave
+  `lengthMeters` out of it: as long as the clouds, the line's 8 storms would stand 200 km apart.
+- **No `date`, and parts mounted at different times.** They start from `position` one after the other and never meet.
+- **Three cold fronts in one layer.** A layer draws 4 bands, and a cold front takes 2 (a warm one 1). It warns; the last made are left out.
 - **`<FrontClouds>` inside `<StormClouds>`.** It throws: storms have no cover to change. Use `<SquallLine>` there.
 - **`coverage={1}` around it.** A front does not show in an overcast, but for the clearing behind a cold one.
 

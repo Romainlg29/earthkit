@@ -1,7 +1,7 @@
 import { MathUtils } from 'three'
 
 import { StormJourney } from '../storms/stormJourney.js'
-import type { StormSettings } from '../storms/stormSettings.js'
+import { STORM_RANGES, type StormSettings } from '../storms/stormSettings.js'
 import { resolveFrontSettings, type FrontSettings } from './frontSettings.js'
 
 /** The most storms a `StormClouds` layer draws at once: a line longer than they reach has gaps no one sees. */
@@ -42,6 +42,7 @@ export interface SquallLineSettings
  */
 export const squallLine = ({
   position,
+  date,
   headingDegrees,
   speedMetersPerSecond,
   lengthMeters = DEFAULT_LENGTH_METERS,
@@ -50,11 +51,14 @@ export const squallLine = ({
   topMeters = 12_000,
   radiusMeters = DEFAULT_RADIUS_METERS,
   seed = 1,
+  matureSeconds = Infinity,
   ...storm
 }: SquallLineSettings): StormSettings[] => {
-  const front = resolveFrontSettings({ position, headingDegrees, speedMetersPerSecond, lengthMeters })
+  const front = resolveFrontSettings({ position, date, headingDegrees, speedMetersPerSecond, lengthMeters })
 
   if (!(spacingMeters > 0)) throw new Error(`squallLine: spacingMeters must be over 0, got ${String(spacingMeters)}.`)
+
+  if (!Number.isFinite(front.lengthMeters)) throw new Error(`squallLine: lengthMeters must be a number of metres, got ${String(lengthMeters)}.`)
 
   const count = Math.min(Math.floor(front.lengthMeters / spacingMeters) + 1, MOST_STORMS)
   const apart = Math.max(spacingMeters, count === MOST_STORMS ? front.lengthMeters / (MOST_STORMS - 1) : 0)
@@ -68,21 +72,32 @@ export const squallLine = ({
     // Along the line, to its right, then a little off it: a front is no ruler.
     place.startAt(front.position)
     place.travel((index - (count - 1) / 2 + (aside - 0.5) * 0.4) * apart, front.headingDegrees + 90)
+    // Square to the line where it is: north turns along it.
+    const heading = place.windDirectionDegrees - 270
+
     place.startAgainHere()
-    place.travel((ahead - 0.5) * 0.4 * apart, front.headingDegrees)
+    place.travel((ahead - 0.5) * 0.4 * apart, heading)
 
     return {
-      matureSeconds: Infinity,
       ...storm,
+      matureSeconds,
       position: [MathUtils.radToDeg(place.longitude), MathUtils.radToDeg(place.latitude)],
+      date: front.date,
       windMetersPerSecond: front.speedMetersPerSecond,
-      windDirectionDegrees: front.headingDegrees + 180,
-      topMeters: topMeters * (0.85 + 0.15 * height),
-      radiusMeters: radiusMeters * (0.8 + 0.4 * aside),
+      windDirectionDegrees: MathUtils.euclideanModulo(heading + 180, 360),
+      topMeters: inRange('topMeters', topMeters, 0.85 + 0.15 * height),
+      radiusMeters: inRange('radiusMeters', radiusMeters, 0.8 + 0.4 * aside),
       ageSeconds: ageSeconds + age * 1200,
       seed: seed * MOST_STORMS + index,
     }
   })
+}
+
+/** A storm's own share of a size given for the line, as far as a `Storm` takes it; one out of range stays so, for its error to name. */
+const inRange = (key: 'topMeters' | 'radiusMeters', value: number, share: number): number => {
+  const [, least, most] = STORM_RANGES.find(([name]) => name === key)!
+
+  return value >= least && value <= most ? Math.min(Math.max(value * share, least), most) : value
 }
 
 /** A number from 0 to 1 for a whole number, the same each time. */

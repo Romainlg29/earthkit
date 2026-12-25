@@ -15,7 +15,7 @@ export interface FrontCloudsProps extends FrontCloudsOptions {
 
 /**
  * The clouds of a cold or a warm front in the enclosing `<Clouds>`, by that layer's height, moving over the ground with the
- * earth's date: a `FrontClouds` plugin while mounted. Put one, with the same props, in each layer. `name` is read once.
+ * earth's date: a `FrontClouds` plugin while mounted. Put one, with the same props and `date`, in each layer. `name` is read once.
  *
  * @example
  * import { Clouds } from '@earthkit/clouds/react'

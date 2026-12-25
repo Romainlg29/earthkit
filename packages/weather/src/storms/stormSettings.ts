@@ -34,10 +34,12 @@ export interface StormSettings {
   lightning?: number
   /** Seeds its flashes. Default: 1. */
   seed?: number
+  /** The earth's date at which it is at its `position` and `ageSeconds` old. Default: the date as it is added, or as either is set. */
+  date?: Date | undefined
 }
 
 /** A storm's settings with defaults filled in. */
-export type ResolvedStormSettings = Readonly<Required<StormSettings>>
+export type ResolvedStormSettings = Readonly<Required<Omit<StormSettings, 'date'>> & Pick<StormSettings, 'date'>>
 
 /** The settings a `Storm` starts from, but for its place and its radius, which follows its height. */
 export const STORM_DEFAULTS = {
@@ -52,15 +54,26 @@ export const STORM_DEFAULTS = {
   windDirectionDegrees: 270,
   lightning: 1,
   seed: 1,
-} as const satisfies Omit<StormSettings, 'position'>
+} as const satisfies Omit<StormSettings, 'position' | 'date'>
 
 /** A tower's radius against its height: a storm 10 km high is a few kilometres across (an estimate). */
 const RADIUS_SHARE = 0.25
 const SMALLEST_RADIUS_METERS = 1500
 const LARGEST_RADIUS_METERS = 6000
 
+/**
+ * Throws unless a date is left out or a valid one.
+ *
+ * @internal
+ */
+export const checkDate = (owner: string, date: Date | undefined): void => {
+  if (date === undefined || (date instanceof Date && Number.isFinite(date.getTime()))) return
+
+  throw new Error(`${owner}: date must be a valid Date, got ${String(date)}.`)
+}
+
 /** The range of each number, with what it is for: a value outside throws. */
-const RANGES: readonly [key: Exclude<keyof StormSettings, 'position'>, least: number, most: number, meaning: string][] = [
+export const STORM_RANGES: readonly [key: Exclude<keyof StormSettings, 'position' | 'date'>, least: number, most: number, meaning: string][] = [
   ['ageSeconds', -Infinity, Infinity, 'seconds since it formed, negative before'],
   ['topMeters', 2000, 20_000, 'the height of its tower'],
   ['radiusMeters', 500, 30_000, 'the radius of its tower'],
@@ -85,19 +98,21 @@ const RANGES: readonly [key: Exclude<keyof StormSettings, 'position'>, least: nu
 export const resolveStormSettings = (settings: StormSettings): ResolvedStormSettings => {
   const given = { ...STORM_DEFAULTS, ...withoutUndefined(settings) }
   const radiusMeters = given.radiusMeters ?? Math.min(Math.max(given.topMeters * RADIUS_SHARE, SMALLEST_RADIUS_METERS), LARGEST_RADIUS_METERS)
-  const resolved = { ...given, radiusMeters } as Required<StormSettings>
+  const resolved = { ...given, radiusMeters } as ResolvedStormSettings
   const { position, seed } = resolved
 
   if (!(Array.isArray(position) && Number.isFinite(position[0]) && Number.isFinite(position[1]) && Math.abs(position[1]) <= 90)) {
     throw new Error(`Storm: position must be [longitudeDegrees, latitudeDegrees], got ${JSON.stringify(position)}.`)
   }
 
-  for (const [key, least, most, meaning] of RANGES) {
+  for (const [key, least, most, meaning] of STORM_RANGES) {
     const value = resolved[key]
     const isInRange = value >= least && value <= most && (Number.isFinite(value) || key === 'matureSeconds')
 
     if (!isInRange) throw new Error(`Storm: ${key} must be a number from ${least} to ${most} (${meaning}), got ${String(value)}.`)
   }
+
+  checkDate('Storm', resolved.date)
 
   if (!Number.isInteger(seed)) throw new Error(`Storm: seed must be a whole number, got ${String(seed)}.`)
 

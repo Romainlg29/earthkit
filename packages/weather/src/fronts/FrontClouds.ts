@@ -1,4 +1,4 @@
-import type { CloudBand, Clouds } from '@earthkit/clouds'
+import { StormClouds, type CloudBand, type Clouds } from '@earthkit/clouds'
 import { geodeticToEarthCentered } from '@earthkit/globe/geodesy'
 import { PLUGIN_API_VERSION, type EarthPlugin, type PluginContext, type PluginFrame } from '@earthkit/globe/plugin'
 import { MathUtils } from 'three'
@@ -54,12 +54,18 @@ export class FrontClouds implements EarthPlugin {
   protected readonly travel: StormTravel
   protected context: PluginContext | null = null
   protected bands: CloudBand[] = []
+  /** Its bands are other than its layer last drew, which reads them before or after it: it asks for a frame more. */
+  protected isNew = true
   /** What the bands were made for: another kind or deck has others. */
   protected madeKind: FrontKind = 'cold'
   protected madeDeck: FrontDeck = 'low'
   protected readonly place = [0, 0, 0]
 
   constructor(clouds: Clouds, { name = `front-${++created}`, ...settings }: FrontCloudsOptions) {
+    if (clouds instanceof StormClouds) {
+      throw new Error('<FrontClouds> must sit inside <Clouds>: a <StormClouds> has no cover to change. Put a <SquallLine> in it.')
+    }
+
     this.clouds = clouds
     this.name = name
     this.settingsValue = settings
@@ -79,20 +85,22 @@ export class FrontClouds implements EarthPlugin {
   }
 
   /**
-   * Replaces the settings: those left out take their defaults. A new `position` puts it there, at the earth's date in the next
-   * frame; otherwise it goes on from where it is. Throws, stating the fix, on a value out of range (nothing changes then).
+   * Replaces the settings: those left out take their defaults. With a `date` it goes where
+   * they have it by then; without, a new `position` puts it there and it otherwise goes on from where it is. Throws, stating the fix, on a value out of range (nothing changes then).
    */
   setSettings(settings: FrontSettings): void {
     this.stateValue = resolveFrontSettings(settings)
     this.settingsValue = settings
     this.travelled = travelOf(this.stateValue)
+    this.isNew = true
     if (this.context === null) this.travel.follow(this.travelled)
 
     this.context?.earth.requestFrame()
   }
 
-  /** Puts it back at its `position` in the next frame. */
+  /** Puts it back at its `position` in the next frame; with a `date`, where that date has it. */
   restart(): void {
+    this.isNew = true
     this.travel.isReplayed = true
     if (this.context === null) this.travel.follow(this.travelled)
 
@@ -101,6 +109,7 @@ export class FrontClouds implements EarthPlugin {
 
   install(context: PluginContext): void {
     this.context = context
+    this.isNew = true
     context.onUpdate(frame => this.update(frame))
     context.onDispose(() => {
       this.dropBands()
@@ -136,7 +145,11 @@ export class FrontClouds implements EarthPlugin {
       band.halfLengthMeters = stateValue.lengthMeters / 2
     }
 
-    return morph < 1 && stateValue.speedMetersPerSecond > 0
+    const isNew = this.isNew
+
+    this.isNew = false
+
+    return morph < 1 && (isNew || stateValue.speedMetersPerSecond > 0)
   }
 
   /** Makes the bands of its kind in this layer, again when either is another. */
@@ -147,10 +160,15 @@ export class FrontClouds implements EarthPlugin {
 
     if (this.bands.length > 0 && this.madeKind === kind && this.madeDeck === deck) return
 
-    this.dropBands()
+    const shapes = frontBandsAt(kind, altitudeMeters)
+
+    this.isNew = true
     this.madeKind = kind
     this.madeDeck = deck
-    this.bands = frontBandsAt(kind, altitudeMeters).map(shape => Object.assign(this.clouds.createBand(), shape))
+    // Those it has stay: a layer draws its first four, in the order they were made.
+    for (const band of this.bands.splice(shapes.length)) band.dispose()
+
+    for (const [index, shape] of shapes.entries()) Object.assign((this.bands[index] ??= this.clouds.createBand()), shape)
   }
 
   protected dropBands(): void {
@@ -161,8 +179,9 @@ export class FrontClouds implements EarthPlugin {
 }
 
 /** A front travels as a storm in a wind from behind it does. */
-const travelOf = ({ position, headingDegrees, speedMetersPerSecond }: ResolvedFrontSettings): TravelSettings => ({
+const travelOf = ({ position, date, headingDegrees, speedMetersPerSecond }: ResolvedFrontSettings): TravelSettings => ({
   position,
+  date,
   ageSeconds: 0,
   windMetersPerSecond: speedMetersPerSecond,
   windDirectionDegrees: headingDegrees + 180,

@@ -1,12 +1,18 @@
 import { withoutUndefined } from '../precipitation.js'
+import { checkDate } from '../storms/stormSettings.js'
 
 /** A cold front, cold air driving under the warm, or a warm one, warm air sliding up over the cold. */
 export type FrontKind = 'cold' | 'warm'
 
 /** Where a front is and how it moves. */
 export interface FrontSettings {
-  /** A point of the front where it crosses the ground, longitude and latitude in degrees, at the earth's date as it is set. */
+  /** A point of the front where it crosses the ground, longitude and latitude in degrees, at `date`. */
   position: [longitudeDegrees: number, latitudeDegrees: number]
+  /**
+   * The earth's date at which it is there. Give it to all the parts of a front, and they stay together whenever each is added or
+   * changed. Default: the date as each part is added, or as its `position` is set.
+   */
+  date?: Date | undefined
   /** Which it is. Default: `'cold'`. */
   kind?: FrontKind
   /** The way it moves, square to it, degrees clockwise from north. Default: 90, east. */
@@ -18,7 +24,7 @@ export interface FrontSettings {
 }
 
 /** A front's settings with defaults filled in. */
-export type ResolvedFrontSettings = Readonly<Required<FrontSettings>>
+export type ResolvedFrontSettings = Readonly<Required<Omit<FrontSettings, 'date'>> & Pick<FrontSettings, 'date'>>
 
 /** A cold front runs down a warm one: the usual speeds, 40 and 25 km/h. */
 const SPEEDS = { cold: 12, warm: 7 } as const
@@ -48,6 +54,8 @@ export const resolveFrontSettings = (settings: FrontSettings): ResolvedFrontSett
   if (!(speedMetersPerSecond >= 0 && speedMetersPerSecond <= 50)) {
     throw new Error(`Front: speedMetersPerSecond must be from 0 (standing still) to 50, got ${String(speedMetersPerSecond)}.`)
   }
+
+  checkDate('Front', given.date)
 
   if (!(lengthMeters > 0)) throw new Error(`Front: lengthMeters must be over 0, got ${String(lengthMeters)}.`)
 
