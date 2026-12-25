@@ -1,5 +1,6 @@
 import type { Node } from 'three/webgpu'
 import { Break, If, Loop, asin, atan, float, max, min, mix, mx_noise_float, saturate, select, sin, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl'
+import { CloudBands } from './cloudBands.js'
 import { CLOUD_MAXIMUM_OPTICAL_DEPTH, CLOUD_QUALITY_LEVELS, CLOUD_VOLUME_FADE_SHARE, type CloudQuality, DEFAULTS } from './cloudSettings.js'
 import {
   CLOUD_PERSISTENCE,
@@ -183,6 +184,9 @@ export class CloudShading {
 
   /** How far from the camera the rain is drawn, kilometres, read when a shader is built: beyond, the haze has hidden it. */
   readonly rainRangeKilometers: number = 40
+
+  /** The bands of the globe with a cover of their own (`Clouds.createBand`). */
+  readonly bands = new CloudBands()
 
   /** The quality level the clouds draw at, read when a shader is built. */
   protected readonly quality: () => CloudQuality
@@ -411,7 +415,7 @@ export class CloudShading {
     return this.windTurn.mul(point).toConst() as unknown as Node<'vec3'>
   }
 
-  /** The share of the sky under cloud around a point, 0 to 1: from the coverage map once loaded, else from the weather noise. */
+  /** The share of the sky under cloud around a point, 0 to 1: a band's, else the coverage map's once loaded, else the weather noise's. */
   localCoverage(point: Node<'vec3'>, drifted: Node<'vec3'>, footprintKilometers: Node<'float'>): Node<'float'> {
     const { weatherOctaves } = CLOUD_QUALITY_LEVELS[this.quality()]
     const localCoverage = float(0).toVar()
@@ -437,7 +441,7 @@ export class CloudShading {
       localCoverage.assign(saturate(this.weatherCoverage.add(weather.value.sub(0.5).mul(WEATHER_CONTRAST))))
     })
 
-    return localCoverage as unknown as Node<'float'>
+    return this.bands.over(point, localCoverage as unknown as Node<'float'>)
   }
 
   /**

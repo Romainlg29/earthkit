@@ -2431,6 +2431,13 @@ and Braham's. The tower climbs at half its updraft's speed, as a thermal does; i
 downwind). The half hour it takes to fade, the anvil's hour and its 10 m/s are estimates. The flashes run in real time: a
 Poisson process that waits for an exponential share of the flashes due, so the rate can change each frame.
 
+### Clouds: bands
+
+A `CloudBand` replaces a layer's local cover (`CloudShading.localCoverage`, which every reader of the field goes through) ahead of a great circle: the distance is
+`R asin(p · ahead)`, one dot product per band. A coverage map could do it too, but at 20 km a texel, and uploaded again as it moves. Where the cover is 0 the noise's
+peaks still make a few clouds (`coverageThreshold` leaves about a tenth), and a layer with `coverage: 0` was clear only because it was not drawn: under a band, covers
+below 0.1 are taken down to -0.5, past the noise's highest peak.
+
 ### Clouds: silhouettes
 
 The clouds are drawn at a third or half of the resolution, each ray up to the scene's depth. Blended across an object's edge, the

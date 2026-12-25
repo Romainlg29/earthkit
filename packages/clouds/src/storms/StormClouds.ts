@@ -1,16 +1,10 @@
-import type { Earth } from '@earthkit/globe'
-import type { PluginContext, PluginFrame } from '@earthkit/globe/plugin'
-
 import { Clouds } from '../Clouds.js'
-import { SETTLE_FRAMES } from '../cloudNodes.js'
 import type { CloudOptions, CloudSettings } from '../cloudSettings.js'
 import type { CloudStorm } from './CloudStorm.js'
 import { StormShading } from './StormShading.js'
 
 /** How far from the camera the storms are volumetric: farther than a layer's clouds, as an anvil over clear air needs a volume. */
 const STORM_VOLUME_RANGE_METERS = 400_000
-/** How much the storms change before their shadow and reflection are drawn again, kilometres. */
-const REDRAW_CHANGE_KILOMETERS = 0.02
 
 /** The settings of a `StormClouds` layer, all optional: the ones of `Clouds` that storms placed one by one have a use for. */
 export type StormCloudSettings = Pick<CloudSettings, 'altitudeMeters' | 'thicknessMeters' | 'densityScale' | 'showerVisibilityMeters' | 'shadows' | 'overcast'>
@@ -42,9 +36,6 @@ const STORM_FIXED = { coverage: 1, cloudType: 'cumulus', windMetersPerSecond: 0 
  * storm.anvilRadiusMeters = 25_000
  */
 export class StormClouds extends Clouds {
-  /** How far the storms had changed when their shadow was last drawn. */
-  protected redrawnChanges = 0
-
   constructor({ name = 'storms', ...options }: StormCloudOptions = {}) {
     super({ name, ...options })
   }
@@ -83,22 +74,15 @@ export class StormClouds extends Clouds {
     return this.stormShading.storms.coverAt(this.cameraPositionMeters)
   }
 
-  protected override update(earth: Earth, context: PluginContext, frame: PluginFrame): boolean {
-    const { storms } = this.stormShading
+  /** Takes in its storms instead of bands; with none, no pass draws. @hot */
+  protected override followCover(): boolean {
+    const { storms, coverage } = this.stormShading
+    const changed = storms.update(this.stateValue.altitudeMeters, this.cameraPositionMeters)
 
-    frame.camera.updateMatrixWorld()
-    if (storms.update(this.stateValue.altitudeMeters, this.cameraPositionMeters.setFromMatrixPosition(frame.camera.matrixWorld))) {
-      this.settleFrames = SETTLE_FRAMES
-      if (storms.changes - this.redrawnChanges > REDRAW_CHANGE_KILOMETERS) {
-        this.redrawnChanges = storms.changes
-        this.revision.value++
-      }
-    }
+    coverage.value = storms.count.value > 0 ? 1 : 0
+    this.revision.followPlaced(storms.changes)
 
-    // None, no pass draws.
-    this.shading.coverage.value = storms.count.value > 0 ? 1 : 0
-
-    return super.update(earth, context, frame)
+    return changed
   }
 }
 
