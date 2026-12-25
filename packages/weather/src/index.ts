@@ -55,3 +55,7 @@ export { SPEED_OF_SOUND_METERS_PER_SECOND, type LightningDischarge, type Lightni
 export { Storm, type StormInspection, type StormOptions } from './storms/Storm.js'
 export { createStormAtAge, stormAtAge, type StormAtAge, type StormStage } from './storms/stormLife.js'
 export { resolveStormSettings, STORM_DEFAULTS, type ResolvedStormSettings, type StormSettings } from './storms/stormSettings.js'
+export { FrontClouds, type FrontCloudsOptions, type FrontInspection } from './fronts/FrontClouds.js'
+export { frontBandsAt, type FrontBand, type FrontDeck } from './fronts/frontBands.js'
+export { resolveFrontSettings, type FrontKind, type FrontSettings, type ResolvedFrontSettings } from './fronts/frontSettings.js'
+export { squallLine, type SquallLineSettings } from './fronts/squallLine.js'

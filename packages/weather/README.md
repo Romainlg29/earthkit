@@ -15,6 +15,7 @@ turned into the settings of each part so that they agree:
 - [`@earthkit/water`](https://github.com/Romainlg29/earthkit/tree/master/packages/water): waves, gloss, whitecaps and foam;
 - the atmosphere: haze and ground fog;
 - thunderstorms that grow, rain, flash and die where you place them (`<Storm>`, in `<StormClouds>` of `@earthkit/clouds`);
+- cold and warm fronts that cross the map (`<FrontClouds>`, `<SquallLine>`);
 - rain, snow, lightning and drops on the lens (`@earthkit/weather/effects`, on [`@earthkit/postprocessing`](https://github.com/Romainlg29/earthkit/tree/master/packages/postprocessing)).
 
 ```sh
@@ -59,7 +60,7 @@ updates them all.
 
 ## Agent skills
 
-`weather` and `grow-storms`, in `skills/`: the setup, patterns and common mistakes, for coding agents and people.
+`weather`, `grow-storms` and `place-fronts`, in `skills/`: the setup, patterns and common mistakes, for coding agents and people.
 
 ## License
 

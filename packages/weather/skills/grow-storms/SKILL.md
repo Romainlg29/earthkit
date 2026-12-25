@@ -91,7 +91,8 @@ Vanilla: `storm.addEventListener('thunder', ({ thunder }) => …)`.
 
 ### Several storms
 
-Mount several with different `ageSeconds` and `seed`. The layer draws the 8 nearest.
+Mount several with different `ageSeconds` and `seed`. The layer draws the 8 nearest. For a line of them along
+a cold front, see the `place-fronts` skill.
 
 ### Reading it
 
