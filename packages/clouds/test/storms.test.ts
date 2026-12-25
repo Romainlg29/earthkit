@@ -129,7 +129,10 @@ describe('the sky a storm covers', () => {
     storm.radiusMeters = 5000
     expect(coverAt(0)).toBe(1)
     expect(coverAt(-5500)).toBeGreaterThan(0.1)
-    expect(coverAt(5500)).toBeLessThanOrEqual(0)
+    expect(coverAt(8000)).toBeLessThanOrEqual(0)
+    Object.assign(storm, { rain: 1, rainDriftMeters: 10_000 })
+    expect(coverAt(10_000)).toBeGreaterThan(0.5)
+    storm.rain = 0
     storm.strength = 0.1
     expect(coverAt(0)).toBeLessThanOrEqual(0)
   })

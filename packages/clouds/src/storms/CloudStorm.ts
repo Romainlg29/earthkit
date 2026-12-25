@@ -36,7 +36,7 @@ export class CloudStorm {
   anvilDriftMeters = 0
   /** How hard it rains, 0 (dry) to 1 (as `showerVisibilityMeters` says, at the middle). Default: 0. */
   rain = 0
-  /** How far downwind of the tower the rain falls, from a lower shoulder of cloud. Default: 0. */
+  /** How far downwind of the tower the rain falls, from a lower shoulder of cloud: 0 or more. Default: 0. */
   rainDriftMeters = 0
   /** The direction the wind aloft blows from, degrees clockwise from north: the anvil and the rain drift the other way. Default: 270. */
   windDirectionDegrees = 270

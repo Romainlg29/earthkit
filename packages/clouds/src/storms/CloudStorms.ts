@@ -1,7 +1,7 @@
 import { Vector3, Vector4 } from 'three'
 import { uniform, uniformArray } from 'three/tsl'
 
-import { ANVIL_REACH, FLANKING_TOWERS, MOST_BILLOW_KILOMETERS, TOWERS_REACH } from './stormShapes.js'
+import { ANVIL_REACH, FLANKING_TOWERS, MOST_BILLOW_KILOMETERS, SHOULDER, TOWERS_REACH } from './stormShapes.js'
 import { EARTH_RADIUS_KILOMETERS } from '../cloudNodes.js'
 import { WGS84_EQUATORIAL_RADIUS_METERS, WGS84_POLAR_RADIUS_METERS } from '../shell.js'
 import { CloudStorm } from './CloudStorm.js'
@@ -48,7 +48,7 @@ export class CloudStorms {
   protected created = 0
 
   create(): CloudStorm {
-    // Kilometres along the noise, far from multiples of the 11 and 5 km it repeats over: two storms would look the same.
+    // Kilometres along the noise, which repeats over 11 and 5 km: storms made one after the other are read far apart in it.
     const storm = new CloudStorm((this.created++ % 64) * 19.6, disposed => this.storms.delete(disposed))
 
     this.storms.add(storm)
@@ -85,11 +85,11 @@ export class CloudStorms {
       const foot = this.values[first + 1]!
       const downwind = this.values[first + 2]!
       const anvil = this.values[first + 3]!
-      const strength = this.values[first + 4]!.x
+      const state = this.values[first + 4]!
 
       scratchFoot.set(point.x / 1000 - foot.x, point.y / 1000 - foot.y, point.z / 1000 - foot.z)
       scratchFoot.addScaledVector(scratchUp.set(x, y, z), -scratchFoot.dot(scratchUp))
-      const tower = towerCover(downwind, radius, strength)
+      const tower = towerCover(downwind, radius, state, anvil.w)
 
       scratchFoot.addScaledVector(scratchDownwind.set(downwind.x, downwind.y, downwind.z), -downwind.w)
       const rim = anvil.x > 0 ? scratchFoot.lengthSq() / (anvil.x * anvil.x) : 1
@@ -222,7 +222,7 @@ const isFiniteStorm = (storm: CloudStorm): boolean =>
 const clampShare = (share: number): number => Math.min(Math.max(share, 0), 1)
 
 /** How much of the sky the towers cover over a point `scratchFoot` from their foot, level, past 1 in their middle. @hot */
-const towerCover = (downwind: Vector4, radius: number, strength: number): number => {
+const towerCover = (downwind: Vector4, radius: number, { x: strength, y: rain }: Vector4, rainDrift: number): number => {
   if (radius <= 0) return 0
 
   const along = scratchFoot.dot(scratchDownwind.set(downwind.x, downwind.y, downwind.z)) / radius
@@ -230,15 +230,18 @@ const towerCover = (downwind: Vector4, radius: number, strength: number): number
   let cover = coverOf(along * along + across * across, radius, strength)
 
   for (let index = 0; index < FLANKING_TOWERS.length; index++) {
-    const { downwind: center, across: side, radius: share } = FLANKING_TOWERS[index]!
-    const x = along - center
-    const y = across - side
+    const flank = FLANKING_TOWERS[index]!
 
-    cover = Math.max(cover, coverOf((x * x + y * y) / (share * share), radius * share, strength))
+    cover = Math.max(cover, coverOf(squaredShareOf(along - flank.downwind, across - flank.across, flank.radius), radius * flank.radius, strength))
   }
 
-  return cover
+  const shoulder = squaredShareOf(along - Math.max(rainDrift / radius, SHOULDER.downwind), across - SHOULDER.across, SHOULDER.radius)
+
+  return Math.max(cover, coverOf(shoulder, radius * SHOULDER.radius, Math.max(rain, 0.9 * strength)))
 }
+
+/** The squared distance to a tower's middle, over its radius. @hot */
+const squaredShareOf = (along: number, across: number, radius: number): number => (along * along + across * across) / (radius * radius)
 
 /** As `heapedDepth` at the base, over half the tower's radius. @hot */
 const coverOf = (squaredShare: number, radius: number, left: number): number =>

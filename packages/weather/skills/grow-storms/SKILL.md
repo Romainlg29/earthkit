@@ -107,7 +107,7 @@ without a globe, for a timeline.
 
 - **`<Storm>` outside `<StormClouds>`.** It throws: it is one storm of that layer.
 - **Nothing to see at age 0.** It starts as a puff. Give it an `ageSeconds`, or move the date on.
-- **A tall storm in the default layer.** `<StormClouds>` reaches 13 km. For a tropical storm, 16 km high, raise it:
+- **A tall storm in the default layer.** `<StormClouds>` reaches 14 km. For a tropical storm, 16 km high, raise it:
   `<StormClouds thicknessMeters={17_000}>`, room for the top it overshoots to (a warning says how much).
 - **Rain around the camera.** A storm draws its rain shafts, not the drops close by: mount `<Precipitation>` and set its rate
   from the storm when the camera is under it.

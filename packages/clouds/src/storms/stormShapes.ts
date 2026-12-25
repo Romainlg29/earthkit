@@ -17,8 +17,12 @@ export const FLANKING_TOWERS = [
   { downwind: -1.45, across: 0.75, radius: 0.55, height: 0.45 },
   { downwind: -2.05, across: 1, radius: 0.42, height: 0.27 },
 ] as const
-/** The shoulder the rain falls from, at the rain's place but no nearer the main tower than `downwind`. */
-const SHOULDER = { downwind: 0.55, across: -0.35, radius: 0.7, height: 0.58 } as const
+/**
+ * The shoulder the rain falls from, at the rain's place but no nearer the main tower than `downwind`.
+ *
+ * @internal
+ */
+export const SHOULDER = { downwind: 0.55, across: -0.35, radius: 0.7, height: 0.58 } as const
 
 /**
  * How far from the foot the towers reach, of the main one's radius.
@@ -124,6 +128,20 @@ const flankingTowers = ({ radius, top, strength, rain, rainDrift }: StormNodes):
     tower(max(rainDrift, radius.mul(SHOULDER.downwind)) as unknown as Float, SHOULDER, max(rain, strength.mul(0.9)) as unknown as Float),
   ]
 }
+
+/**
+ * How high the billows may push the storm's highest tower, kilometres.
+ *
+ * @internal
+ */
+export const highestBillow = ({ radius, top }: StormNodes): Float =>
+  sqrt(
+    sqrt(
+      float(2 * MOST_BILLOW_KILOMETERS)
+        .div(radius)
+        .add(1),
+    ),
+  ).mul(top) as unknown as Float
 
 /** What a tower's surface has shrunk by, kilometres: at nothing left, past what the billows could push back out. */
 const shrinkage = ({ radius, left }: Tower): Float => {

@@ -22,6 +22,7 @@ import {
   anvilThickness,
   columnTop,
   heapedDepth,
+  highestBillow,
   mostFibres,
   rayAgainst,
 } from './stormShapes.js'
@@ -115,7 +116,9 @@ export class StormShading extends CloudShading {
     const density = float(0).toVar()
     const top = float(0).toVar()
     // The far layer has no billows: an uneven rim stands in for them.
-    const rim = mx_noise_float(drifted.mul(1 / 4)).mul(0.25)
+    const rim = mx_noise_float(drifted.mul(1 / 4))
+      .mul(0.25)
+      .toConst()
 
     this.eachStorm(drifted, (_point, storm, offset) => {
       const tower = saturate(
@@ -123,8 +126,8 @@ export class StormShading extends CloudShading {
           .div(storm.radius)
           .mul(3)
           .add(rim),
-      )
-      const anvil = saturate(anvilThickness(storm, offset).add(rim)).mul(FAR_ANVIL_DENSITY)
+      ).mul(saturate(max(storm.strength, storm.rain).mul(4)))
+      const anvil = saturate(anvilThickness(storm, offset).add(rim.mul(saturate(storm.anvilThickness)))).mul(FAR_ANVIL_DENSITY)
 
       density.assign(max(density, max(anvil, tower)))
       top.assign(max(top, columnTop(storm, offset, 0)))
@@ -290,7 +293,7 @@ export class StormShading extends CloudShading {
       meet(
         max(storm.radius.mul(TOWERS_REACH), storm.rainDrift.abs().add(storm.radius.mul(SHOULDER_REACH))).add(MOST_BILLOW_KILOMETERS) as unknown as Float,
         float(-1) as unknown as Float,
-        storm.top.add(MOST_BILLOW_KILOMETERS) as unknown as Float,
+        highestBillow(storm),
       )
       If(storm.anvilThickness.greaterThan(0), () => {
         meet(storm.reach, storm.anvilTop.sub(storm.anvilThickness.mul(2.1)).sub(1) as unknown as Float, storm.anvilTop.add(1) as unknown as Float)
