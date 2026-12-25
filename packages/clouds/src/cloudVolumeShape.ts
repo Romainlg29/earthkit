@@ -31,7 +31,6 @@ import {
   VOLUME_FINE_EROSION,
   VOLUME_FINE_TILE_KILOMETERS,
   VOLUME_FINE_WARP_KILOMETERS,
-  STRATUS_EROSION_SHARE,
   VOLUME_DENSITY_CONTRAST,
   VOLUME_LARGE_SHAPE_SCALE,
   VOLUME_LARGE_SHAPE_SHARE,
@@ -157,7 +156,7 @@ export const heapedDensity = (
  */
 export const cloudDetail = (
   { textures, noisePoint, height, footprintKilometers }: CloudPoint & { textures: CloudNoiseTextures },
-  { top, lumpiness }: CloudEnvelope,
+  { top, carving }: CloudEnvelope,
   depth: Node<'float'>,
 ): { erosion: Node<'float'>; creases: Node<'float'> } => {
   // Detail finer than the pixel or the step would only shimmer: it fades out.
@@ -176,7 +175,7 @@ export const cloudDetail = (
   const relief = float(0).toVar()
   const erosion = float(0).toVar()
 
-  If(depth.lessThan(VOLUME_DETAIL_REACH), () => {
+  If(depth.lessThan(VOLUME_DETAIL_REACH).and(carving.greaterThan(0)), () => {
     const coarseFade = fade(VOLUME_DETAIL_TILE_KILOMETERS)
     const fineFade = fade(VOLUME_FINE_TILE_KILOMETERS)
 
@@ -190,11 +189,9 @@ export const cloudDetail = (
         relief.addAssign(carved(read(bent, VOLUME_FINE_TILE_KILOMETERS)).mul(fineFade).mul(VOLUME_FINE_EROSION))
       })
       erosion.assign(relief.add(coarseFade.mul(VOLUME_DETAIL_EROSION * (DETAIL_NOISE_MEAN - VOLUME_DETAIL_FLOOR))))
-      // A flat sheet is smooth: it is carved less, and so its creases are shallower.
-      const share = mix(float(STRATUS_EROSION_SHARE), float(1), lumpiness).toConst()
 
-      erosion.mulAssign(share)
-      relief.mulAssign(share)
+      erosion.mulAssign(carving)
+      relief.mulAssign(carving)
     })
   })
   // The creases fade towards the depth where the noise stops being read.

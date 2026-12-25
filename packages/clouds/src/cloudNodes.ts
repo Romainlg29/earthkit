@@ -167,6 +167,8 @@ export interface CloudEnvelope {
   heaping: Node<'float'>
   /** How lumpy rather than smooth: 0 for stratus, 1 from stratocumulus up. */
   lumpiness: Node<'float'>
+  /** How much the detail noise carves them, 0 (not at all) to 1. */
+  carving: Node<'float'>
   /** How large heaped clouds' cells grow, 0 (the shape noise's own) to 1 (`VOLUME_LARGE_SHAPE_SCALE` times larger, mixed in). */
   size: Node<'float'>
   /** Up at the point, in the drifted noise: the cells are read down their columns, at the layer's base. */

@@ -2425,7 +2425,8 @@ the size, where a share of a density gave a smooth pillar with holes.
 - The anvil is flat on top, under the tropopause, and a wedge below: up to twice `anvilThicknessMeters` where the tower flares into it, a third at its rim. CloudSat
   sees anvils 95 km wide and 6.4 km thick over pedestals 11 km wide (ACPD, doi 10.5194/acp-2015-271); the first one was a lens apart from its tower. Its fibres are drawn out
   four times along the wind and change little with height, else its edge has shelves.
-- The light looks through the plain shapes in three reads up to 9.5 km towards the sun, past the march's own steps, where the layer's mean path (straight up through the
+  The detail noise does not carve it (`CloudEnvelope.carving`): of a thin rim it left only its peaks, white dots 200 m wide in the sky.
+- The light looks through the plain shapes in two reads up to 9 km towards the sun, past the march's own steps, where the layer's mean path (straight up through the
   cover) greyed the sunlit side under an anvil. It stops at 2 km of cloud: beyond, the shaded side turned the sky's blue. The skylight is dimmed by the depth inside.
 
 One storm is read for the noise, whatever their number. Each ray is narrowed first to the cylinder of the storm's towers and the slab of its anvil, so its 64 to 96 steps

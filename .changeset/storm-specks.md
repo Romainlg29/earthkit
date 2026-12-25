@@ -2,4 +2,4 @@
 '@earthkit/clouds': patch
 ---
 
-A line of storms no longer shows white specks along its anvils' edges: the thinnest ice is now see-through. Each step works out only the towers and anvils near it.
+A storm's anvil no longer breaks into white dots along its thin edges, and several storms together cost less: each step works out only the towers and anvils near it.

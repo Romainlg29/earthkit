@@ -57,9 +57,8 @@ const RAIN_CORE_DENSITY = 0.7
 const STORM_RAIN_RANGE_KILOMETERS = 150
 /** Where on the way to the light the storms are read past the light march's own steps, and how much of the way each stands for, kilometres. */
 const LIGHT_PATH_SAMPLES = [
-  [0.8, 1.2],
-  [2.5, 2],
-  [7, 5],
+  [1.5, 2.5],
+  [6, 6],
 ] as const
 /** Past this much cloud no more light is lost, kilometres: what is scattered many times still greys the shaded side. */
 const LONGEST_LIGHT_PATH_KILOMETERS = 2
@@ -166,6 +165,8 @@ export class StormShading extends CloudShading {
       heaping: float(1),
       // From smooth ice to billows over the tower's edge.
       lumpiness: mix(float(ANVIL_LUMPINESS), float(1), saturate(heaped.add(MOST_BILLOW_KILOMETERS))).toConst(),
+      // None on the ice: the detail noise left only its peaks of a thin anvil, white dots in the sky.
+      carving: saturate(heaped.add(MOST_BILLOW_KILOMETERS)).toConst(),
       size: float(1),
       upNoise: drifted.normalize().toConst(),
       insideKilometers: max(heaped, anvil).toConst(),
@@ -226,7 +227,7 @@ export class StormShading extends CloudShading {
 
       const depth = saturate(anvil.add(min(pushed.mul(ANVIL_LUMP_KILOMETERS), fibres)).div(ANVIL_EDGE_KILOMETERS)).toConst()
 
-      // Squared, for slivers of ice too thin for the march's steps: denser, some rays meet them and others do not, as white specks.
+      // Squared, for a rim that fades out: some of the march's rays miss the thinnest ice, and denser it drew fur along the edge.
       density.assign(max(density, depth.mul(depth)))
     })
 
