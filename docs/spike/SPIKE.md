@@ -2439,6 +2439,14 @@ peaks still make a few clouds (`coverageThreshold` leaves about a tenth), and a 
 one in a clear layer, covers below 0.1 are taken down to -0.5, past the noise's highest peak. The marches read the weather three times along a ray but the bands at
 every step, as one may be narrower than the ray is long.
 
+### Weather: fronts
+
+A front is not a layer of its own: `FrontClouds` puts bands (`CloudBand`) in the app's layers, by their height, and `squallLine` returns the settings of ordinary `Storm`s. Every part
+travels with `StormTravel` from the same place, heading and speed, so they stay together without knowing of each other,
+given the same `date` (without one each starts as it is added). The reaches follow the Norwegian model with
+shorter cirrus (800 km, not 1000), so that a front fits a map of a country. New cells do not form ahead of the line as in Aeronautic: 8 storms are drawn at once, and
+the dying ones would take half of them, so the line's storms last instead. Drawn 14 km apart, 11 km wide, they looked like the piers of a bridge; 9 km apart they run together.
+
 ### Clouds: silhouettes
 
 The clouds are drawn at a third or half of the resolution, each ray up to the scene's depth. Blended across an object's edge, the

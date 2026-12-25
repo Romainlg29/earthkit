@@ -6,7 +6,7 @@ import { EventDispatcher, MathUtils, Vector3 } from 'three'
 
 import type { LightningEventMap, LightningListener } from '../thunder.js'
 import { StormLightning, type StormLightningFrame } from './StormLightning.js'
-import { StormClock, StormJourney } from './stormJourney.js'
+import { StormTravel } from './stormJourney.js'
 import { createStormAtAge, stormAtAge, stormPeakMeters, type StormAtAge } from './stormLife.js'
 import { resolveStormSettings, type ResolvedStormSettings, type StormSettings } from './stormSettings.js'
 
@@ -30,8 +30,8 @@ export interface StormInspection extends StormAtAge {
 
 /**
  * A thunderstorm with a life of its own, in a `StormClouds` layer: it grows from a puff, rains and flashes at its height,
- * spreads an anvil downwind and dies, about two hours in all. It ages with the earth's `date` as it changes and by the frames in
- * between, so scrubbing the time replays it, and the wind carries it. In React, `<Storm>` inside `<StormClouds>`.
+ * spreads an anvil downwind and dies, about two hours in all. It ages with the earth's `date` as it changes and, without a `date`
+ * of its own, by the frames in between, so scrubbing the time replays it, and the wind carries it. In React, `<Storm>` inside `<StormClouds>`.
  *
  * @example
  * import { StormClouds } from '@earthkit/clouds'
@@ -49,9 +49,6 @@ export class Storm implements EarthPlugin {
   protected readonly stormClouds: StormClouds
   protected settingsValue: Readonly<StormSettings>
   protected stateValue: ResolvedStormSettings
-  /** The settings its age and its place follow, as of the last frame: new ones count from the next, once it has read the date. */
-  protected followed: ResolvedStormSettings
-  protected isReplayed = false
   protected context: PluginContext | null = null
   protected cloud: CloudStorm | null = null
   protected lightning: StormLightning | null = null
@@ -59,11 +56,11 @@ export class Storm implements EarthPlugin {
   protected readonly current = createStormAtAge()
   /** The height it last warned about, metres. */
   protected warnedMeters = 0
-  /** The seconds lived since `ageSeconds` was set, and the way gone since `position` was: each starts over on its own. */
-  protected readonly lived = new StormClock()
-  protected readonly journey = new StormJourney()
-  protected lastDateMilliseconds = Number.NaN
+  /** Its age and its place. */
+  protected readonly travel: StormTravel
   protected readonly place = [0, 0, 0]
+  /** What it was a frame ago. */
+  protected readonly drawn: { state: ResolvedStormSettings | null; isAlive: boolean; ageSeconds: number } = { state: null, isAlive: false, ageSeconds: 0 }
   protected readonly frame: StormLightningFrame = {
     ground: { position: new Vector3(), up: new Vector3(), east: new Vector3(), north: new Vector3() },
     baseMeters: 0,
@@ -76,8 +73,7 @@ export class Storm implements EarthPlugin {
     this.name = name
     this.settingsValue = settings
     this.stateValue = resolveStormSettings(settings)
-    this.followed = this.stateValue
-    this.journey.startAt(this.stateValue.position)
+    this.travel = new StormTravel(this.stateValue)
   }
 
   /** The settings as given, to the constructor or `setSettings`. */
@@ -92,12 +88,13 @@ export class Storm implements EarthPlugin {
 
   /** How old the storm is, seconds: negative before it forms. */
   get ageSeconds(): number {
-    return this.followed.ageSeconds + this.lived.seconds
+    return this.travel.ageSeconds
   }
 
   /**
    * Replaces the settings: those left out take their defaults. A new `ageSeconds` sets its age and a new `position` puts it
-   * there, at the earth's date in the next frame; otherwise it lives on where it is, and a new wind takes over from there.
+   * there, at the earth's date in the next frame; otherwise it lives on where it is, and a new wind takes over from there. With a
+   * `date` it goes where, and as old as, the settings have it by now.
    * Throws, stating the fix, on a value out of range (nothing changes then).
    */
   setSettings(settings: StormSettings): void {
@@ -106,17 +103,17 @@ export class Storm implements EarthPlugin {
 
     this.settingsValue = settings
     this.stateValue = next
-    if (this.context === null) this.follow(next)
+    if (this.context === null) this.travel.follow(next)
 
     if (next.lightning > 0 !== before.lightning > 0 || next.seed !== before.seed) this.startLightning()
 
     this.context?.earth.requestFrame()
   }
 
-  /** Starts it over in the next frame, at its `position` and its `ageSeconds`: to play it again. */
+  /** Starts it over in the next frame, at its `position` and its `ageSeconds`: to play it again. With a `date`, set the earth's back instead. */
   restart(): void {
-    this.isReplayed = true
-    if (this.context === null) this.follow(this.stateValue)
+    this.travel.isReplayed = true
+    if (this.context === null) this.travel.follow(this.stateValue)
 
     this.context?.earth.requestFrame()
   }
@@ -134,6 +131,7 @@ export class Storm implements EarthPlugin {
   install(context: PluginContext): void {
     this.context = context
     this.cloud = this.stormClouds.createStorm()
+    this.drawn.state = null
     this.startLightning()
     context.onUpdate(frame => this.update(frame))
     context.onDispose(() => {
@@ -142,9 +140,7 @@ export class Storm implements EarthPlugin {
       this.cloud = null
       this.lightning = null
       this.context = null
-      this.lastDateMilliseconds = Number.NaN
-      this.lived.keep()
-      this.journey.clock.keep()
+      this.travel.keep()
     })
   }
 
@@ -153,8 +149,8 @@ export class Storm implements EarthPlugin {
     return {
       ...this.current,
       ageSeconds: this.ageSeconds,
-      longitudeDegrees: MathUtils.radToDeg(this.journey.longitude),
-      latitudeDegrees: MathUtils.radToDeg(this.journey.latitude),
+      longitudeDegrees: MathUtils.radToDeg(this.travel.journey.longitude),
+      latitudeDegrees: MathUtils.radToDeg(this.travel.journey.latitude),
       flashes: this.lightning?.count ?? 0,
     }
   }
@@ -169,8 +165,10 @@ export class Storm implements EarthPlugin {
 
   /** One frame of its life; asks for the next while there is anything of it to see: until it forms, the date or other frames bring it. @hot */
   protected update({ earth, deltaSeconds, morph, camera, renderer }: PluginFrame): boolean {
-    this.live(earth.date.getTime(), deltaSeconds)
-    const { cloud, current, frame, journey, lightning } = this
+    const { cloud, current, frame, lightning, travel } = this
+    const { journey } = travel
+
+    travel.live(this.stateValue, earth.date.getTime(), deltaSeconds)
 
     if (cloud === null) return false
 
@@ -195,36 +193,22 @@ export class Storm implements EarthPlugin {
       lightning.update(deltaSeconds, current, frame)
     }
 
-    return morph < 1 && this.ageSeconds >= 0 && current.stage !== 'over'
+    return this.isChanging() && morph < 1
   }
 
-  /** Ages it to the date, or by the frame, and lets the wind carry it that long. @hot */
-  protected live(dateMilliseconds: number, deltaSeconds: number): void {
-    const { stateValue, journey, lastDateMilliseconds } = this
-    const dateChanged = Number.isFinite(lastDateMilliseconds) && Number.isFinite(dateMilliseconds) && dateMilliseconds !== lastDateMilliseconds
-    const dateChangeSeconds = dateChanged ? (dateMilliseconds - lastDateMilliseconds) / 1000 : null
+  /** Whether the clouds have another storm to draw than a frame ago, which they may have missed, or it may flash. @hot */
+  protected isChanging(): boolean {
+    const { ageSeconds, current, drawn, lightning, stateValue } = this
+    const isAlive = ageSeconds >= 0 && current.stage !== 'over'
+    const isOther = stateValue !== drawn.state || isAlive !== drawn.isAlive
+    // Without a date of its own it ages by the frames, though not by one that took too long.
+    const isAging = stateValue.date === undefined || ageSeconds !== drawn.ageSeconds
 
-    this.lastDateMilliseconds = dateMilliseconds
-    this.lived.advance(deltaSeconds, dateChangeSeconds)
-    journey.clock.advance(deltaSeconds, dateChangeSeconds)
-    if (stateValue !== this.followed || this.isReplayed) this.follow(stateValue)
+    drawn.state = stateValue
+    drawn.isAlive = isAlive
+    drawn.ageSeconds = ageSeconds
 
-    journey.locate(stateValue.windMetersPerSecond, stateValue.windDirectionDegrees)
-  }
-
-  /** Takes over the age, the place and the wind of new settings, where they are new. */
-  protected follow(next: ResolvedStormSettings): void {
-    const { followed, isReplayed, journey, lived } = this
-
-    this.followed = next
-    this.isReplayed = false
-    if (isReplayed || next.ageSeconds !== followed.ageSeconds) lived.restart()
-
-    if (isReplayed || next.position[0] !== followed.position[0] || next.position[1] !== followed.position[1]) journey.startAt(next.position)
-    else if (next.windMetersPerSecond !== followed.windMetersPerSecond || next.windDirectionDegrees !== followed.windDirectionDegrees) {
-      journey.locate(followed.windMetersPerSecond, followed.windDirectionDegrees)
-      journey.startAgainHere()
-    }
+    return isOther || (isAlive && (isAging || lightning?.isActive(current) === true))
   }
 
   protected warnOfCeiling(baseMeters: number): void {
@@ -249,7 +233,7 @@ export class Storm implements EarthPlugin {
     cloud.anvilDriftMeters = storm.anvilDriftMeters
     cloud.rain = storm.rain
     cloud.rainDriftMeters = storm.rainDriftMeters
-    cloud.windDirectionDegrees = this.journey.windDirectionDegrees
+    cloud.windDirectionDegrees = this.travel.journey.windDirectionDegrees
     cloud.billowRiseMeters = storm.billowRiseMeters
   }
 }

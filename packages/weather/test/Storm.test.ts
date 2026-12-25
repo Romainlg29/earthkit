@@ -55,6 +55,64 @@ it('rounds its overshoot off under its layer’s ceiling, which would cut it fla
   expect(cloud.topMeters).toBe(13_000)
 })
 
+it('asks for a frame more as it changes or goes, and with a date of its own for none while nothing does', () => {
+  const settings = { position: OKLAHOMA, date: new Date(0), ageSeconds: 1500, lightning: 0 }
+  const { storm, step } = installed(settings)
+
+  step(0.016)
+  expect(step(0.016)).toBe(false)
+  storm.setSettings({ ...settings, ageSeconds: -600 })
+  expect(step(0.016)).toBe(true)
+  expect(step(0.016)).toBe(false)
+})
+
+it('asks for its flashes’ frames only at the ages that have some, until the last thunder', () => {
+  const settings = { position: OKLAHOMA, date: new Date(0) }
+  const asksAt = (ageSeconds: number) => {
+    const { step } = installed({ ...settings, ageSeconds })
+
+    step(0.016)
+
+    return step(0.016)
+  }
+
+  expect([300, 1500, 5000].map(ageSeconds => asksAt(ageSeconds))).toEqual([false, true, false])
+  const { storm, step, camera, cloud } = installed({ ...settings, ageSeconds: 1500 })
+  const heard = vi.fn()
+
+  camera.position.copy(cloud.position)
+  storm.addEventListener('thunder', heard)
+  while (storm.inspect().flashes === 0) step(0.2)
+
+  storm.setSettings({ ...settings, ageSeconds: 5000 })
+  let frames = 0
+
+  while (step(0.2) && frames < 5000) frames++
+
+  expect(heard).toHaveBeenCalledOnce()
+  expect(frames).toBeLessThan(5000)
+})
+
+it('is at rest once turned back to its first moment, though it had just flashed', () => {
+  const { storm, step, turn } = installed({ date: new Date(0) })
+
+  turn(1500)
+  while (storm.inspect().flashes === 0) step(0.2)
+
+  turn(0)
+  expect(step(0.016)).toBe(false)
+})
+
+it('asks for a frame when put back, and goes on after one that took too long', () => {
+  const dated = installed({ date: new Date(0), ageSeconds: 1500, lightning: 0 })
+
+  dated.step(0.016)
+  dated.dispose()
+  dated.install()
+  expect(dated.step(0.016)).toBe(true)
+  expect(installed({ lightning: 0 }).step(1.5)).toBe(true)
+})
+
 describe('a storm’s life', () => {
   it('goes from a rising tower to rain, to a fading one, to its anvil alone', () => {
     // 11 km of tower at half of 25 m/s: 880 s, then 20 minutes, half an hour and an hour.
@@ -127,6 +185,7 @@ describe('Storm', () => {
 
     expect(storm.ageSeconds).toBeCloseTo(101)
     expect(cloud.strength).toBeGreaterThan(0)
+    turn(20_000)
     expect(turn(20_000)).toBe(false)
     expect(storm.inspect().stage).toBe('over')
   })
