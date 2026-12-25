@@ -385,6 +385,7 @@ export class CloudMarch {
       top: float(0).toVar(),
       heaping: float(0).toVar(),
       lumpiness: float(0).toVar(),
+      carving: float(0).toVar(),
       size: float(0).toVar(),
       upNoise: vec3(0, 0, 1).toVar(),
     } as unknown as CloudEnvelope
@@ -405,6 +406,7 @@ export class CloudMarch {
       envelope.top.assign(here.top)
       envelope.heaping.assign(here.heaping)
       envelope.lumpiness.assign(here.lumpiness)
+      envelope.carving.assign(here.carving)
       envelope.size.assign(here.size)
       envelope.upNoise.assign(here.upNoise)
       if (here.insideKilometers) insideKilometers.assign(here.insideKilometers)

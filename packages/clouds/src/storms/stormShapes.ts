@@ -30,12 +30,9 @@ export const SHOULDER = { downwind: 0.55, across: -0.35, radius: 0.7, height: 0.
  * @internal
  */
 export const TOWERS_REACH = 2.75
-/**
- * How far past the rain's middle its shoulder reaches, of the main tower's radius.
- *
- * @internal
- */
-export const SHOULDER_REACH = 1.1
+/** How far past the rain's middle its shoulder reaches, of the main tower's radius. */
+const SHOULDER_REACH = 1.1
+
 /**
  * How far out the billows push the towers' surface at most, kilometres.
  *
@@ -229,12 +226,27 @@ export const mostFibres = ({ anvilRadius, anvilThickness: thickness, anvilDrift 
 }
 
 /**
- * How high the storm's cloud may stand over the layer's base at a point's column, kilometres: the surface of `heapedDepth` and
- * `anvilDepth`, pushed out by the most the billows may, or not at all (`billows` 0).
+ * How low the anvil hangs at most, over the layer's base, kilometres.
  *
  * @internal
  */
-export const columnTop = (storm: StormNodes, offset: Node<'vec2'>, billows: 0 | 1): Float => {
+export const anvilBottom = ({ anvilTop, anvilThickness: thickness }: StormNodes): Float => anvilTop.sub(thickness.mul(2.1)).sub(1) as unknown as Float
+
+/**
+ * How far from the foot the towers' billows reach, kilometres.
+ *
+ * @internal
+ */
+export const towersReach = ({ radius, rainDrift }: StormNodes): Float =>
+  max(radius.mul(TOWERS_REACH), rainDrift.abs().add(radius.mul(SHOULDER_REACH))).add(MOST_BILLOW_KILOMETERS) as unknown as Float
+
+/**
+ * How high the towers may stand over the layer's base at a point's column, kilometres: the surface of `heapedDepth`, pushed out by
+ * the most the billows may, or not at all (`billows` 0).
+ *
+ * @internal
+ */
+export const towersTopAt = (storm: StormNodes, offset: Node<'vec2'>, billows: 0 | 1): Float => {
   const topOf = (tower: Tower): Float => {
     const away = offset.sub(tower.center).toConst()
     const left = float(1)
@@ -250,13 +262,17 @@ export const columnTop = (storm: StormNodes, offset: Node<'vec2'>, billows: 0 | 
   const { radius, top, strength } = storm
   // The nearest the leaning tower comes, at any height.
   const center = vec2(clamp(offset.x, 0, towerLean(storm)), 0) as unknown as Node<'vec2'>
-  const fibres = mostFibres(storm, offset).mul(billows).toConst()
 
-  return flankingTowers(storm).reduce(
-    (highest, tower) => max(highest, topOf(tower)) as unknown as Float,
-    max(
-      topOf({ center, radius, top, left: strength }),
-      select(anvilThickness(storm, offset).add(fibres.mul(2)).greaterThan(0), storm.anvilTop.add(fibres), float(0)),
-    ) as unknown as Float,
-  )
+  return flankingTowers(storm).reduce((highest, tower) => max(highest, topOf(tower)) as unknown as Float, topOf({ center, radius, top, left: strength }))
+}
+
+/**
+ * As `towersTopAt`, for the anvil and its fibres: 0 past its rim.
+ *
+ * @internal
+ */
+export const anvilTopAt = (storm: StormNodes, offset: Node<'vec2'>, fibres: 0 | 1): Float => {
+  const pushed = mostFibres(storm, offset).mul(fibres).toConst()
+
+  return select(anvilThickness(storm, offset).add(pushed.mul(2)).greaterThan(0), storm.anvilTop.add(pushed), float(0)) as unknown as Float
 }

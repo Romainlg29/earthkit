@@ -13,6 +13,7 @@ import {
   RESOLVED_EDGE_WIDTH,
   SMALLEST_OCTAVE_PIXELS,
   STRATUS_COVERAGE_GAIN,
+  STRATUS_EROSION_SHARE,
   UNRESOLVED_EDGE_WIDTH,
   VOLUME_COVERAGE_GAIN,
   VOLUME_EDGE_COVERAGE,
@@ -556,6 +557,8 @@ export class CloudShading {
         .toConst() as unknown as Node<'float'>,
       heaping,
       lumpiness,
+      // A flat sheet is smooth: it is carved less, and so its creases are shallower.
+      carving: mix(float(STRATUS_EROSION_SHARE), float(1), lumpiness).toConst() as unknown as Node<'float'>,
       size: saturate(margin.mul(VOLUME_SIZE_GAIN)).toConst() as unknown as Node<'float'>,
       // Geocentric rather than geodetic up: a fifth of a degree apart at most, which a column of the layer's thickness never shows.
       upNoise: drifted.normalize().toConst() as unknown as Node<'vec3'>,
