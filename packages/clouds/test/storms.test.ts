@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import { StormClouds, type CloudStorm } from '../src/index.js'
 import { CloudStorms, MOST_CLOUD_STORMS } from '../src/storms/CloudStorms.js'
+import { TOWERS_REACH } from '../src/storms/stormShapes.js'
 import { atmosphereUnder, install } from './installClouds.js'
 
 const BASE_METERS = 1000
@@ -83,6 +84,22 @@ describe('the storms a layer draws', () => {
     expect(billows(0)).toBe(before)
   })
 
+  it('are looked for as far as their flanking towers, and as their anvil’s rim', () => {
+    const storms = new CloudStorms()
+    const storm = place(storms.create())
+    const reach = (): number => layerOf(storms).values[4]!.w
+
+    storm.radiusMeters = 5000
+    storms.update(BASE_METERS, EQUATOR)
+    expect(reach()).toBeGreaterThan(5 * TOWERS_REACH)
+    expect(reach()).toBeLessThan(16)
+    Object.assign(storm, { anvilRadiusMeters: 30_000, anvilDriftMeters: 10_000 })
+    storms.update(BASE_METERS, EQUATOR)
+    expect(reach()).toBeGreaterThan(40)
+  })
+})
+
+describe('the storms a layer looks for', () => {
   it('leave out a storm with nothing left of it', () => {
     const storms = new CloudStorms()
     const storm = place(storms.create())
@@ -99,11 +116,33 @@ describe('the storms a layer draws', () => {
   })
 })
 
+describe('the sky a storm covers', () => {
+  it('reaches under its flanking towers, upwind and not down, and goes before the storm has', () => {
+    const storms = new CloudStorms()
+    const storm = place(storms.create())
+    const coverAt = (eastMeters: number): number => {
+      storms.update(BASE_METERS, EQUATOR)
+
+      return storms.coverAt(EQUATOR.clone().setY(eastMeters))
+    }
+
+    storm.radiusMeters = 5000
+    expect(coverAt(0)).toBe(1)
+    expect(coverAt(-5500)).toBeGreaterThan(0.1)
+    expect(coverAt(8000)).toBeLessThanOrEqual(0)
+    Object.assign(storm, { rain: 1, rainDriftMeters: 10_000 })
+    expect(coverAt(10_000)).toBeGreaterThan(0.5)
+    storm.rain = 0
+    storm.strength = 0.1
+    expect(coverAt(0)).toBeLessThanOrEqual(0)
+  })
+})
+
 describe('StormClouds', () => {
   it('keeps the storms’ defaults for settings left out, and stays a layer of placed storms', () => {
     const clouds = new StormClouds({ altitudeMeters: 1500 })
 
-    expect(clouds.state).toMatchObject({ altitudeMeters: 1500, thicknessMeters: 12_000, coverage: 1, cloudType: 'cumulus' })
+    expect(clouds.state).toMatchObject({ altitudeMeters: 1500, thicknessMeters: 13_000, coverage: 1, cloudType: 'cumulus' })
     clouds.setSettings({ altitudeMeters: undefined, densityScale: 2 })
     expect(clouds.state).toMatchObject({ altitudeMeters: 1000, densityScale: 2 })
   })

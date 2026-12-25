@@ -2416,12 +2416,21 @@ probes on both backends, 5 km of south wind moves the same clouds 5 km north.
 ### Clouds: placed storms
 
 `StormClouds` is a cloud layer whose field is a list of storms instead of noise: `StormShading` overrides `CloudShading`'s field, so the march, the light, the
-shadow, the reflection and the probes are the layer's own, and `Clouds` pays nothing for it. A storm is three rounded shapes, each 1 in its middle and 0 at its
-edge: a tower `1 - r² - h⁴` (steep sides, flat top, as Aeronautic's `(1 - r²)^¼` dome), a flank half as high over the rain, and a lens for the anvil. The shape noise
-eats into the deepest of them, read in the storm's own axes so that its billows travel with it, and drawn out four times along the wind in the anvil. One
-storm is read for the noise, whatever their number. Each ray is narrowed to the storms' upright cylinders first, so its 64 to 96 steps fall in the cloud
-and not in the 12 km of clear air around, and the volume may reach 400 km: past the 50 km of a layer, a height field would fill the air under an anvil. Not
-timed on a GPU.
+shadow, the reflection and the probes are the layer's own, and `Clouds` pays nothing for it. Its shapes are depths
+in kilometres (`stormShapes.ts`), 0 at their surface, that the shape noise and the detail noise push out and in by up to 1.5 km: the same billows whatever
+the size, where a share of a density gave a smooth pillar with holes.
+
+- The tower is a dome `1 - r² - h⁴`, leaning with the wind aloft, with four smaller ones against it: three lower and lower upwind and to one side (the flanking
+  line) and a shoulder over the rain, that drifts with it. About as wide as deep (Stull, "Practical Meteorology", ch. 14); the first version was half as wide, a pillar.
+- The anvil is flat on top, under the tropopause, and a wedge below: up to twice `anvilThicknessMeters` where the tower flares into it, a third at its rim. CloudSat
+  sees anvils 95 km wide and 6.4 km thick over pedestals 11 km wide (ACPD, doi 10.5194/acp-2015-271); the first one was a lens apart from its tower. Its fibres are drawn out
+  four times along the wind and change little with height, else its edge has shelves.
+- The light looks through the plain shapes in three reads up to 9.5 km towards the sun, past the march's own steps, where the layer's mean path (straight up through the
+  cover) greyed the sunlit side under an anvil. It stops at 2 km of cloud: beyond, the shaded side turned the sky's blue. The skylight is dimmed by the depth inside.
+
+One storm is read for the noise, whatever their number. Each ray is narrowed first to the cylinder of the storm's towers and the slab of its anvil, so its 64 to 96 steps
+fall in the cloud and not in the clear air around, and the volume may reach 400 km: past the 50 km of a layer, a height field would fill the air
+under an anvil. On SwiftShader one storm costs a frame what the first version did, eight in a line from the ground a quarter more (they also cover more of the picture). Not timed on a GPU.
 
 ### Weather: storms that live
 
@@ -2445,7 +2454,7 @@ A front is not a layer of its own: `FrontClouds` puts bands (`CloudBand`) in the
 travels with `StormTravel` from the same place, heading and speed, so they stay together without knowing of each other,
 given the same `date` (without one each starts as it is added). The reaches follow the Norwegian model with
 shorter cirrus (800 km, not 1000), so that a front fits a map of a country. New cells do not form ahead of the line as in Aeronautic: 8 storms are drawn at once, and
-the dying ones would take half of them, so the line's storms last instead. Drawn 14 km apart, 11 km wide, they looked like the piers of a bridge; 9 km apart they run together.
+the dying ones would take half of them, so the line's storms last instead. Drawn 14 km apart, 11 km wide, they looked like the piers of a bridge; 9 km apart they run together, with their flanking towers between them.
 
 ### Clouds: silhouettes
 

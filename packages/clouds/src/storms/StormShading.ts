@@ -1,73 +1,79 @@
 import type { Node } from 'three/webgpu'
-import { If, Loop, clamp, dot, exp, float, max, min, mix, mx_noise_float, saturate, select, sqrt, texture3D, vec3, vec4 } from 'three/tsl'
+import { If, Loop, clamp, cross, dot, exp, float, max, min, mix, mx_noise_float, saturate, select, texture3D, vec2, vec3, vec4 } from 'three/tsl'
 
 import type { CloudNoiseTextures } from '../cloudMarchTypes.js'
-import { EARTH_RADIUS_KILOMETERS, NOISE_FADE_TILE_SHARE, SHAPE_NOISE_MEAN, VOLUME_SHAPE_TILE_KILOMETERS, type CloudEnvelope } from '../cloudNodes.js'
+import {
+  DETAIL_NOISE_MEAN,
+  EARTH_RADIUS_KILOMETERS,
+  NOISE_FADE_TILE_SHARE,
+  SHAPE_NOISE_MEAN,
+  VOLUME_SHAPE_TILE_KILOMETERS,
+  type CloudEnvelope,
+} from '../cloudNodes.js'
 import { CloudShading, type CloudRain, type CloudSpan } from '../cloudShading.js'
 import type { CloudPoint } from '../cloudVolumeShape.js'
 import { CloudStorms, VALUES_PER_STORM } from './CloudStorms.js'
+import {
+  MOST_BILLOW_KILOMETERS,
+  SHOULDER_REACH,
+  TOWERS_REACH,
+  type StormNodes,
+  anvilDepth,
+  anvilThickness,
+  columnTop,
+  heapedDepth,
+  highestBillow,
+  mostFibres,
+  rayAgainst,
+} from './stormShapes.js'
 
 type Float = Node<'float'>
 type Vec3 = Node<'vec3'>
 
-/** The billows' two sizes, as the shape noise's tile, kilometres, and the share of the larger. */
-const LARGE_BILLOW_TILE_KILOMETERS = 9
-const SMALL_BILLOW_TILE_KILOMETERS = 2.6
-const LARGE_BILLOW_SHARE = 0.6
-/** How much of a storm's rounded shape the billows eat, and how fast the cloud thickens inwards from there: an anvil is thin ice. */
-const TOWER_EROSION = 0.75
-const ANVIL_EROSION = 0.5
-const TOWER_CONTRAST = 6
-const ANVIL_CONTRAST = 1.2
-/** An anvil's lumps are drawn out along the wind this many times, and its small ones cut this much less than a tower's. */
+/** The billows' three sizes, as the noises' tiles, kilometres, and how far each pushes the cloud's surface out and in, of a tower 3 km wide and more. */
+const LARGE_BILLOW_TILE_KILOMETERS = 11
+const MIDDLE_BILLOW_TILE_KILOMETERS = 5
+const LARGE_BILLOW_KILOMETERS = 3.2
+const MIDDLE_BILLOW_KILOMETERS = 1.3
+/** Under the layer's top the billows lie down over this height, kilometres, or it would cut them flat. */
+const CEILING_KILOMETERS = 1.5
+/** How deep inside its surface the cloud is as dense as it gets, kilometres: sharp water billows, soft ice. */
+const TOWER_EDGE_KILOMETERS = 0.15
+const ANVIL_EDGE_KILOMETERS = 0.6
+/** An anvil's fibres are drawn out along the wind this many times, and its small lumps cut this much less than a tower's. */
 const ANVIL_STRETCH = 4
+/** The fibres change this much less with height, so that an anvil has no shelves in its edge. */
+const ANVIL_FLATTENING = 0.3
+const ANVIL_LUMP_KILOMETERS = 1
 const ANVIL_LUMPINESS = 0.15
-/** An anvil's top is flat under the tropopause: this share of its thickness lies above its widest level. */
-const ANVIL_UPPER_SHARE = 0.3
-/** The flank the rain falls from stands this share of the tower's height. */
-const FLANK_HEIGHT_SHARE = 0.5
 /** The base firms up over this height, kilometres. */
-const BASE_SOFTNESS_KILOMETERS = 0.15
+const BASE_SOFTNESS_KILOMETERS = 0.12
 /** An anvil's density in the far layer against a tower's. */
 const FAR_ANVIL_DENSITY = 0.5
 /** The rain's cloud is this dense, of the layer's densest: dark, not black. */
 const RAIN_CORE_DENSITY = 0.7
-/** How much narrower than at its foot a tower is at its top. */
-const DOME_TAPER = 0.6
 /** How far from the camera the storms' rain is drawn, kilometres: a storm shows from much farther than a cell of a layer. */
 const STORM_RAIN_RANGE_KILOMETERS = 150
+/** Where on the way to the light the storms are read past the light march's own steps, and how much of the way each stands for, kilometres. */
+const LIGHT_PATH_SAMPLES = [
+  [0.8, 1.2],
+  [2.5, 2],
+  [7, 5],
+] as const
+/** Past this much cloud no more light is lost, kilometres: what is scattered many times still greys the shaded side. */
+const LONGEST_LIGHT_PATH_KILOMETERS = 2
 
-/** A storm as the shader reads it (`CloudStorms.pack`), kilometres. */
-interface StormNodes {
-  up: Vec3
-  radius: Float
-  foot: Vec3
-  top: Float
-  downwind: Vec3
-  anvilDrift: Float
-  anvilRadius: Float
-  anvilTop: Float
-  anvilThickness: Float
-  rainDrift: Float
-  strength: Float
-  rain: Float
-  billowRise: Float
-  reach: Float
-}
-
-/** A point against a storm: across from its foot, how high over the layer's base, and the squared distances over the radii of its parts. */
+/** A point against a storm: across from its foot, and how high over the layer's base, kilometres. */
 interface StormPoint {
-  storm: StormNodes
   across: Vec3
   height: Float
-  tower: Float
+  /** The squared distance to the rain's middle, over the tower's radius. */
   flank: Float
-  anvil: Float
 }
 
 /**
- * The cloud field of a layer of storms: each a tower, a lower flank over its rain and an anvil, rounded shapes that billows
- * eat into, in place of the layer's fractal noise. How: docs/spike/SPIKE.md, "Clouds: placed storms".
+ * The cloud field of a layer of storms: each a line of towers, a shoulder over its rain and an anvil, plain shapes whose
+ * surface billows push out and in, in place of the layer's fractal noise. How: docs/spike/SPIKE.md, "Clouds: placed storms".
  *
  * @internal
  */
@@ -110,91 +116,153 @@ export class StormShading extends CloudShading {
     const density = float(0).toVar()
     const top = float(0).toVar()
     // The far layer has no billows: an uneven rim stands in for them.
-    const rim = mx_noise_float(drifted.mul(1 / 4)).mul(0.25)
+    const rim = mx_noise_float(drifted.mul(1 / 4))
+      .mul(0.25)
+      .toConst()
 
-    this.eachStorm(drifted, point => {
-      const { storm } = point
-      const tower = saturate(storm.strength.sub(point.tower).add(rim).mul(4))
-      const flank = saturate(storm.rain.sub(point.flank).add(rim).mul(4))
-      const anvil = saturate(float(1).sub(point.anvil).add(rim).mul(2)).mul(saturate(storm.anvilThickness)).mul(FAR_ANVIL_DENSITY)
+    this.eachStorm(drifted, (_point, storm, offset) => {
+      const tower = saturate(
+        heapedDepth(storm, offset, float(0) as unknown as Float)
+          .div(storm.radius)
+          .mul(3)
+          .add(rim),
+      ).mul(saturate(max(storm.strength, storm.rain).mul(4)))
+      const anvil = saturate(anvilThickness(storm, offset).add(rim.mul(saturate(storm.anvilThickness)))).mul(FAR_ANVIL_DENSITY)
 
-      density.assign(max(density, max(anvil, max(tower, flank))))
-      top.assign(max(top, columnTop(point)))
+      density.assign(max(density, max(anvil, tower)))
+      top.assign(max(top, columnTop(storm, offset, 0)))
     })
 
     return { density: density as unknown as Float, top: saturate(top.div(this.thicknessKilometers)).toConst() as unknown as Float }
   }
 
   override volumeEnvelope(drifted: Vec3): CloudEnvelope {
-    const inside = float(0).toVar()
-    const heaped = float(0).toVar()
+    const heaped = float(-1e3).toVar()
+    const anvil = float(-1e3).toVar()
     const top = float(0).toVar()
 
-    this.eachStorm(drifted, point => {
-      heaped.assign(max(heaped, max(towerShape(point), flankShape(point))))
-      inside.assign(max(inside, max(heaped, anvilShape(point))))
-      top.assign(max(top, columnTop(point)))
+    const fibrous = float(-1e3).toVar()
+
+    this.eachStorm(drifted, ({ height }, storm, offset) => {
+      const deep = anvilDepth(storm, offset, height).toConst()
+
+      heaped.assign(max(heaped, heapedDepth(storm, offset, height)))
+      anvil.assign(max(anvil, deep))
+      fibrous.assign(max(fibrous, deep.add(mostFibres(storm, offset))))
+      top.assign(max(top, columnTop(storm, offset, 1)))
     })
+    const isInside = heaped.greaterThan(-MOST_BILLOW_KILOMETERS).or(fibrous.greaterThan(0))
 
     return {
-      coverage: select(inside.greaterThan(0), float(1), float(0)).toConst(),
+      coverage: select(isInside, float(1), float(0)).toConst(),
       top: clamp(top.div(this.thicknessKilometers), 1e-3, 1).toConst(),
       heaping: float(1),
       // From smooth ice to billows over the tower's edge.
-      lumpiness: mix(float(ANVIL_LUMPINESS), float(1), saturate(heaped.mul(4))).toConst(),
+      lumpiness: mix(float(ANVIL_LUMPINESS), float(1), saturate(heaped.add(MOST_BILLOW_KILOMETERS))).toConst(),
       size: float(1),
       upNoise: drifted.normalize().toConst(),
+      insideKilometers: max(heaped, anvil).toConst(),
     } as unknown as CloudEnvelope
   }
 
-  override cloudAt(textures: CloudNoiseTextures, { noisePoint, footprintKilometers }: CloudPoint): Float {
-    const drifted = noisePoint.sub(this.seedOffset.zxy.mul(VOLUME_SHAPE_TILE_KILOMETERS)).toConst() as unknown as Vec3
-    const shape = float(0).toVar()
-    const contrast = float(TOWER_CONTRAST).toVar()
-    const erosion = float(TOWER_EROSION).toVar()
+  override cloudAt(textures: CloudNoiseTextures, { noisePoint, height: layerHeight, footprintKilometers }: CloudPoint): Float {
+    const drifted = this.stormPoint(noisePoint)
+    const heaped = float(-1e3).toVar()
+    const anvil = float(-1e3).toVar()
+    const billowSize = float(0).toVar()
     // In the storm's own axes, so that its billows travel with it.
     const billowPoint = vec3(0).toVar()
-    const density = float(0).toVar()
+    const anvilPoint = vec3(0).toVar()
+    const base = float(0).toVar()
 
-    this.eachStorm(drifted, point => {
-      const { storm, across, height } = point
-      const heaped = max(towerShape(point), flankShape(point)).toConst()
-      const anvil = anvilShape(point).toConst()
-      const best = max(heaped, anvil)
+    const fibres = float(0).toVar()
 
-      If(best.greaterThan(shape), () => {
-        shape.assign(best)
-        const isAnvil = heaped.lessThanEqual(0).toConst()
-        const drawnOut = storm.downwind.mul(dot(across, storm.downwind).mul(1 / ANVIL_STRETCH - 1))
+    this.eachStorm(drifted, (point, storm, offset) => {
+      const deepInTowers = heapedDepth(storm, offset, point.height).toConst()
+      const deepInAnvil = anvilDepth(storm, offset, point.height).toConst()
+      const own = point.across.add(storm.up.mul(point.height.sub(storm.billowRise))).toConst()
 
-        contrast.assign(select(isAnvil, float(ANVIL_CONTRAST), float(TOWER_CONTRAST)))
-        erosion.assign(select(isAnvil, float(ANVIL_EROSION), float(TOWER_EROSION)))
-        billowPoint.assign(across.add(select(isAnvil, drawnOut, vec3(0))).add(storm.up.mul(height.sub(storm.billowRise))))
+      If(deepInTowers.greaterThan(heaped), () => {
+        heaped.assign(deepInTowers)
+        billowPoint.assign(own)
+        billowSize.assign(saturate(storm.radius.div(3)))
       })
-    })
-    If(shape.greaterThan(0), () => {
-      const billows = (tileKilometers: number): Float => {
-        const lumps = texture3D(textures.shape, billowPoint.div(tileKilometers).add(this.evolution.mul(0.5))).level(float(0)).r
-        const shown = saturate(
-          float(tileKilometers * NOISE_FADE_TILE_SHARE)
-            .div(footprintKilometers)
-            .sub(1),
+      If(deepInAnvil.greaterThan(anvil), () => {
+        anvil.assign(deepInAnvil)
+        fibres.assign(mostFibres(storm, offset))
+        anvilPoint.assign(
+          own.add(storm.downwind.mul(dot(point.across, storm.downwind).mul(1 / ANVIL_STRETCH - 1))).sub(storm.up.mul(point.height.mul(1 - ANVIL_FLATTENING))),
         )
+      })
+      base.assign(max(base, saturate(point.height.div(BASE_SOFTNESS_KILOMETERS))))
+    })
+    const density = float(0).toVar()
+    const read = (noise: CloudNoiseTextures['shape'], point: Vec3, tileKilometers: number, mean: number): Float => {
+      const shown = saturate(
+        float(tileKilometers * NOISE_FADE_TILE_SHARE)
+          .div(footprintKilometers)
+          .sub(1),
+      )
 
-        return mix(float(SHAPE_NOISE_MEAN), lumps, shown) as unknown as Float
-      }
-      const lumps = mix(billows(SMALL_BILLOW_TILE_KILOMETERS), billows(LARGE_BILLOW_TILE_KILOMETERS), LARGE_BILLOW_SHARE)
+      return texture3D(noise, point.div(tileKilometers)).level(float(0)).r.sub(mean).mul(shown) as unknown as Float
+    }
 
-      density.assign(max(shape.sub(float(1).sub(lumps).mul(erosion)).mul(contrast), 0))
+    If(heaped.greaterThan(-MOST_BILLOW_KILOMETERS), () => {
+      const large = read(textures.shape, billowPoint as unknown as Vec3, LARGE_BILLOW_TILE_KILOMETERS, SHAPE_NOISE_MEAN).toConst()
+      const middle = read(textures.detail, billowPoint as unknown as Vec3, MIDDLE_BILLOW_TILE_KILOMETERS, DETAIL_NOISE_MEAN)
+      const pushed = large.mul(LARGE_BILLOW_KILOMETERS).add(middle.mul(MIDDLE_BILLOW_KILOMETERS)).mul(billowSize)
+      const underCeiling = saturate(float(1).sub(layerHeight).mul(this.thicknessKilometers).div(CEILING_KILOMETERS))
+
+      density.assign(max(heaped.add(min(pushed, underCeiling.mul(MOST_BILLOW_KILOMETERS))).div(TOWER_EDGE_KILOMETERS), 0))
+    })
+    If(anvil.add(fibres).greaterThan(0).and(density.lessThan(1)), () => {
+      const pushed = read(textures.shape, anvilPoint as unknown as Vec3, LARGE_BILLOW_TILE_KILOMETERS, SHAPE_NOISE_MEAN)
+
+      density.assign(max(density, anvil.add(min(pushed.mul(ANVIL_LUMP_KILOMETERS), fibres)).div(ANVIL_EDGE_KILOMETERS)))
     })
 
-    return density as unknown as Float
+    return density.mul(base) as unknown as Float
+  }
+
+  /** The point of the storms' axes a noise point of the march was made from. */
+  protected stormPoint(noisePoint: Vec3): Vec3 {
+    return noisePoint.sub(this.seedOffset.zxy.mul(VOLUME_SHAPE_TILE_KILOMETERS)).toConst() as unknown as Vec3
+  }
+
+  /** How deep in the storms' plain shapes a point is, kilometres. */
+  protected depthAt(point: Vec3): Float {
+    const depth = float(-1e3).toVar()
+
+    this.eachStorm(point, ({ height }, storm, offset) => {
+      depth.assign(max(depth, max(heapedDepth(storm, offset, height), anvilDepth(storm, offset, height))))
+    })
+
+    return depth as unknown as Float
+  }
+
+  /** Through the plain shapes on the way to the light, which comes in by a tower's side as well as by its top. */
+  override lightPath({ noisePoint }: { noisePoint: Vec3 }, direction: Vec3): Float {
+    const from = this.stormPoint(noisePoint)
+    const path = float(0).toVar()
+
+    for (const [at, length] of LIGHT_PATH_SAMPLES) {
+      If(path.lessThan(LONGEST_LIGHT_PATH_KILOMETERS), () => {
+        path.addAssign(saturate(this.depthAt(from.add(direction.mul(at)).toConst() as unknown as Vec3).add(0.3)).mul(length))
+      })
+    }
+
+    return min(path, LONGEST_LIGHT_PATH_KILOMETERS) as unknown as Float
+  }
+
+  /** The sky lights a tower's sides too: what dims it is how far inside the cloud the point is. */
+  override skyPath({ insideKilometers }: CloudEnvelope): Float {
+    return max((insideKilometers ?? float(0)).add(0.2), 0) as unknown as Float
   }
 
   override rainAt(drifted: Vec3): CloudRain {
     const rain = float(0).toVar()
 
-    this.eachStorm(drifted, ({ storm, flank }) => {
+    this.eachStorm(drifted, ({ flank }, storm) => {
       rain.assign(max(rain, storm.rain.mul(exp(flank.mul(-1.5)))))
     })
     // Thinned to none two radii out.
@@ -204,42 +272,54 @@ export class StormShading extends CloudShading {
   }
 
   override cloudySpan(cameraKilometers: Vec3, direction: Vec3, span: CloudSpan): CloudSpan {
-    return this.narrow(cameraKilometers, direction, span, ({ reach }) => reach)
+    const first = float(1e9).toVar()
+    const last = float(span.start).toVar()
+
+    Loop(this.storms.count, ({ i }) => {
+      const storm = this.stormAt(i as unknown as Node<'int'>)
+      const ray = rayAgainst(cameraKilometers, direction, storm)
+      const meet = (radius: Float, from: Float, to: Float): void => {
+        const { enter, leave } = ray(radius, from, to)
+        const near = max(enter, span.start).toConst()
+        const far = min(leave, span.end).toConst()
+
+        If(far.greaterThan(near), () => {
+          first.assign(min(first, near))
+          last.assign(max(last, far))
+        })
+      }
+
+      // The towers, then the anvil in the part of the sky it takes up: a ray to a tower's side does not cross 50 km of clear air under the anvil.
+      meet(
+        max(storm.radius.mul(TOWERS_REACH), storm.rainDrift.abs().add(storm.radius.mul(SHOULDER_REACH))).add(MOST_BILLOW_KILOMETERS) as unknown as Float,
+        float(-1) as unknown as Float,
+        highestBillow(storm),
+      )
+      If(storm.anvilThickness.greaterThan(0), () => {
+        meet(storm.reach, storm.anvilTop.sub(storm.anvilThickness.mul(2.1)).sub(1) as unknown as Float, storm.anvilTop.add(1) as unknown as Float)
+      })
+    })
+
+    return { start: min(first, last), end: last } as unknown as CloudSpan
   }
 
-  override rainySpan(cameraKilometers: Vec3, direction: Vec3, span: CloudSpan): CloudSpan {
-    return this.narrow(cameraKilometers, direction, span, ({ radius, rainDrift }) => radius.mul(2).add(rainDrift.abs()) as unknown as Float)
-  }
-
-  /** The part of `span` from the first storm's upright cylinder of radius `radiusOf` to the last's; empty where the ray misses them. */
-  protected narrow(cameraKilometers: Vec3, direction: Vec3, { start, end }: CloudSpan, radiusOf: (storm: StormNodes) => Float): CloudSpan {
-    // Where no storm is met, from `start` to `start`: nothing to march.
+  override rainySpan(cameraKilometers: Vec3, direction: Vec3, { start, end }: CloudSpan): CloudSpan {
     const first = float(1e9).toVar()
     const last = float(start).toVar()
 
     Loop(this.storms.count, ({ i }) => {
       const storm = this.stormAt(i as unknown as Node<'int'>)
-      const radius = radiusOf(storm)
-      const offset = cameraKilometers.sub(storm.foot).toConst()
-      const from = offset.sub(storm.up.mul(dot(offset, storm.up))).toConst()
-      const along = direction.sub(storm.up.mul(dot(direction, storm.up))).toConst()
-      // Straight up or down, the ray stays on one side.
-      const squared = max(dot(along, along), 1e-9).toConst()
-      const half = dot(from, along).toConst()
-      const discriminant = half
-        .mul(half)
-        .sub(squared.mul(dot(from, from).sub(radius.mul(radius))))
-        .toConst()
+      const { enter, leave } = rayAgainst(cameraKilometers, direction, storm)(
+        storm.radius.mul(2).add(storm.rainDrift.abs()) as unknown as Float,
+        float(-1e3) as unknown as Float,
+        float(1e3) as unknown as Float,
+      )
+      const near = max(enter, start).toConst()
+      const far = min(leave, end).toConst()
 
-      If(discriminant.greaterThan(0), () => {
-        const root = sqrt(discriminant).toConst()
-        const enter = max(half.negate().sub(root).div(squared), start).toConst()
-        const leave = min(root.sub(half).div(squared), end).toConst()
-
-        If(leave.greaterThan(enter), () => {
-          first.assign(min(first, enter))
-          last.assign(max(last, leave))
-        })
+      If(far.greaterThan(near), () => {
+        first.assign(min(first, near))
+        last.assign(max(last, far))
       })
     })
 
@@ -271,72 +351,35 @@ export class StormShading extends CloudShading {
       rain: state.y,
       billowRise: state.z,
       reach: state.w,
+      crosswind: cross(axis.xyz, downwind.xyz).toConst(),
     } as unknown as StormNodes
   }
 
-  /** Reads a point against each storm in turn. */
-  protected eachStorm(point: Vec3, visit: (stormPoint: StormPoint) => void): void {
+  /** Reads a point against each storm within reach in turn: the point in it, the storm, and where it stands from its foot, downwind and across, kilometres. */
+  protected eachStorm(point: Vec3, visit: (stormPoint: StormPoint, storm: StormNodes, offset: Node<'vec2'>) => void): void {
     Loop(this.storms.count, ({ i }) => {
       const storm = this.stormAt(i as unknown as Node<'int'>)
       const local = point.sub(storm.foot).toConst()
       const rise = dot(local, storm.up).toConst()
       const across = local.sub(storm.up.mul(rise)).toConst() as unknown as Vec3
-      const beside = (driftKilometers: Float, radiusKilometers: Float): Float => {
-        const offset = across.sub(storm.downwind.mul(driftKilometers)).toConst()
+      const squared = dot(across, across).toConst()
 
-        return dot(offset, offset)
-          .div(max(radiusKilometers.mul(radiusKilometers), 1e-6))
-          .toConst() as unknown as Float
-      }
-
-      visit({
-        storm,
-        across,
+      If(squared.lessThan(storm.reach.mul(storm.reach)), () => {
         // The Earth curves down from the plane at the foot.
-        height: rise.add(dot(across, across).div(2 * EARTH_RADIUS_KILOMETERS)).toConst() as unknown as Float,
-        tower: beside(float(0) as unknown as Float, storm.radius),
-        flank: beside(storm.rainDrift, storm.radius),
-        anvil: beside(storm.anvilDrift, storm.anvilRadius),
+        const height = rise.add(squared.div(2 * EARTH_RADIUS_KILOMETERS)).toConst() as unknown as Float
+        const offset = vec2(dot(across, storm.downwind), dot(across, storm.crosswind)).toConst() as unknown as Node<'vec2'>
+        const fromRain = offset.sub(vec2(storm.rainDrift, 0)).toConst()
+
+        visit(
+          {
+            across,
+            height,
+            flank: dot(fromRain, fromRain).div(storm.radius.mul(storm.radius)).toConst() as unknown as Float,
+          },
+          storm,
+          offset,
+        )
       })
     })
   }
-}
-
-/** How deep in a dome `heightKilometers` tall a point is, 1 at its middle and 0 at its edge: steep sides under a rounded, flat top. */
-const domeShape = (left: Float, squaredShare: Float, height: Float, heightKilometers: Float): Float => {
-  const rise = height.div(heightKilometers).toConst()
-  const squaredRise = rise.mul(rise).toConst()
-
-  return left
-    .sub(squaredShare.mul(rise.mul(DOME_TAPER).add(1)))
-    .sub(squaredRise.mul(squaredRise))
-    .mul(saturate(height.div(BASE_SOFTNESS_KILOMETERS))) as unknown as Float
-}
-
-const towerShape = ({ storm, tower, height }: StormPoint): Float => domeShape(storm.strength, tower, height, storm.top)
-
-const flankShape = ({ storm, flank, height }: StormPoint): Float => domeShape(storm.rain, flank, height, storm.top.mul(FLANK_HEIGHT_SHARE) as unknown as Float)
-
-/** The same in the anvil: a lens, flatter above its widest level than below. */
-const anvilShape = ({ storm, anvil, height }: StormPoint): Float => {
-  const above = height.sub(storm.anvilTop.sub(storm.anvilThickness.mul(ANVIL_UPPER_SHARE))).toConst()
-  const reach = max(storm.anvilThickness.mul(select(above.greaterThan(0), float(ANVIL_UPPER_SHARE), float(1 - ANVIL_UPPER_SHARE))), 1e-3)
-  const share = above.div(reach).toConst()
-
-  return float(1).sub(anvil).sub(share.mul(share)) as unknown as Float
-}
-
-/** How high the storm's cloud stands over the layer's base at a point's column, kilometres. */
-const columnTop = ({ storm, tower, flank, anvil }: StormPoint): Float => {
-  const dome = (left: Float, share: Float, heightKilometers: Float): Float => sqrt(sqrt(saturate(left.sub(share)))).mul(heightKilometers) as unknown as Float
-  const spread = select(
-    anvil.lessThan(1).and(storm.anvilThickness.greaterThan(0)),
-    storm.anvilTop.sub(storm.anvilThickness.mul(ANVIL_UPPER_SHARE).mul(float(1).sub(sqrt(saturate(float(1).sub(anvil)))))),
-    float(0),
-  )
-
-  return max(
-    spread,
-    max(dome(storm.strength, tower, storm.top), dome(storm.rain, flank, storm.top.mul(FLANK_HEIGHT_SHARE) as unknown as Float)),
-  ) as unknown as Float
 }

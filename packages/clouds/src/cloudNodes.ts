@@ -171,6 +171,8 @@ export interface CloudEnvelope {
   size: Node<'float'>
   /** Up at the point, in the drifted noise: the cells are read down their columns, at the layer's base. */
   upNoise: Node<'vec3'>
+  /** How deep inside its cloud the point is, kilometres, from a field that knows its clouds' shapes. */
+  insideKilometers?: Node<'float'>
 }
 
 /**

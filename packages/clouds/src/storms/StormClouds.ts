@@ -12,14 +12,14 @@ export type StormCloudSettings = Pick<CloudSettings, 'altitudeMeters' | 'thickne
 /** What `new StormClouds(...)` takes: the settings plus the plugin's name, quality and noise worker, read once. */
 export interface StormCloudOptions extends StormCloudSettings, Pick<CloudOptions, 'name' | 'quality' | 'highestQuality' | 'createNoiseWorker'> {}
 
-const STORM_DEFAULTS = { altitudeMeters: 1000, thicknessMeters: 12_000, densityScale: 1.5, showerVisibilityMeters: 1500 } as const satisfies CloudSettings
+const STORM_DEFAULTS = { altitudeMeters: 1000, thicknessMeters: 13_000, densityScale: 1.5, showerVisibilityMeters: 1500 } as const satisfies CloudSettings
 /** What a layer of storms has no use for, set so that the clouds' shaders take their shortest way. */
 const STORM_FIXED = { coverage: 1, cloudType: 'cumulus', windMetersPerSecond: 0 } as const satisfies CloudSettings
 
 /**
  * A cloud layer of storms that you place, each with its tower, anvil and rain, as a plugin beside `Clouds` (its other cloud,
  * in front of or behind them by distance). Empty, it costs nothing. `altitudeMeters` (1000 by default) is the storms'
- * base and `thicknessMeters` (12 000) the room above it: the thinner, the finer the steps. In React, `<StormClouds>`.
+ * base and `thicknessMeters` (13 000) the room above it: the thinner, the finer the steps. In React, `<StormClouds>`.
  *
  * @example
  * import { StormClouds } from '@earthkit/clouds'

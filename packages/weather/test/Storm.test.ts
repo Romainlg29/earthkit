@@ -48,11 +48,11 @@ const installed = (options: Partial<StormOptions> = {}) => {
 }
 
 it('rounds its overshoot off under its layer’s ceiling, which would cut it flat', () => {
-  const { storm, cloud, turn } = installed()
+  const { storm, cloud, turn } = installed({ position: OKLAHOMA, topMeters: 13_500 })
 
   turn(1500)
-  expect(storm.inspect().topMeters).toBeGreaterThan(13_000)
-  expect(cloud.topMeters).toBe(13_000)
+  expect(storm.inspect().topMeters).toBeGreaterThan(14_000)
+  expect(cloud.topMeters).toBe(14_000)
 })
 
 it('asks for a frame more as it changes or goes, and with a date of its own for none while nothing does', () => {
