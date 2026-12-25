@@ -2423,6 +2423,13 @@ storm is read for the noise, whatever their number. Each ray is narrowed to the 
 and not in the 12 km of clear air around, and the volume may reach 400 km: past the 50 km of a layer, a height field would fill the air under an anvil. Not
 timed on a GPU.
 
+### Weather: storms that live
+
+`Storm` (`@earthkit/weather`) sets one `CloudStorm` from its age alone (`stormAtAge`, a pure function), so scrubbing the date back gives the same storm. Its stages are Byers
+and Braham's. The tower climbs at half its updraft's speed, as a thermal does; it overshoots the tropopause by the updraft over the stratosphere's buoyancy frequency
+(25 m/s: 1.25 km); it flashes as Price and Rind's `3.44e-5 H^4.9` a minute; its anvil spreads at 10 m/s and is held over its tower (half its radius at most
+downwind). The half hour it takes to fade, the anvil's hour and its 10 m/s are estimates. The flashes run in real time, thinned from the rate at its height.
+
 ### Clouds: silhouettes
 
 The clouds are drawn at a third or half of the resolution, each ray up to the scene's depth. Blended across an object's edge, the

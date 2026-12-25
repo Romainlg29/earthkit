@@ -24,7 +24,7 @@ import {
 } from '../lightning.js'
 import { buildLightningChannel } from '../lightningChannel.js'
 import { withoutUndefined } from '../precipitation.js'
-import { type LightningDischarge, type LightningEventMap, type LightningThunder, ThunderQueue } from '../thunder.js'
+import { type LightningDischarge, type LightningEventMap, type LightningListener, type LightningThunder, ThunderQueue } from '../thunder.js'
 import { shareBelowCeiling } from './ceiling.js'
 import { LightningBolt } from './lightningBolt.js'
 import { LightningGlow } from './lightningGlow.js'
@@ -76,9 +76,6 @@ const flashRandom = (seed: number, flash: number, salt: number): number => {
 
   return ((mixed ^ (mixed >>> 16)) >>> 0) / 4294967296
 }
-
-/** What `Lightning.addEventListener` calls: the event, with its `type`. */
-export type LightningListener<Type extends keyof LightningEventMap> = (event: LightningEventMap[Type] & { readonly type: Type }) => void
 
 /** A place in radians and metres above the ellipsoid, in the globe's world axes. */
 const earthCentered = (longitude: number, latitude: number, heightMeters: number): Vector3 => {

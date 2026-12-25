@@ -51,4 +51,7 @@ export {
   type LightningSettings,
 } from './lightning.js'
 export { buildLightningChannel, type LightningChannel, type LightningChannelOptions } from './lightningChannel.js'
-export { SPEED_OF_SOUND_METERS_PER_SECOND, type LightningDischarge, type LightningEventMap, type LightningThunder } from './thunder.js'
+export { SPEED_OF_SOUND_METERS_PER_SECOND, type LightningDischarge, type LightningEventMap, type LightningListener, type LightningThunder } from './thunder.js'
+export { Storm, type StormInspection, type StormOptions } from './storms/Storm.js'
+export { createStormAtAge, stormAtAge, type StormAtAge, type StormStage } from './storms/stormLife.js'
+export { resolveStormSettings, STORM_DEFAULTS, type ResolvedStormSettings, type StormSettings } from './storms/stormSettings.js'

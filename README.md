@@ -168,7 +168,7 @@ same texts.
 | [`@earthkit/boats`](packages/boats/skills) | `boats` |
 | [`@earthkit/clouds`](packages/clouds/skills) | `clouds`, `place-storms` |
 | [`@earthkit/scatter`](packages/scatter/skills) | `grass`, `scatter`, `scatter-objects`, `scatter-rendering` |
-| [`@earthkit/weather`](packages/weather/skills) | `weather` |
+| [`@earthkit/weather`](packages/weather/skills) | `weather`, `grow-storms` |
 | [`@earthkit/controls`](packages/controls/skills) | `custom-camera-controller` |
 | [`@earthkit/physics`](packages/physics/skills) | `ground-collision` |
 | [`@earthkit/postprocessing`](packages/postprocessing/skills) | `add-screen-effects` |

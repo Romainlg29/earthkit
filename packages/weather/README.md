@@ -14,6 +14,7 @@ turned into the settings of each part so that they agree:
 - [`@earthkit/clouds`](https://github.com/Romainlg29/earthkit/tree/master/packages/clouds): cover, type, height and drift;
 - [`@earthkit/water`](https://github.com/Romainlg29/earthkit/tree/master/packages/water): waves, gloss, whitecaps and foam;
 - the atmosphere: haze and ground fog;
+- thunderstorms that grow, rain, flash and die where you place them (`<Storm>`, in `<StormClouds>` of `@earthkit/clouds`);
 - rain, snow, lightning and drops on the lens (`@earthkit/weather/effects`, on [`@earthkit/postprocessing`](https://github.com/Romainlg29/earthkit/tree/master/packages/postprocessing)).
 
 ```sh
@@ -56,9 +57,9 @@ weather.createAtmosphereParameters() })`, then `weather.driveClouds(clouds)`, `w
 `weather.driveHaze(atmosphere)`, `weather.driveHeightFog(atmosphere)` and `weather.drivePrecipitation(new Precipitation())`; later `weather.setSettings(...)`
 updates them all.
 
-## Agent skill
+## Agent skills
 
-`weather`, in `skills/`: the setup, patterns and common mistakes, for coding agents and people.
+`weather` and `grow-storms`, in `skills/`: the setup, patterns and common mistakes, for coding agents and people.
 
 ## License
 
