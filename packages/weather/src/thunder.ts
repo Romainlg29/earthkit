@@ -39,6 +39,9 @@ export interface LightningEventMap {
   thunder: { thunder: LightningThunder }
 }
 
+/** What `addEventListener` of `Lightning` and `Storm` calls: the event, with its `type`. */
+export type LightningListener<Type extends keyof LightningEventMap> = (event: LightningEventMap[Type] & { readonly type: Type }) => void
+
 interface WaitingThunder {
   discharge: LightningDischarge
   channel: Line3

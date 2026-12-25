@@ -1,8 +1,9 @@
 import { useScreenEffect } from '@earthkit/postprocessing/react'
-import { useEffect, type Ref } from 'react'
+import type { Ref } from 'react'
 
 import { precipitationSettingsForWeather, lightningSettingsForWeather, lensDropletsSettingsForWeather } from '../Weather.js'
 import { definedProps, useOptionalWeather } from '../react/context.js'
+import { useLightningEvents } from '../react/useLightningEvents.js'
 import { LENS_DROPLETS_DEFAULTS } from '../lensDroplets.js'
 import { LIGHTNING_DEFAULTS } from '../lightning.js'
 import { PRECIPITATION_DEFAULTS } from '../precipitation.js'
@@ -80,24 +81,7 @@ export const Lightning = ({ ref, name, order, onFlash, onThunder, ...settings }:
 
   const lightning = useScreenEffect(() => new LightningImpl({ name, order, ...followed }), LIGHTNING_DEFAULTS, followed, ref)
 
-  useEffect(() => {
-    if (onFlash === undefined) return
-
-    const listener = ({ discharge }: { discharge: LightningDischarge }): void => onFlash(discharge)
-
-    lightning.addEventListener('flash', listener)
-
-    return () => lightning.removeEventListener('flash', listener)
-  }, [lightning, onFlash])
-  useEffect(() => {
-    if (onThunder === undefined) return
-
-    const listener = ({ thunder }: { thunder: LightningThunder }): void => onThunder(thunder)
-
-    lightning.addEventListener('thunder', listener)
-
-    return () => lightning.removeEventListener('thunder', listener)
-  }, [lightning, onThunder])
+  useLightningEvents(lightning, onFlash, onThunder)
 
   return null
 }

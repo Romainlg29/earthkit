@@ -59,7 +59,7 @@ const SECTIONS: Section[] = [
   { packageFolder: 'physics', section: 'physics', packageName: '@earthkit/physics', order: ['ground-collision'] },
   { packageFolder: 'clouds', section: 'clouds', packageName: '@earthkit/clouds', order: ['clouds', 'place-storms'] },
   { packageFolder: 'scatter', section: 'scatter', packageName: '@earthkit/scatter', order: ['scatter', 'scatter-rendering', 'scatter-objects', 'grass'] },
-  { packageFolder: 'weather', section: 'weather', packageName: '@earthkit/weather', order: ['weather'] },
+  { packageFolder: 'weather', section: 'weather', packageName: '@earthkit/weather', order: ['weather', 'grow-storms'] },
   { packageFolder: 'controls', section: 'controls', packageName: '@earthkit/controls', order: ['custom-camera-controller'] },
   { packageFolder: 'postprocessing', section: 'postprocessing', packageName: '@earthkit/postprocessing', order: ['add-screen-effects'] },
   { packageFolder: 'baked-atmosphere', section: 'baked-atmosphere', packageName: '@earthkit/baked-atmosphere', order: ['use-baked-atmosphere'] },

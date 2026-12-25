@@ -62,7 +62,7 @@ instead.
   quadtree of blade chunks around the camera on a `GroundPlane`, stood on the terrain by a top-down map, and a meadow shading past them. Ships its skill in `packages/scatter/skills/`.
 - `packages/weather`: `@earthkit/weather`, one weather setting (cloud cover, wind, haze, fog, rain or snow, from presets)
   mapped onto the public settings of `@earthkit/clouds`, `@earthkit/water`, `AtmosphereParameters.fromAerosol` and the
-  height fog; installs nothing. Its rain and snow, lightning and lens droplets are `ScreenEffect`s in `src/effects` (`@earthkit/weather/effects`,
+  height fog; the weather installs nothing. Its `Storm` (`src/storms`) gives one storm of `@earthkit/clouds`' `StormClouds` a life. Its rain and snow, lightning and lens droplets are `ScreenEffect`s in `src/effects` (`@earthkit/weather/effects`,
   `@earthkit/postprocessing` an optional peer).
   Ships its skill in `packages/weather/skills/`.
 - `packages/controls`: `@earthkit/controls`, camera controllers on the public `CameraController` interface:
