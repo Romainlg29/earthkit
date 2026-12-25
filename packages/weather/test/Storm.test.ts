@@ -93,6 +93,16 @@ it('asks for its flashes’ frames only at the ages that have some, until the la
   expect(frames).toBeLessThan(5000)
 })
 
+it('is at rest once turned back to its first moment, though it had just flashed', () => {
+  const { storm, step, turn } = installed({ date: new Date(0) })
+
+  turn(1500)
+  while (storm.inspect().flashes === 0) step(0.2)
+
+  turn(0)
+  expect(step(0.016)).toBe(false)
+})
+
 it('asks for a frame when put back, and goes on after one that took too long', () => {
   const dated = installed({ date: new Date(0), ageSeconds: 1500, lightning: 0 })
 

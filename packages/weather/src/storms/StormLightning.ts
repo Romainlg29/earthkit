@@ -88,6 +88,7 @@ export class StormLightning {
 
   /** The storm is out of sight: no light, and nothing of it is heard. */
   clear(): void {
+    this.flash = null
     this.flashLight.illuminance.setScalar(0)
     this.thunder.clear()
   }
