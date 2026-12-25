@@ -83,7 +83,7 @@ interface HeapedShadowPoint {
 
 /**
  * The share of the light the heaped clouds hold back: that of the single cloud over the point or, where the texel is too wide to hold one,
- * the average over the clouds and the gaps, so the ground is as bright on either side of the line where the map's two cascades meet.
+ * the average over the clouds and the gaps, so the ground is about as bright on either side of the line where the map's two cascades meet.
  */
 const heapedShade = (
   shading: CloudShading,

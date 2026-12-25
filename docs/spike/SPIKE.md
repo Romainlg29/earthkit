@@ -2557,7 +2557,9 @@ quality's four or six; only where a sheet turns into heaped clouds are both read
 
 A texel over 0.9 km wide starts to blur the clouds, and one of 1.8 km holds none: there the shade is the clouds' average, their cover (less 0.035
 for the soft rims) of a full shadow. The map's far cascade is that coarse from about 5 km up, and the flat layer's core in its place left a
-square of separate shadows around the camera in a dark field. Past the volume's reach (50 km) the view still draws the core in full,
+square of separate shadows around the camera in a dark field. The mean light then stays within about 0.03 up to texels of 2 km (worked out,
+not measured on screen), and within 0.12 at 8 km, seen from over 10 km up, where the cover's own noise blurs. Small cumulus are met at the
+height of tall ones, so a sun at 20° still drops their shadows up to a kilometre off. Past the volume's reach (50 km) the view still draws the core in full,
 over a lighter shadow. Placed storms, stratus and a layer without a volume keep the flat layer's shadow.
 
 ### Clouds: the far layer's domes
