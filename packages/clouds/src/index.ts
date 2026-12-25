@@ -25,6 +25,8 @@ export {
 } from './cloudSettings.js'
 export { Clouds } from './Clouds.js'
 export { CloudFlash } from './cloudFlashes.js'
+export { CloudStorm } from './storms/CloudStorm.js'
+export { StormClouds, type StormCloudOptions, type StormCloudSettings } from './storms/StormClouds.js'
 export { CloudProbe, type CloudProbeReading } from './cloudProbe.js'
 export { type CloudTransmittanceAlongRay, type CloudTransmittanceOptions } from './cloudTransmittance.js'
 export { type CloudViewNodes } from './cloudNodes.js'

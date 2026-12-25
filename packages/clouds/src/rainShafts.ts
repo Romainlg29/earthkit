@@ -15,17 +15,12 @@ import type { CloudShading } from './cloudShading.js'
 
 /** Samples along a ray under the base: the shafts are kilometres wide, so a few, dithered and rebuilt over frames, find them. */
 const SHAFT_STEPS = 10
-/** How far from the camera shafts are drawn, kilometres: beyond, the haze has hidden them. */
-const SHAFT_RANGE_KILOMETERS = 40
 /** Where the rain ends without a ground, kilometres under the ellipsoid: below any ocean, which lies up to 107 m under it (south of India). */
 const LOWEST_SEA_KILOMETERS = 0.11
 /** A scene farther than this is the sky, kilometres. */
 const SKY_KILOMETERS = 1e8
 /** The cloud field is read this coarse under the base, kilometres a pixel: cells, not their small lumps, rain. */
 const SHAFT_FOOTPRINT_KILOMETERS = 0.4
-/** The cloud's density over which it rains, and where the rain is at its heaviest. */
-const RAIN_DENSITY_START = 0.25
-const RAIN_DENSITY_FULL = 0.6
 /** The streaks' width across, kilometres, and how much they stretch down the fall. */
 const STREAK_KILOMETERS = 0.6
 const STREAK_STRETCH = 6
@@ -67,9 +62,15 @@ export const rainShafts = (shading: CloudShading, { view, direction, sceneKilome
     If(shading.showerExtinction.greaterThan(0).and(scaledOffsetBase.lessThan(0)).and(visibility.greaterThan(0)), () => {
       const base = shellCrossing(scaledCameraBase, scaledOffsetBase, direction.mul(shading.inverseBaseRadii))
       // Upwards it meets the base; downwards the ground, the scene.
-      const reach = min(select(base.hits, base.far, float(SHAFT_RANGE_KILOMETERS)), SHAFT_RANGE_KILOMETERS)
+      const reach = min(select(base.hits, base.far, float(shading.rainRangeKilometers)), shading.rainRangeKilometers)
       // Until the ground there has loaded, the lowest sea stands for it: carried on underground, the rain paled that part of the view.
-      const end = min(select(sceneKilometers.lessThan(SKY_KILOMETERS), sceneKilometers, seaLevelKilometers(shading, view, direction)), reach).toConst()
+      const groundOrBase = min(select(sceneKilometers.lessThan(SKY_KILOMETERS), sceneKilometers, seaLevelKilometers(shading, view, direction)), reach).toConst()
+      const span = shading.rainySpan(cameraKilometers, direction, {
+        start: float(0) as unknown as Node<'float'>,
+        end: groundOrBase as unknown as Node<'float'>,
+      })
+      const start = span.start.toConst()
+      const reachKilometers = max(span.end.sub(start), 0).toConst()
       const lit = shaftLight(shading, cameraKilometers, atmosphere)
       const transmittance = float(1).toVar()
       const radiance = vec3(0).toVar()
@@ -83,15 +84,14 @@ export const rainShafts = (shading: CloudShading, { view, direction, sceneKilome
       Loop(loopBound(SHAFT_STEPS), ({ i }) => {
         // Closer together near the camera, where the shafts are wide on the screen; far off the haze softens them.
         const share = float(i).add(jitter).div(SHAFT_STEPS).toConst()
-        const along = end.mul(share).mul(share).toConst()
-        const stride = end.mul(share.mul(2 / SHAFT_STEPS)).toConst()
+        const along = start.add(reachKilometers.mul(share).mul(share)).toConst()
+        const stride = reachKilometers.mul(share.mul(2 / SHAFT_STEPS)).toConst()
         const point = cameraKilometers.add(direction.mul(along)).toConst()
         // Straight up onto the base and the mid-height shell: close enough over a few kilometres of fall.
         const above = point.div(length(point.mul(shading.inverseBaseRadii))).toConst()
         const fall = saturate(length(above.sub(point)).div(shading.baseKilometers)).toConst()
         const middle = point.div(length(point.mul(shading.inverseRadii)))
-        const core = shading.cloudField(shading.driftedPoint(middle), coverage, footprint, octaves).toConst()
-        const rain = smoothstep(RAIN_DENSITY_START, RAIN_DENSITY_FULL, core)
+        const { core, rain } = shading.rainAt(shading.driftedPoint(middle), coverage, footprint, octaves)
         // Across the streaks every `STREAK_KILOMETERS`, down the fall `STREAK_STRETCH` times slower.
         const fallKilometers = fall.mul(shading.baseKilometers)
         const up = above.normalize()

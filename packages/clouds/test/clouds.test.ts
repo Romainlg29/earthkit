@@ -137,7 +137,7 @@ describe('settings', () => {
     expect(resolveCloudState({ cloudType: 'stratus' }).cloudType).toBe('stratus')
     expect(() => resolveCloudState({ shadows: 'yes' as unknown as boolean })).toThrow(/shadows must be true or false/)
     expect(() => resolveCloudState({ windFollowsDate: 1 as unknown as boolean })).toThrow(/windFollowsDate must be true or false/)
-    expect(() => resolveCloudState({ thicknessMeters: -1 })).toThrow(/thicknessMeters must be between 0 \(a flat sheet\) and 10000/)
+    expect(() => resolveCloudState({ thicknessMeters: -1 })).toThrow(/thicknessMeters must be between 0 \(a flat sheet\) and 20000/)
     expect(() => resolveCloudState({ cloudSizeMeters: 100 })).toThrow(/cloudSizeMeters must be at least 500/)
     expect(() => resolveCloudState({ weatherSizeMeters: 10_000, cloudSizeMeters: 20_000 })).toThrow(/weatherSizeMeters must be at least cloudSizeMeters/)
     expect(() => new Clouds({ name: '' })).toThrow(/non-empty `name`/)

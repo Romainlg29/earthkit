@@ -90,6 +90,12 @@ export const EXPECTATIONS = {
     ['and leaves none of its light behind (under 2 levels)', Math.abs(result.flash.after) < 2],
     ['rain stops at sea level where no ground has loaded (the foot of the picture over 5 warmer than the horizon; 10, and 1 before)', result.rainWarmth > 5],
   ],
+  'clouds, placed storm': result => [
+    ['the tower and the anvil stand over the horizon (their pixels change over 60 %; 96 and 89)', result.tower > 0.6 && result.anvil > 0.6],
+    ['with clear air under the rim of the anvil (under 5 % changed)', result.underRim < 0.05],
+    ['its shadow falls on the ground (over 50 % changed)', result.shadow > 0.5],
+    ['the storm gone, the sky and the ground are as before (under 2 %)', result.after < 0.02],
+  ],
   'clouds, in motion': result => [
     ['clouds keep their edges in flight (under 800 pixels off the picture at rest; 164 to 225, and 2,123 before)', result.changed < 800],
     ['a turn leaves no dots of cloud on an object before them (under 10 pixels; 3, and 76 before)', result.crossPixels > 1000 && result.cloudOnCross < 10],

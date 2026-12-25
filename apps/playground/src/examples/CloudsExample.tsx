@@ -1,6 +1,6 @@
 import type { Earth as EarthImpl } from '@earthkit/globe'
 import { Imagery, MapStyleSource } from '@earthkit/globe/react'
-import { CloudCoverageMap, detectCloudQuality, type CloudQuality, type CloudType, type Clouds as CloudsImpl } from '@earthkit/clouds'
+import { CloudCoverageMap, StormClouds, detectCloudQuality, type CloudQuality, type CloudType, type Clouds as CloudsImpl } from '@earthkit/clouds'
 import { CloudCoverageSource, Clouds, CloudShadows } from '@earthkit/clouds/react'
 import { useEffect, useMemo, useState } from 'react'
 
@@ -13,6 +13,7 @@ declare global {
   interface Window {
     clouds?: CloudsImpl
     CloudCoverageMap?: typeof CloudCoverageMap
+    StormClouds?: typeof StormClouds
   }
 }
 
@@ -125,6 +126,7 @@ export const CloudsExample = () => {
 
     window.clouds = clouds // the browser checks read clouds.state
     window.CloudCoverageMap = CloudCoverageMap // and give it coverage maps
+    window.StormClouds = StormClouds // or storms
   }, [clouds])
 
   return (

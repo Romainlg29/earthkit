@@ -166,7 +166,7 @@ same texts.
 | [`@earthkit/terrain-style`](packages/terrain-style/skills) | `style-terrain` |
 | [`@earthkit/water`](packages/water/skills) | `rivers-and-lakes`, `water` |
 | [`@earthkit/boats`](packages/boats/skills) | `boats` |
-| [`@earthkit/clouds`](packages/clouds/skills) | `clouds` |
+| [`@earthkit/clouds`](packages/clouds/skills) | `clouds`, `place-storms` |
 | [`@earthkit/scatter`](packages/scatter/skills) | `grass`, `scatter`, `scatter-objects`, `scatter-rendering` |
 | [`@earthkit/weather`](packages/weather/skills) | `weather` |
 | [`@earthkit/controls`](packages/controls/skills) | `custom-camera-controller` |
