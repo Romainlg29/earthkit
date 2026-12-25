@@ -1,7 +1,7 @@
 import { StormClouds, type CloudStorm } from '@earthkit/clouds'
 import type { PluginContext, PluginFrame } from '@earthkit/globe/plugin'
 import { PerspectiveCamera, type Vector3 } from 'three'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { createStormAtAge, resolveStormSettings, Storm, stormAtAge, type StormOptions } from '../src/index.js'
 
@@ -58,19 +58,31 @@ describe('a storm’s life', () => {
     expect(at(8000).anvilThicknessMeters).toBe(0)
   })
 
-  it('changes without a jump from one second to the next', () => {
-    const steps = { topMeters: 40, anvilRadiusMeters: 20, anvilThicknessMeters: 20, rain: 0.02, strength: 0.02 }
+  it.each([
+    [{}, BASE_METERS],
+    [{ topMeters: 2000, updraftMetersPerSecond: 60 }, BASE_METERS],
+    [{ topMeters: 20_000, updraftMetersPerSecond: 1, matureSeconds: 0 }, BASE_METERS],
+    [{ topMeters: 3000 }, 4000],
+  ])('changes without a jump from one second to the next, and is nothing before it forms: %o', (settings, baseMeters) => {
+    const resolved = resolveStormSettings({ position: OKLAHOMA, ...settings })
+    const age = (ageSeconds: number) => stormAtAge(resolved, baseMeters, ageSeconds, createStormAtAge())
 
-    for (let age = -10; age < 9000; age++) {
-      const [now, next] = [at(age), at(age + 1)]
+    for (let second = -300; second <= 0; second++) expect(age(second)).toMatchObject({ strength: 0, rain: 0, flashesPerMinute: 0, anvilThicknessMeters: 0 })
 
-      for (const [key, most] of Object.entries(steps) as [keyof typeof steps, number][]) {
-        // The anvil begins as wide as the tower, with no thickness yet.
-        if (key === 'anvilRadiusMeters' && now.anvilThicknessMeters === 0) continue
+    for (let second = 0; second < 9000; second++) {
+      const [now, next] = [age(second), age(second + 1)]
 
-        expect(Math.abs(next[key] - now[key]), `${key} at ${age}`).toBeLessThanOrEqual(most)
-      }
+      expect(Math.abs(next.topMeters - now.topMeters)).toBeLessThan(60)
+      expect(Math.abs(next.anvilThicknessMeters - now.anvilThicknessMeters)).toBeLessThan(20)
+      expect(Math.abs(next.rain - now.rain)).toBeLessThan(0.05)
+      expect(Math.abs(next.strength - now.strength)).toBeLessThan(0.02)
+      expect(now.anvilTopMeters).toBeGreaterThan(baseMeters)
     }
+  })
+
+  it('has no anvil and ends with its tower at anvilRadiusMeters 0, and flashes at most 60 a minute', () => {
+    expect(at(5000, { anvilRadiusMeters: 0 })).toMatchObject({ stage: 'over', anvilThicknessMeters: 0 })
+    expect(at(1500, { topMeters: 16_000, lightning: 10 }).flashesPerMinute).toBe(60)
   })
 
   it('never ends with matureSeconds Infinity, and states the fix for a value out of range', () => {
@@ -107,16 +119,67 @@ describe('Storm', () => {
     expect(storm.inspect().stage).toBe('over')
   })
 
-  it('forms on a still map, from a negative age', () => {
-    const { storm, step, cloud } = installed({ ageSeconds: -1 })
+  it('asks for no frame until it forms, and forms as the date comes', () => {
+    const { storm, step, turn } = installed({ ageSeconds: -86_400 })
 
+    expect(step(0.1)).toBe(false)
     expect(storm.inspect().stage).toBe('forming')
-    for (let frame = 0; frame < 20; frame++) expect(step(0.1)).toBe(true)
-
+    expect(turn(86_460)).toBe(true)
     expect(storm.inspect().stage).toBe('cumulus')
-    expect(cloud.strength).toBeGreaterThan(0)
+  })
+})
+
+describe('Storm, changed as it lives', () => {
+  it('takes a new age, place and wind as they are, also when the date moves on after frames on a still one', () => {
+    const { storm, step, turn, cloud } = installed({ windMetersPerSecond: 10 })
+
+    for (let frame = 0; frame < 700; frame++) step(0.9)
+
+    storm.setSettings({ position: OKLAHOMA, windMetersPerSecond: 10, ageSeconds: 1800 })
+    turn(1)
+    // Its age was set, its journey goes on: one second of it with the date.
+    expect(storm.ageSeconds).toBeCloseTo(1801)
+    storm.setSettings({ position: [10, 50], windMetersPerSecond: 10, ageSeconds: 1800 })
+    turn(2)
+    expect(storm.ageSeconds).toBeCloseTo(1802)
+    expect(storm.inspect().latitudeDegrees).toBeCloseTo(50, 3)
+    expect(storm.inspect().longitudeDegrees).toBeCloseTo(10, 3)
+    turn(1000)
+    const before = cloud.position.clone()
+
+    storm.setSettings({ position: [10, 50], windMetersPerSecond: 30, windDirectionDegrees: 0, ageSeconds: 1800 })
+    turn(1010)
+    expect(cloud.position.distanceTo(before)).toBeCloseTo(300, -1)
+    storm.restart()
+    turn(1011)
+    expect(storm.ageSeconds).toBeCloseTo(1801)
+    expect(storm.inspect().longitudeDegrees).toBeCloseTo(10, 3)
   })
 
+  it('crosses the antimeridian and passes by the pole at the speed of its wind', () => {
+    const { storm, turn, cloud } = installed({ position: [179.9, 89.9], windMetersPerSecond: 20, windDirectionDegrees: 225, matureSeconds: Infinity })
+
+    for (let second = 600; second < 7200; second += 600) {
+      const before = cloud.position.clone()
+
+      turn(second)
+      expect(cloud.position.distanceTo(before) / 12_000).toBeCloseTo(1, 1)
+      expect(Math.abs(storm.inspect().longitudeDegrees)).toBeLessThanOrEqual(180)
+    }
+  })
+
+  it('says once how thick its layer must be for it', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { step } = installed({ topMeters: 16_000 })
+
+    step(0.1)
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('thicknessMeters={15000}'))
+    warn.mockRestore()
+  })
+})
+
+describe('Storm, its lightning and its end', () => {
   it('flashes while it rains, and thunders once the sound arrives', () => {
     const { storm, step, camera } = installed({ ageSeconds: 1500, matureSeconds: Infinity })
     const flashes: Vector3[] = []

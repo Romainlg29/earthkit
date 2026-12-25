@@ -3,7 +3,7 @@ import type { EventDispatcher, Vector3 } from 'three'
 
 import { lightningBrightness, LightningSchedule, type LightningFlash } from '../lightning.js'
 import { ThunderQueue, type LightningDischarge, type LightningEventMap, type LightningThunder } from '../thunder.js'
-import type { StormAtAge } from './stormLife.js'
+import { MOST_STORM_FLASHES_PER_MINUTE, type StormAtAge } from './stormLife.js'
 
 /** The flash's colour, and its light on cloud a kilometre away, against white on screen: as the `Lightning` effect's. */
 const FLASH_COLOR = [0.85, 0.9, 1] as const
@@ -13,7 +13,6 @@ const HEIGHT_SHARE = 0.35
 const REACH_SHARE = 0.7
 /** How long its channel is, metres, upright through the tower. */
 const CHANNEL_METERS = 3000
-const MOST_FLASHES_PER_MINUTE = 60
 
 /** Where a storm stands: its foot on the ellipsoid and its axes there. */
 export interface StormGround {
@@ -40,33 +39,28 @@ export class StormLightning {
   protected readonly events: EventDispatcher<LightningEventMap>
   protected readonly flashLight: CloudFlash
   protected readonly thunder = new ThunderQueue()
-  protected schedule = new LightningSchedule(0, 1)
-  protected flash: LightningFlash = this.schedule.next()
-  /** Whether the flash showing now lights the storm: the schedule runs at the storm's most, thinned out as it rains less. */
+  /** At the most a storm may flash, thinned out to its rate now: that can change each frame without starting over. */
+  protected readonly schedule: LightningSchedule
+  protected flash: LightningFlash
+  /** Whether the flash due now is one the storm has. */
   protected isLit = false
   protected hasStarted = false
   protected secondsElapsed = 0
-  protected offset = 0
-  protected randomState = 1
+  protected randomState: number
   /** How many flashes the storm has had. */
   count = 0
   protected readonly onThunder = (thunder: LightningThunder): void => this.events.dispatchEvent({ type: 'thunder', thunder })
 
-  constructor(stormClouds: StormClouds, events: EventDispatcher<LightningEventMap>) {
+  constructor(stormClouds: StormClouds, events: EventDispatcher<LightningEventMap>, seed: number) {
     this.events = events
     this.flashLight = stormClouds.createFlash()
-  }
-
-  /** Starts over at this rate, the storm's most. */
-  setRate(flashesPerMinute: number, seed: number): void {
-    this.schedule = new LightningSchedule(Math.min(flashesPerMinute, MOST_FLASHES_PER_MINUTE), seed)
-    this.offset = this.secondsElapsed
+    this.schedule = new LightningSchedule(MOST_STORM_FLASHES_PER_MINUTE, seed)
+    this.flash = this.schedule.next()
     this.randomState = seed >>> 0
-    this.next()
   }
 
   /** A frame of the storm: starts the flashes due, shows the one that burns, and lets the thunder reach the camera. @hot */
-  update(deltaSeconds: number, storm: StormAtAge, share: number, { ground, baseMeters, listener, exposure }: StormLightningFrame): void {
+  update(deltaSeconds: number, storm: StormAtAge, { ground, baseMeters, listener, exposure }: StormLightningFrame): void {
     // As `Lightning`: a stall does not jump over a whole storm.
     this.secondsElapsed += Math.min(Math.max(deltaSeconds, 0), 0.25)
     while (this.secondsElapsed > this.flash.startSeconds + this.flash.strokeSeconds.at(-1)! + 0.5) this.next()
@@ -75,7 +69,7 @@ export class StormLightning {
 
     if (since >= 0 && !this.hasStarted) {
       this.hasStarted = true
-      this.isLit = this.random() < share
+      this.isLit = this.random() < storm.flashesPerMinute / MOST_STORM_FLASHES_PER_MINUTE
       if (this.isLit) this.discharge(storm, ground, baseMeters)
     }
 
@@ -99,7 +93,6 @@ export class StormLightning {
 
   protected next(): void {
     this.flash = this.schedule.next()
-    this.flash.startSeconds += this.offset
     this.hasStarted = false
   }
 

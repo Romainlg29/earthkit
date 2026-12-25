@@ -12,6 +12,8 @@ export interface StormAtAge {
   /** Its tower's top now, metres above the ellipsoid, past `topMeters` while its updraft overshoots. */
   topMeters: number
   anvilRadiusMeters: number
+  /** Above the ellipsoid. */
+  anvilTopMeters: number
   /** 0 while there is none. */
   anvilThicknessMeters: number
   anvilDriftMeters: number
@@ -20,6 +22,7 @@ export interface StormAtAge {
   rainDriftMeters: number
   /** How far its air has risen since it formed. */
   billowRiseMeters: number
+  /** At most 60. */
   flashesPerMinute: number
 }
 
@@ -44,6 +47,9 @@ const THICKEST_ANVIL_METERS = 2500
 const STRATOSPHERE_FREQUENCY = 0.02
 /** The rain starts over this long as the tower nears its top. */
 const RAIN_ONSET_SECONDS = 180
+
+/** @internal */
+export const MOST_STORM_FLASHES_PER_MINUTE = 60
 /** How fast a large drop falls, metres a second. */
 const DROP_FALL_METERS_PER_SECOND = 8
 
@@ -63,6 +69,7 @@ export const createStormAtAge = (): StormAtAge => ({
   radiusMeters: 0,
   topMeters: 0,
   anvilRadiusMeters: 0,
+  anvilTopMeters: 0,
   anvilThicknessMeters: 0,
   anvilDriftMeters: 0,
   rain: 0,
@@ -93,11 +100,12 @@ export const stormAtAge = (settings: ResolvedStormSettings, baseMeters: number, 
   const growth = clamp(ageSeconds / riseSeconds)
   const left = 1 - clamp((ageSeconds - fadeStart) / DISSIPATING_SECONDS)
   // The downdraft takes the rain over before it takes the tower.
-  const raining = clamp((ageSeconds - riseSeconds + RAIN_ONSET_SECONDS) / RAIN_ONSET_SECONDS) * left * left
+  const onsetSeconds = Math.min(RAIN_ONSET_SECONDS, riseSeconds)
+  const raining = clamp((ageSeconds - riseSeconds + onsetSeconds) / onsetSeconds) * left * left
   const aloftSeconds = Math.max(ageSeconds - riseSeconds, 0)
   const updraft = updraftMetersPerSecond * left
 
-  target.stage = stageAt(ageSeconds, riseSeconds, fadeStart, fadeEnd)
+  target.stage = stageAt(ageSeconds, riseSeconds, fadeStart, settings.anvilRadiusMeters > 0 ? fadeEnd + ANVIL_FADE_SECONDS : fadeEnd)
   target.strength = clamp(ageSeconds / FORMING_SECONDS) * left
   target.radiusMeters = settings.radiusMeters * (FIRST_RADIUS_SHARE + (1 - FIRST_RADIUS_SHARE) * growth)
   // Overshooting as the updraft arrives there, and sinking back with it.
@@ -106,7 +114,7 @@ export const stormAtAge = (settings: ResolvedStormSettings, baseMeters: number, 
   // The wind past the storm grows with the height: halfway up, where its rain starts, a drop drifts this far as it falls.
   target.rainDriftMeters = (windShearMetersPerSecond * heightMeters) / (8 * DROP_FALL_METERS_PER_SECOND)
   target.billowRiseMeters = RISE_SHARE * updraftMetersPerSecond * Math.max(Math.min(ageSeconds, fadeEnd), 0)
-  target.flashesPerMinute = settings.lightning * flashesPerMinute(topMeters) * raining
+  target.flashesPerMinute = Math.min(settings.lightning * flashesPerMinute(topMeters), MOST_STORM_FLASHES_PER_MINUTE) * raining
 
   const fade = 1 - clamp((ageSeconds - fadeEnd) / ANVIL_FADE_SECONDS)
   const spreadSeconds = Math.max(Math.min(ageSeconds, fadeEnd) - riseSeconds - RAIN_ONSET_SECONDS, 0)
@@ -115,7 +123,11 @@ export const stormAtAge = (settings: ResolvedStormSettings, baseMeters: number, 
     spreadSeconds > 0 ? Math.min(settings.radiusMeters * FIRST_ANVIL_SHARE + ANVIL_SPREAD_METERS_PER_SECOND * spreadSeconds, settings.anvilRadiusMeters) : 0
   // Never blown off the tower that feeds it.
   target.anvilDriftMeters = Math.min(windShearMetersPerSecond * Math.max(aloftSeconds - RAIN_ONSET_SECONDS, 0), target.anvilRadiusMeters / 2)
-  target.anvilThicknessMeters = Math.min(ANVIL_THICKNESS_SHARE * heightMeters, THICKEST_ANVIL_METERS) * clamp(spreadSeconds / ANVIL_ONSET_SECONDS) * fade
+  target.anvilTopMeters = baseMeters + heightMeters
+  target.anvilThicknessMeters =
+    target.anvilRadiusMeters === 0
+      ? 0
+      : Math.min(ANVIL_THICKNESS_SHARE * heightMeters, THICKEST_ANVIL_METERS) * clamp(spreadSeconds / ANVIL_ONSET_SECONDS) * fade
 
   return target
 }
@@ -124,14 +136,14 @@ export const stormAtAge = (settings: ResolvedStormSettings, baseMeters: number, 
 const flashesPerMinute = (topMeters: number): number => 3.44e-5 * (topMeters / 1000) ** 4.9
 
 /** @hot */
-const stageAt = (ageSeconds: number, riseSeconds: number, fadeStart: number, fadeEnd: number): StormStage => {
+const stageAt = (ageSeconds: number, riseSeconds: number, fadeStart: number, end: number): StormStage => {
   if (ageSeconds < 0) return 'forming'
 
   if (ageSeconds < riseSeconds) return 'cumulus'
 
   if (ageSeconds < fadeStart) return 'mature'
 
-  if (ageSeconds < fadeEnd) return 'dissipating'
+  if (ageSeconds >= end) return 'over'
 
-  return ageSeconds < fadeEnd + ANVIL_FADE_SECONDS ? 'anvil' : 'over'
+  return ageSeconds < fadeStart + DISSIPATING_SECONDS ? 'dissipating' : 'anvil'
 }

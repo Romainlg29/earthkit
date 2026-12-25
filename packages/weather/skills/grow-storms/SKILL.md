@@ -15,6 +15,7 @@ sources:
   - 'Romainlg29/earthkit:packages/weather/src/storms/stormLife.ts'
   - 'Romainlg29/earthkit:packages/weather/src/storms/stormSettings.ts'
   - 'Romainlg29/earthkit:packages/weather/src/storms/StormLightning.ts'
+  - 'Romainlg29/earthkit:packages/weather/src/storms/stormJourney.ts'
   - 'Romainlg29/earthkit:packages/weather/src/react/Storm.tsx'
 requires:
   - '@earthkit/clouds#place-storms'
@@ -57,7 +58,8 @@ With the defaults, a storm 12 km high: `cumulus` for 15 minutes as the tower cli
 - `topMeters` (12 000), `radiusMeters` (a quarter of it), `anvilRadiusMeters` (60 000 at most), `rain` (0 to 1).
 
 It ages with `earth.date` when that changes and by the frames otherwise, so a time slider grows it, kills it and brings it
-back. Changing a setting keeps its age and its place; a new `ageSeconds` or `position` sets them.
+back. Changing a setting keeps its age and its place; a new `ageSeconds` or `position` sets them, a new wind carries it on from
+where it is, and `storm.restart()` plays it again. At a negative age it asks for no frames: the date brings it.
 
 ### Its wind
 
@@ -67,7 +69,7 @@ rain ahead, and `windDirectionDegrees` (270) is where both blow from.
 ### Lightning and thunder
 
 It flashes from inside as often as a storm of its height does over land (7 a minute at 12 km, 27 at 16 km, 1 in 2 minutes at
-7 km), times `lightning` (1; 0 for none). `onFlash` tells where, `onThunder` comes once the sound has reached the camera.
+7 km), times `lightning` (1; 0 for none), 60 a minute at most. `onFlash` tells where, `onThunder` comes once the sound has reached the camera.
 
 ```tsx
 import { Storm } from '@earthkit/weather/react'
@@ -101,6 +103,8 @@ without a globe, for a timeline.
 
 - **`<Storm>` outside `<StormClouds>`.** It throws: it is one storm of that layer.
 - **Nothing to see at age 0.** It starts as a puff. Give it an `ageSeconds`, or move the date on.
+- **A tall storm in the default layer.** `<StormClouds>` reaches 13 km. For a tropical storm, 16 km high, raise it:
+  `<StormClouds thicknessMeters={16_000}>` (a warning says so).
 - **Rain around the camera.** A storm draws its rain shafts, not the drops close by: mount `<Precipitation>` and set its rate
   from the storm when the camera is under it.
 - **A fast clock and lightning.** Flashes run in real seconds, whatever the speed of the date.

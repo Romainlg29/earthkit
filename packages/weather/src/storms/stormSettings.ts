@@ -6,10 +6,13 @@ export interface StormSettings {
   position: [longitudeDegrees: number, latitudeDegrees: number]
   /**
    * How old it is as it is placed, seconds: 0, the first puff of its tower, to see it grow; 1800 for one at its height; negative
-   * for one still to come. Default: 0.
+   * for one still to come, which the earth's date brings. Default: 0.
    */
   ageSeconds?: number
-  /** How high its tower rises, metres above the ellipsoid: the tropopause, 9000 near the poles to 16 000 in the tropics. Default: 12 000. */
+  /**
+   * How high its tower rises, metres above the ellipsoid: the tropopause, 9000 near the poles to 16 000 in the tropics.
+   * The layer must reach it: past 13 000, raise the `thicknessMeters` of `<StormClouds>`. Default: 12 000.
+   */
   topMeters?: number
   /** The tower's radius once grown. Default: a quarter of its height, 1500 to 6000. */
   radiusMeters?: number
@@ -27,7 +30,7 @@ export interface StormSettings {
   windShearMetersPerSecond?: number
   /** The direction both winds blow from, degrees clockwise from north. Default: 270, from the west. */
   windDirectionDegrees?: number
-  /** Scales how often it flashes: 1 as a storm of its height does over land, 0 never. Default: 1. */
+  /** Scales how often it flashes: 1 as a storm of its height does over land, 0 never. At most 60 a minute. Default: 1. */
   lightning?: number
   /** Seeds its flashes. Default: 1. */
   seed?: number
