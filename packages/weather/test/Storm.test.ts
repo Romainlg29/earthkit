@@ -179,7 +179,6 @@ describe('Storm, changed as it lives', () => {
     expect(storm.ageSeconds).toBe(900)
     expect(storm.inspect().longitudeDegrees).toBeCloseTo(20)
   })
-
 })
 
 describe('Storm, its way over the globe', () => {
