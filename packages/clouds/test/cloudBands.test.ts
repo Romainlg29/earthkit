@@ -1,5 +1,5 @@
 import { Vector3 } from 'three'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { CloudBands, MOST_CLOUD_BANDS } from '../src/cloudBands.js'
 
@@ -50,8 +50,13 @@ describe('CloudBands', () => {
     expect(around(89.99)).toBeCloseTo(0.2, 2)
     expect(alongside(70)).toBeCloseTo(0.9)
     expect(alongside(89.9)).toBeCloseTo(0.2, 2)
+    // Between the two axes, where neither end of the band is near.
+    expect(bands.coverAt(new Vector3(0.01, 1, 1), 0.2)).toBeCloseTo(0.2, 1)
+    expect(bands.coverAt(new Vector3(0.2, 1, 1), 0.2)).toBeCloseTo(0.9)
   })
+})
 
+describe('the bands of a layer', () => {
   it('has the layer drawn for a band with cloud in a clear sky, and not for one that clears it', () => {
     expect(withBand().bands.drawnCoverage(0)).toBeGreaterThan(0)
     expect(withBand({ coverage: 0 }).bands.drawnCoverage(0)).toBe(0)
@@ -71,17 +76,23 @@ describe('CloudBands', () => {
     bands.create()
     bands.update()
     expect(bands.coverAt(at(100_000), 0.2)).toBeCloseTo(0.9)
+    band.startMeters = Infinity
+    bands.update()
+    expect(bands.update()).toBe(false)
     band.dispose()
     expect(bands.update()).toBe(true)
     expect(bands.coverAt(at(100_000), 0.2)).toBe(0.2)
   })
 
   it('draws the first ones, and a later over an earlier', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const { bands } = withBand()
 
     for (let index = 0; index < MOST_CLOUD_BANDS; index++) Object.assign(bands.create(), { coverage: 0.1 * index }).position.copy(at(0))
 
     bands.update()
     expect(bands.coverAt(at(100_000), 0.5)).toBeCloseTo(0.1 * (MOST_CLOUD_BANDS - 2))
+    expect(warn).toHaveBeenCalledOnce()
+    warn.mockRestore()
   })
 })

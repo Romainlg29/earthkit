@@ -17,6 +17,8 @@ const SHARPEST_EDGE_KILOMETERS = 0.1
 const LEAST_DRAWN_COVERAGE = 0.02
 /** A quarter of the way around: past it, the ground is on the far side of the globe from a band. */
 const QUARTER_KILOMETERS = (EARTH_RADIUS_KILOMETERS * Math.PI) / 2
+/** Fades every band out over the last 6 degrees before the far side: off its axes neither of its ends is near there. */
+const FAR_SIDE_FADE = 10
 const NORTH_POLE = new Vector3(0, 0, 1)
 
 const scratchUp = new Vector3()
@@ -104,6 +106,7 @@ export class CloudBand implements CloudBandShape {
  */
 export class CloudBands {
   protected readonly bands = new Set<CloudBand>()
+  protected hasWarned = false
   /**
    * Each band drawn, in kilometres: the way ahead and where it starts; the way along and where it ends; the up at its
    * position and half its length; its cover, its strength and one over its fades.
@@ -120,6 +123,10 @@ export class CloudBands {
     const band = new CloudBand(disposed => this.bands.delete(disposed))
 
     this.bands.add(band)
+    if (this.bands.size > MOST_CLOUD_BANDS && !this.hasWarned) {
+      this.hasWarned = true
+      console.warn(`Clouds: a layer draws ${MOST_CLOUD_BANDS} cloud bands and has more: dispose of some, or put them in another layer (a cold front takes 2).`)
+    }
 
     return band
   }
@@ -162,7 +169,9 @@ export class CloudBands {
       const up = this.values[first + 2]!
       const edges = this.values[first + 3]!
 
-      if (point.x * up.x + point.y * up.y + point.z * up.z <= 0) continue
+      const near = eased(((point.x * up.x + point.y * up.y + point.z * up.z) / length) * FAR_SIDE_FADE)
+
+      if (near === 0) continue
 
       const distance = EARTH_RADIUS_KILOMETERS * Math.asin(Math.min(Math.max((point.x * ahead.x + point.y * ahead.y + point.z * ahead.z) / length, -1), 1))
       const aside = EARTH_RADIUS_KILOMETERS * Math.asin(Math.min(Math.max((point.x * along.x + point.y * along.y + point.z * along.z) / length, -1), 1))
@@ -170,7 +179,7 @@ export class CloudBands {
       const left = eased((distance - along.w) * edges.w)
       const within = eased((1 - Math.abs(aside) / up.w) * 5)
 
-      cover += (edges.x - cover) * entered * (1 - left) * within * edges.y
+      cover += (edges.x - cover) * entered * (1 - left) * within * near * edges.y
     }
 
     return cover
@@ -190,9 +199,10 @@ export class CloudBands {
       Loop(this.count, ({ i }) => {
         const index = i as unknown as Node<'int'>
         const up = vector(index, 2)
+        const near = easedNode(dot(direction, up.xyz).mul(FAR_SIDE_FADE) as unknown as Node<'float'>).toConst()
 
         // The line runs on around the globe: only the half on its position's side.
-        If(dot(direction, up.xyz).greaterThan(0), () => {
+        If(near.greaterThan(0), () => {
           const ahead = vector(index, 0)
           const along = vector(index, 1)
           const edges = vector(index, 3)
@@ -202,7 +212,7 @@ export class CloudBands {
           const left = easedNode(distance.sub(along.w).mul(edges.w) as unknown as Node<'float'>)
           const within = easedNode(float(1).sub(abs(aside).div(up.w)).mul(5) as unknown as Node<'float'>)
 
-          const weight = entered.mul(float(1).sub(left)).mul(within).mul(edges.y).toConst()
+          const weight = entered.mul(float(1).sub(left)).mul(within).mul(near).mul(edges.y).toConst()
 
           cover.assign(mix(cover, edges.x, weight))
           cleared.assign(max(cleared, weight))
@@ -232,7 +242,7 @@ export class CloudBands {
     const east = Math.sin(heading)
     const north = Math.cos(heading)
     // Faded out before the far side of the globe, where a band is cut off.
-    const start = Math.max(band.startMeters / 1000, fadeOf(band.startFadeMeters) - QUARTER_KILOMETERS)
+    const start = Math.min(Math.max(band.startMeters / 1000, fadeOf(band.startFadeMeters) - QUARTER_KILOMETERS), QUARTER_KILOMETERS)
     const end = Math.max(Math.min(band.endMeters / 1000, QUARTER_KILOMETERS - fadeOf(band.endFadeMeters)), start)
 
     scratchAhead.copy(scratchEast).multiplyScalar(east).addScaledVector(scratchNorth, north)

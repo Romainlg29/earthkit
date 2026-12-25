@@ -91,6 +91,11 @@ export class StormShading extends CloudShading {
     return float(1) as unknown as Float
   }
 
+  /** Without the bands: a layer of storms has none. */
+  override localCoverage(): Float {
+    return float(1) as unknown as Float
+  }
+
   override cloudNoiseValue(): { value: Float; shown: Float } {
     return { value: float(1), shown: float(1) } as unknown as { value: Float; shown: Float }
   }
