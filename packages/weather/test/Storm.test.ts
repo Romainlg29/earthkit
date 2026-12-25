@@ -47,6 +47,14 @@ const installed = (options: Partial<StormOptions> = {}) => {
   }
 }
 
+it('rounds its overshoot off under its layer’s ceiling, which would cut it flat', () => {
+  const { storm, cloud, turn } = installed()
+
+  turn(1500)
+  expect(storm.inspect().topMeters).toBeGreaterThan(13_000)
+  expect(cloud.topMeters).toBe(13_000)
+})
+
 describe('a storm’s life', () => {
   it('goes from a rising tower to rain, to a fading one, to its anvil alone', () => {
     // 11 km of tower at half of 25 m/s: 880 s, then 20 minutes, half an hour and an hour.

@@ -49,7 +49,7 @@ const STRATOSPHERE_FREQUENCY = 0.02
 const RAIN_ONSET_SECONDS = 180
 
 /** @internal */
-export const MOST_STORM_FLASHES_PER_MINUTE = 60
+const MOST_STORM_FLASHES_PER_MINUTE = 60
 /** How fast a large drop falls, metres a second. */
 const DROP_FALL_METERS_PER_SECOND = 8
 
