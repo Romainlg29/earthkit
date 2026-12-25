@@ -123,10 +123,6 @@ export class CloudBands {
     const band = new CloudBand(disposed => this.bands.delete(disposed))
 
     this.bands.add(band)
-    if (this.bands.size > MOST_CLOUD_BANDS && !this.hasWarned) {
-      this.hasWarned = true
-      console.warn(`Clouds: a layer draws ${MOST_CLOUD_BANDS} cloud bands and has more: dispose of some, or put them in another layer (a cold front takes 2).`)
-    }
 
     return band
   }
@@ -137,7 +133,10 @@ export class CloudBands {
     let count = 0
 
     for (const band of this.bands) {
-      if (count < MOST_CLOUD_BANDS && isShown(band)) this.pack(band, count++ * VALUES_PER_BAND)
+      if (!isShown(band)) continue
+
+      if (count < MOST_CLOUD_BANDS) this.pack(band, count++ * VALUES_PER_BAND)
+      else this.warnOfMore()
     }
 
     if (count !== this.count.value) this.changes++
@@ -228,6 +227,13 @@ export class CloudBands {
     return cover as unknown as Node<'float'>
   }
 
+  protected warnOfMore(): void {
+    if (this.hasWarned) return
+
+    this.hasWarned = true
+    console.warn(`Clouds: a layer draws ${MOST_CLOUD_BANDS} cloud bands and has more: dispose of some, or put them in another layer (a cold front takes 2).`)
+  }
+
   /** Writes a band's vectors from `first` on. @hot */
   protected pack(band: CloudBand, first: number): void {
     const heading = (band.headingDegrees * Math.PI) / 180
@@ -242,7 +248,10 @@ export class CloudBands {
     const east = Math.sin(heading)
     const north = Math.cos(heading)
     // Faded out before the far side of the globe, where a band is cut off.
-    const start = Math.min(Math.max(band.startMeters / 1000, fadeOf(band.startFadeMeters) - QUARTER_KILOMETERS), QUARTER_KILOMETERS)
+    const start = Math.min(
+      Math.max(band.startMeters / 1000, fadeOf(band.startFadeMeters) - QUARTER_KILOMETERS),
+      QUARTER_KILOMETERS + fadeOf(band.startFadeMeters),
+    )
     const end = Math.max(Math.min(band.endMeters / 1000, QUARTER_KILOMETERS - fadeOf(band.endFadeMeters)), start)
 
     scratchAhead.copy(scratchEast).multiplyScalar(east).addScaledVector(scratchNorth, north)

@@ -233,7 +233,7 @@ export class CloudShading {
   weatherAlongRay(span: CloudRaySpan): (distanceKilometers: Node<'float'>) => Node<'float'> {
     const weather = this.alongRay(span, (point, drifted, footprintKilometers) => this.layerCoverage(point, drifted, footprintKilometers))
 
-    return distanceKilometers => this.bands.over(span.cameraKilometers.add(span.direction.mul(distanceKilometers)), weather(distanceKilometers))
+    return distanceKilometers => this.bandedCoverage(span.cameraKilometers.add(span.direction.mul(distanceKilometers)), weather(distanceKilometers))
   }
 
   /**
@@ -419,7 +419,12 @@ export class CloudShading {
 
   /** The share of the sky under cloud around a point: a band's, or the layer's own. Less than 0 where there is to be none. */
   localCoverage(point: Node<'vec3'>, drifted: Node<'vec3'>, footprintKilometers: Node<'float'>): Node<'float'> {
-    return this.bands.over(point, this.layerCoverage(point, drifted, footprintKilometers))
+    return this.bandedCoverage(point, this.layerCoverage(point, drifted, footprintKilometers))
+  }
+
+  /** The cover at a point (kilometres) where the layer's own is `coverage`: its bands' where one lies. */
+  bandedCoverage(point: Node<'vec3'>, coverage: Node<'float'>): Node<'float'> {
+    return this.bands.over(point, coverage)
   }
 
   /** The layer's own share of the sky under cloud around a point, 0 to 1: from the coverage map once loaded, else from the weather noise. */

@@ -91,7 +91,7 @@ export const rainShafts = (shading: CloudShading, { view, direction, sceneKilome
         const above = point.div(length(point.mul(shading.inverseBaseRadii))).toConst()
         const fall = saturate(length(above.sub(point)).div(shading.baseKilometers)).toConst()
         const middle = point.div(length(point.mul(shading.inverseRadii))).toConst()
-        const coverage = shading.bands.over(middle, weather).toConst() as unknown as Node<'float'>
+        const coverage = shading.bandedCoverage(middle, weather).toConst() as unknown as Node<'float'>
         const { core, rain } = shading.rainAt(shading.driftedPoint(middle), coverage, footprint, octaves)
         // Across the streaks every `STREAK_KILOMETERS`, down the fall `STREAK_STRETCH` times slower.
         const fallKilometers = fall.mul(shading.baseKilometers)

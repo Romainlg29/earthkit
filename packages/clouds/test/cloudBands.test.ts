@@ -92,6 +92,7 @@ describe('the bands of a layer', () => {
 
     bands.update()
     expect(bands.coverAt(at(100_000), 0.5)).toBeCloseTo(0.1 * (MOST_CLOUD_BANDS - 2))
+    expect(withBand({ startMeters: Infinity, startFadeMeters: 2e6 }).bands.coverAt(new Vector3(0.1, 1, 0), 0)).toBe(0)
     expect(warn).toHaveBeenCalledOnce()
     warn.mockRestore()
   })
