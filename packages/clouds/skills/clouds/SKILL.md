@@ -32,6 +32,7 @@ sources:
   - 'Romainlg29/earthkit:packages/clouds/src/cloudDistances.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudTransmittance.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudProbe.ts'
+  - 'Romainlg29/earthkit:packages/clouds/src/cloudFlashes.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudWind.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudLayerStack.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cirrus.ts'
@@ -151,7 +152,7 @@ export function Weather() {
   precipitation on the low layer.
 - `shadows`: whether the clouds shade the ground from the sun (see below). Default true on the plugin; in React it is the `<CloudShadows />` child, off without it.
 
-Changing the settings compiles nothing again (but for the first rain shafts, and the first time `shadows` is turned on). Outside React: `clouds.setSettings({ ...clouds.settings, coverage: 0.8 })`;
+Changing the settings compiles nothing again (but for the first rain shafts, the first time `shadows` is turned on, and the first volume of a layer with a flash). Outside React: `clouds.setSettings({ ...clouds.settings, coverage: 0.8 })`;
 `setSettings` replaces all settings, so spread the current ones. Out-of-range values throw an error stating the fix and
 change nothing. `clouds.state` has the resolved settings, and `earth.inspect().plugins.clouds` the same plus the quality.
 
@@ -301,6 +302,30 @@ no volume is drawn (cirrus, a flat sheet, `'auto'` without it, the flat map). `s
 too, and dims a little in the gaps between them. `radiance` (linear RGB, the atmosphere's units) leaves the sun's beam out and fades to 0 at a cloud's edge: keep the brighter of
 it and the skylight over π. With two layers, probe each: add the extinctions, multiply the sun's shares. Each probe
 draws two pixels a frame, so share one among effects that are close together.
+
+### A flash inside the clouds
+
+`@earthkit/weather`'s `Lightning` lights the clouds around each flash by itself. For a light of your own (a scripted strike, an explosion), make a
+flash, place it and set its light each frame. The cloud between dims it, so a kilometre or two around it glows.
+
+```ts
+import type { Clouds } from '@earthkit/clouds'
+import type { Earth } from '@earthkit/globe'
+import type { Vector3 } from 'three'
+
+export function createStrike(earth: Earth, clouds: Clouds, position: Vector3) {
+  const flash = clouds.createFlash()
+  flash.position.copy(position) // Earth-centred metres, inside the layer
+  return (secondsSinceStrike: number) => {
+    // Linear RGB one kilometre away through clear air, in the atmosphere's units: by day it takes tens to show.
+    flash.illuminance.setScalar(100 * Math.exp(-secondsSinceStrike / 0.06))
+    earth.requestFrame()
+  }
+}
+```
+
+The first flash of a layer builds its shader again, so make it before the clouds show. Four light a layer at once, the brightest. Set
+`illuminance` back to 0, or `dispose()` it, when it is over. A layer without volume (cirrus, a flat sheet) shows none.
 
 ### Overcast light under the clouds
 

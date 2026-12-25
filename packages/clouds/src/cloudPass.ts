@@ -4,6 +4,7 @@ import { HalfFloatType, type Material, type PerspectiveCamera, Vector2 } from 't
 import { type CloudHit, type CloudVolume, DOME_TOP_LIGHT_GAIN, cloudOpacity, shellCrossing } from './cloudNodes.js'
 import { findCirrus } from './cirrus.js'
 import { composeCloudLayer, hideBehindUndrawn, over, stackCloudLayer, type StackedCloudLayer } from './cloudLayerStack.js'
+import type { CloudFlashes } from './cloudFlashes.js'
 import type { CloudLighting } from './cloudLighting.js'
 import type { CloudMarch } from './cloudMarch.js'
 import type { CloudPassFrame, CloudPixelRay, CloudRayAim, CloudSheetFind } from './cloudPassTypes.js'
@@ -41,6 +42,8 @@ export class CloudPass {
   protected readonly march: CloudMarch
   /** Whether the pass draws rain shafts: from the first finite `showerVisibilityMeters` on, off by a uniform after. */
   protected showersBuilt = false
+  /** Whether the volume draws flashes: from the first `Clouds.createFlash` of a layer with one on, dark by a uniform after. */
+  protected flashesBuilt = false
   /** The registration's place among the cloud layers (`registered`), 0 while there is none. */
   protected sequence = 0
   /** What the last build draws at the host's resolution scale and rebuilds at full resolution: the clouds, and the rain shafts. */
@@ -58,6 +61,16 @@ export class CloudPass {
     if (this.showersBuilt || !Number.isFinite(state.showerVisibilityMeters)) return false
 
     this.showersBuilt = true
+
+    return true
+  }
+
+  /** Builds the flashes' light in from the first flash of a layer with a volume: true when the pass must be built again for it. */
+  followFlashes(flashes: CloudFlashes, hasVolume: boolean): boolean {
+    if (this.flashesBuilt || !hasVolume || flashes.size === 0) return false
+
+    this.flashesBuilt = true
+    this.march.volumeLighting.flashes = flashes
 
     return true
   }

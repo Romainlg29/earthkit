@@ -27,6 +27,8 @@ sources:
   - 'Romainlg29/earthkit:packages/weather/src/effects/precipitationDrops.ts'
   - 'Romainlg29/earthkit:packages/weather/src/lightning.ts'
   - 'Romainlg29/earthkit:packages/weather/src/lightningChannel.ts'
+  - 'Romainlg29/earthkit:packages/weather/src/thunder.ts'
+  - 'Romainlg29/earthkit:packages/weather/src/effects/lightningGlow.ts'
   - 'Romainlg29/earthkit:packages/weather/src/effects/lightningBolt.ts'
   - 'Romainlg29/earthkit:packages/weather/src/lensDroplets.ts'
   - 'Romainlg29/earthkit:packages/weather/src/effects/ceiling.ts'
@@ -305,6 +307,21 @@ function StormEffects() {
       <LensDroplets />
     </>
   )
+}
+```
+
+Each flash has a place. The `<Clouds>` layer whose volume holds `cloudBaseMeters` (the weather's low clouds) glows around it, with no
+part to add, and the flare over the whole sky is weaker then. For sound, `onFlash` tells where it is and `onThunder` comes seconds later, once the
+sound has reached the camera (340 m/s, up to 25 km): `loudness` is a gain, 1 at a kilometre, and `durationSeconds` how long it
+rolls. Vanilla: `lightning.addEventListener('thunder', ({ thunder }) => …)`.
+
+```tsx
+import { Lightning } from '@earthkit/weather/effects/react'
+
+declare function playThunder(options: { gain: number; seconds: number }): void
+
+function StormWithSound() {
+  return <Lightning onThunder={({ loudness, durationSeconds }) => playThunder({ gain: Math.min(loudness, 1), seconds: durationSeconds })} />
 }
 ```
 

@@ -7,10 +7,10 @@ import {
   viewZFromDepth,
 } from '@earthkit/globe/nodes'
 import { type Anchor } from '@earthkit/globe'
-import { earthCenteredToGeodetic, type GeodeticRadians } from '@earthkit/globe/geodesy'
+import { earthCenteredToGeodetic, geodeticToEarthCentered, type GeodeticRadians } from '@earthkit/globe/geodesy'
 import { type PluginContext, type PluginFrame, type RenderPassInputs } from '@earthkit/globe/plugin'
 import { ScreenEffect, type ScreenEffectInspection, type ScreenEffectOptions } from '@earthkit/postprocessing'
-import { MathUtils, Vector2, Vector3 } from 'three'
+import { EventDispatcher, MathUtils, Vector2, Vector3 } from 'three'
 import { dot, float, Fn, If, isBackgroundDepth, max, mix, pow, screenUV, select, smoothstep, toneMappingExposure, uniform, vec3, vec4 } from 'three/tsl'
 import type { Node } from 'three/webgpu'
 
@@ -24,8 +24,10 @@ import {
 } from '../lightning.js'
 import { buildLightningChannel } from '../lightningChannel.js'
 import { withoutUndefined } from '../precipitation.js'
+import { type LightningDischarge, type LightningEventMap, type LightningThunder, ThunderQueue } from '../thunder.js'
 import { shareBelowCeiling } from './ceiling.js'
 import { LightningBolt } from './lightningBolt.js'
+import { LightningGlow } from './lightningGlow.js'
 
 /** What `new Lightning(...)` takes: the settings (`LightningSettings`) and the pass's `name`, `order` and `active`. */
 export interface LightningOptions extends ScreenEffectOptions, LightningSettings {}
@@ -47,6 +49,10 @@ const FLASH_COLOR = [0.85, 0.9, 1] as const
 /** Beyond this distance, metres, a pixel is sky or cloud, lit fully by a flash; nearer ground takes `GROUND_SHARE` of it. */
 const SKY_DISTANCE_METERS = 5000
 const GROUND_SHARE = 0.25
+/** The share of the flare left where the clouds draw the flash themselves: what scatters far and wide. */
+const FLARE_SHARE_WITH_CLOUDS = 0.3
+/** How far a flash that stays in the clouds runs level through them, metres. */
+const CLOUD_CHANNEL_METERS = 3000
 /** How high above the horizon a flash lights from, as the sine of its elevation. */
 const FLASH_ELEVATION_SINE = 0.3
 /** The shortest bolt, metres: under clouds lower than this over the ground, bolts still reach down this far. */
@@ -58,6 +64,7 @@ const scratchNorth = new Vector3()
 const scratchUp = new Vector3()
 const scratchStrike = new Vector3()
 const scratchSize = new Vector2()
+const scratchPoint = [0, 0, 0]
 const scratchGeodetic: GeodeticRadians = { longitude: 0, latitude: 0, heightMeters: 0 }
 
 /** A number from 0 to 1 for a flash of a storm, apart from the schedule's own draws so its timing stays as it was. */
@@ -70,18 +77,40 @@ const flashRandom = (seed: number, flash: number, salt: number): number => {
   return ((mixed ^ (mixed >>> 16)) >>> 0) / 4294967296
 }
 
+/** What `Lightning.addEventListener` calls: the event, with its `type`. */
+export type LightningListener<Type extends keyof LightningEventMap> = (event: LightningEventMap[Type] & { readonly type: Type }) => void
+
+/** A place in radians and metres above the ellipsoid, in the globe's world axes. */
+const earthCentered = (longitude: number, latitude: number, heightMeters: number): Vector3 => {
+  geodeticToEarthCentered(longitude, latitude, heightMeters, scratchPoint)
+
+  return new Vector3().fromArray(scratchPoint)
+}
+
+/** The ends of a channel that runs level through the clouds around `position`, towards `heading` (radians). */
+const levelChannel = (position: Vector3, heading: number): Pick<LightningDischarge, 'end' | 'start'> => {
+  const half = scratchNorth
+    .clone()
+    .multiplyScalar((Math.cos(heading) * CLOUD_CHANNEL_METERS) / 2)
+    .addScaledVector(scratchEast, (Math.sin(heading) * CLOUD_CHANNEL_METERS) / 2)
+
+  return { start: position.clone().add(half), end: position.clone().sub(half) }
+}
+
 /**
  * Flashes of lightning inside the clouds, as a screen effect in the `radiance` stage: at random times (`flashesPerMinute`),
  * each flickering two to four times, the sky and the clouds flare from one side and the ground takes a little of it;
- * `boltShare` of them strike the ground 2.5 km to `farthestBoltMeters` (12 km) away as a branching bolt from the clouds' base. The
- * flash is measured against the exposure, so it reads the same by day and by night. It fades on the flat map and above
- * `PRECIPITATION_MAXIMUM_HEIGHT_METERS` (10 km), where the storm is far below. Its settings are uniforms; at a rate or an
- * intensity of 0 the pass stands by (built in).
+ * `boltShare` of them strike the ground 2.5 km to `farthestBoltMeters` (12 km) away as a branching bolt from the clouds' base. A
+ * `Clouds` layer whose volume holds `cloudBaseMeters` glows around each. Its `flash` and `thunder` events are for sound. It
+ * reads the same by day and by night, and fades on the flat map and above 10 km. At a rate or an intensity of 0 it stands by.
  *
  * @example
  * import { Lightning } from '@earthkit/weather/effects'
  *
- * earth.addPlugin(new Lightning({ flashesPerMinute: 6 }))
+ * const lightning = new Lightning({ flashesPerMinute: 6 })
+ *
+ * lightning.addEventListener('thunder', ({ thunder }) => console.log(thunder.distanceMeters, thunder.loudness))
+ * earth.addPlugin(lightning)
  */
 export class Lightning extends ScreenEffect {
   protected settingsValue: Required<LightningSettings>
@@ -101,7 +130,15 @@ export class Lightning extends ScreenEffect {
   protected boltAnchor: Anchor | null = null
   /** Whether the flash showing now strikes the ground. */
   protected striking = false
+  protected readonly glow = new LightningGlow()
+  protected readonly thunder = new ThunderQueue()
+  protected readonly events = new EventDispatcher<LightningEventMap>()
+  /** Who listens for thunder: with no one, it asks for no frames. */
+  protected readonly thunderListeners = new Set<unknown>()
+  protected readonly onThunder = (thunder: LightningThunder): void => this.events.dispatchEvent({ type: 'thunder', thunder })
   protected readonly brightness = uniform(0)
+  /** `FLARE_SHARE_WITH_CLOUDS` while the clouds draw the flash themselves, else 1. */
+  protected readonly flareShare = uniform(1)
   protected readonly intensity = uniform(1)
   /** The world direction the flash lights from. */
   protected readonly flashDirection = uniform(new Vector3(0, 0, 1))
@@ -134,6 +171,18 @@ export class Lightning extends ScreenEffect {
     this.context?.earth.requestFrame()
   }
 
+  /** Listens to `flash` (a flash lights up) or `thunder` (its sound reaches the camera, seconds later). */
+  addEventListener<Type extends keyof LightningEventMap>(type: Type, listener: LightningListener<Type>): void {
+    this.events.addEventListener(type, listener)
+    if (type === 'thunder') this.thunderListeners.add(listener)
+  }
+
+  /** Stops listening. */
+  removeEventListener<Type extends keyof LightningEventMap>(type: Type, listener: LightningListener<Type>): void {
+    this.events.removeEventListener(type, listener)
+    this.thunderListeners.delete(listener)
+  }
+
   override install(context: PluginContext): void {
     super.install(context)
     const anchor = context.earth.createAnchor([0, 0, 0])
@@ -150,6 +199,8 @@ export class Lightning extends ScreenEffect {
       this.bolt = null
       this.boltAnchor = null
       this.striking = false
+      this.glow.dispose()
+      this.thunder.clear()
     })
     context.onUpdate(frame => this.update(frame))
   }
@@ -172,20 +223,24 @@ export class Lightning extends ScreenEffect {
 
   /**
    * Advances the storm; asks for frames while it shows, to time the flashes. On the flat map or high above, it asks for
-   * none and its clock waits.
+   * none and its clock waits, but for thunder on its way that something listens for.
    *
    * @hot
    */
   protected update({ earth, deltaSeconds, camera, morph, renderer }: PluginFrame): boolean {
-    if (!this.isDrawing) {
-      this.brightness.value = 0
-      this.showBolt(camera, renderer)
-
-      return false
-    }
-
     camera.updateMatrixWorld()
     scratchPosition.setFromMatrixPosition(camera.matrixWorld)
+    // Standing by too: the clouds are built with the flashes' light before they show, not as a storm begins.
+    if (this.active) this.glow.follow(earth, this.settingsValue.cloudBaseMeters)
+
+    if (!this.isDrawing) {
+      this.brightness.value = 0
+      this.showFlash(camera, renderer)
+      if (this.thunder.isWaiting) this.secondsElapsed += Math.min(Math.max(deltaSeconds, 0), 0.25)
+
+      return this.hearThunder()
+    }
+
     const visibility = (1 - morph) * shareBelowCeiling(getHeightAboveEllipsoidMeters(scratchPosition), Infinity)
 
     // A slow frame counts a quarter of a second at most, so a stall does not jump over a whole storm.
@@ -215,34 +270,36 @@ export class Lightning extends ScreenEffect {
         .multiplyScalar(Math.cos(azimuth) * horizontal)
         .addScaledVector(scratchEast, Math.sin(azimuth) * horizontal)
         .addScaledVector(scratchUp, FLASH_ELEVATION_SINE)
-      this.strike(earth, azimuth, visibility)
+      this.discharge(earth, azimuth, visibility)
     }
 
     const seen = brightness * visibility
 
     this.brightness.value = seen < 1e-3 ? 0 : seen
-    this.showBolt(camera, renderer)
+    this.showFlash(camera, renderer)
 
-    return visibility > 0
+    return this.hearThunder() || visibility > 0
+  }
+
+  /** Fires the thunder that has reached the camera: whether more is on its way, which needs frames though no flash shows. @hot */
+  protected hearThunder(): boolean {
+    this.thunder.update(this.secondsElapsed, scratchPosition, this.onThunder)
+
+    return this.thunder.isWaiting && this.thunderListeners.size > 0
   }
 
   /**
-   * Whether the flash that starts now strikes the ground (`boltShare` of them), and if so where: towards `azimuth`
-   * (radians from north) from the camera, on the ground there, with a new channel down from the clouds' base. None is
-   * built while the storm is out of sight (`visibility` 0).
+   * Places the flash that starts now, towards `azimuth` (radians from north) from the camera: down to the ground for
+   * `boltShare` of them, or through the clouds. None while the storm is out of sight (`visibility` 0).
    */
-  protected strike(earth: PluginFrame['earth'], azimuth: number, visibility: number): void {
+  protected discharge(earth: PluginFrame['earth'], azimuth: number, visibility: number): void {
     const { seed, boltShare, cloudBaseMeters, farthestBoltMeters } = this.settingsValue
-    const { bolt, boltAnchor: anchor, scheduleIndex } = this
+    const { bolt, scheduleIndex } = this
 
     this.striking = visibility > 0 && flashRandom(seed, scheduleIndex, 0) < boltShare
-    if (bolt === null || anchor === null) return
+    if (!this.striking) bolt?.clear()
 
-    if (!this.striking) {
-      bolt.clear()
-
-      return
-    }
+    if (visibility <= 0) return
 
     const distanceMeters = MathUtils.lerp(NEAREST_BOLT_METERS, farthestBoltMeters, Math.sqrt(flashRandom(seed, scheduleIndex, 1)))
 
@@ -251,7 +308,25 @@ export class Lightning extends ScreenEffect {
       .addScaledVector(scratchNorth, Math.cos(azimuth) * distanceMeters)
       .addScaledVector(scratchEast, Math.sin(azimuth) * distanceMeters)
     const { longitude, latitude } = earthCenteredToGeodetic(scratchStrike.x, scratchStrike.y, scratchStrike.z, scratchGeodetic)
+    const position = earthCentered(longitude, latitude, this.glow.heightMeters(cloudBaseMeters))
+    const discharge = this.striking
+      ? this.strike(earth, longitude, latitude, position)
+      : { kind: 'cloud' as const, position, ...levelChannel(position, flashRandom(seed, scheduleIndex, 3) * 2 * Math.PI) }
+
+    this.glow.place(position)
+    this.flareShare.value = this.glow.isSeen ? FLARE_SHARE_WITH_CLOUDS : 1
+    this.thunder.add(discharge, this.flash.startSeconds)
+    this.events.dispatchEvent({ type: 'flash', discharge })
+  }
+
+  /** Strikes the ground at a place (radians) under the flash's `position`, with a new channel down from the clouds' base. */
+  protected strike(earth: PluginFrame['earth'], longitude: number, latitude: number, position: Vector3): LightningDischarge {
+    const { seed, cloudBaseMeters } = this.settingsValue
+    const { bolt, boltAnchor: anchor, scheduleIndex } = this
     const groundMeters = this.groundHeight(earth, longitude, latitude)
+    const discharge: LightningDischarge = { kind: 'ground', position, start: position.clone(), end: earthCentered(longitude, latitude, groundMeters) }
+
+    if (bolt === null || anchor === null) return discharge
 
     anchor.setPosition([MathUtils.radToDeg(longitude), MathUtils.radToDeg(latitude), groundMeters])
     // Placed now: the earth updated its anchors before this frame's plugins.
@@ -263,6 +338,8 @@ export class Lightning extends ScreenEffect {
       }),
     )
     this.boltCount++
+
+    return discharge
   }
 
   /**
@@ -283,8 +360,9 @@ export class Lightning extends ScreenEffect {
     return terrain.sampleElevation(camera.longitude, camera.latitude) ?? 0
   }
 
-  /** The bolt as bright as the flash while it strikes, facing the camera; not drawn otherwise. @hot */
-  protected showBolt(camera: PluginFrame['camera'], renderer: PluginFrame['renderer']): void {
+  /** The clouds around the flash and its bolt while it strikes, as bright as it is now. @hot */
+  protected showFlash(camera: PluginFrame['camera'], renderer: PluginFrame['renderer']): void {
+    this.glow.show(this.brightness.value * this.settingsValue.intensity, FLASH_COLOR, renderer.toneMappingExposure)
     const { bolt, boltAnchor: anchor } = this
 
     if (bolt === null || anchor === null) return
@@ -319,7 +397,7 @@ export class Lightning extends ScreenEffect {
         // Brightest towards the flash, never dark away from it: the clouds carry its light all round.
         const toward = float(0.35).add(pow(max(dot(direction, this.flashDirection), 0), 2).mul(0.65))
         // In exposed units, so a flash of intensity 1 lights the sky about as bright as white on screen.
-        const light = vec3(...FLASH_COLOR).mul(this.brightness.mul(this.intensity).mul(sky).mul(toward).div(exposure))
+        const light = vec3(...FLASH_COLOR).mul(this.brightness.mul(this.intensity).mul(this.flareShare).mul(sky).mul(toward).div(exposure))
 
         result.assign(vec4(color.rgb.add(light), color.a))
       })

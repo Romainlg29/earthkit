@@ -27,6 +27,7 @@ import {
   cloudPhase,
   diffuseLightInside,
 } from './cloudNodes.js'
+import type { CloudFlashes } from './cloudFlashes.js'
 import type { CloudShading } from './cloudShading.js'
 import { If, dot, exp, float, max, min, mix, saturate, smoothstep, vec3 } from 'three/tsl'
 import { type LitVolumeColumn, type VolumeColumn, type VolumeLights, type VolumeMarch } from './cloudMarchTypes.js'
@@ -50,6 +51,8 @@ const scatteredLight = (opticalDepth: Node<'float'>, phases: Node<'float'>[]): N
  */
 export class CloudVolumeLighting {
   protected readonly shading: CloudShading
+  /** The flashes that light the volume, once there is one (`Clouds.createFlash`): built into the shader from then on. */
+  flashes: CloudFlashes | null = null
 
   constructor(shading: CloudShading) {
     this.shading = shading
