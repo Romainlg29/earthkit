@@ -101,7 +101,7 @@ export class CloudVolumeLighting {
   }
 
   /** The cloud between a step and the sun, as optical depth: a few steps towards it through the lumps, by day and when the step shows. */
-  sunDepth(march: VolumeMarch, column: VolumeColumn, absorbed: Node<'float'>): Node<'float'> {
+  sunDepth(march: Pick<VolumeMarch, 'lights' | 'sunDrifted' | 'sunRise' | 'textures'>, column: VolumeColumn, absorbed: Node<'float'>): Node<'float'> {
     const { textures, sunRise, sunDrifted } = march
     const { sunLit } = march.lights
     const { height, envelope, columnExtinction, noisePoint, footprintKilometers } = column
@@ -134,7 +134,7 @@ export class CloudVolumeLighting {
   }
 
   /** The sun, the Moon, the sky and the ground's light a step scatters, with the cloud above it at the clouds' mean density. */
-  inScatteredLight(march: VolumeMarch, column: LitVolumeColumn, density: Node<'float'>, sunDepth: Node<'float'>): Node<'vec3'> {
+  inScatteredLight(march: Pick<VolumeMarch, 'lights' | 'up'>, column: LitVolumeColumn, density: Node<'float'>, sunDepth: Node<'float'>): Node<'vec3'> {
     const { up } = march
     const { sun, sky, moon, sunDirection, moonDirection, moonLit, sunCosine, moonCosine, sunScatteringCosine, moonScatteringCosine, sunPhases, moonPhases } =
       march.lights

@@ -2387,6 +2387,15 @@ The lights are taken once per ray, at its middle. From outside, a ray that cross
 it high in the cloud and those that go down low: in a storm's haze the picture stepped along the horizon, 5 levels at midday and 11
 in blue with a low sun. The middle is now moved to mid-height; late in the afternoon, inside a storm at 2,300 m also reads 162 instead of 147.
 
+### Clouds: the cloud around a point
+
+An effect inside a cloud needs its thickness and light on the CPU. Aeronautic worked them out from copies of our density constants, for a whole deck
+at once. `CloudProbe` instead draws the volume's own field and light at one point into a target of two pixels and reads it back, so it cannot
+drift from what is drawn, and sees the single clouds: in the check's deck its 0.192 per metre is the 0.56 that `createTransmittanceAlongRay` lets through
+over 3 m. A copy of the field on the CPU was left out: it is some 300 lines of shader, `mx_noise_float` included, to keep in step. The reading is a
+frame or two late, which a cloud's hundreds of metres do not show. Its light scatters evenly all round, without the sun's first octave,
+which an effect adds itself with its own phase function, dimmed by the reading's share of the sun. From under the clouds, the sun's share is taken where its ray meets their base.
+
 ### Clouds: silhouettes
 
 The clouds are drawn at a third or half of the resolution, each ray up to the scene's depth. Blended across an object's edge, the

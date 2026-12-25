@@ -57,7 +57,7 @@ import { CloudVolumeLighting } from './cloudVolumeLighting.js'
 export class CloudMarch {
   protected readonly shading: CloudShading
   /** The sun, the Moon and the sky in the volume (`volumeLights`, `sunDepth`, `inScatteredLight`). */
-  protected readonly volumeLighting: CloudVolumeLighting
+  readonly volumeLighting: CloudVolumeLighting
 
   constructor(shading: CloudShading) {
     this.shading = shading
