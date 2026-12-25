@@ -1,5 +1,6 @@
 import type { Node } from 'three/webgpu'
 import { Break, If, Loop, asin, atan, float, max, min, mix, mx_noise_float, saturate, select, sin, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl'
+import { CloudBands } from './cloudBands.js'
 import { CLOUD_MAXIMUM_OPTICAL_DEPTH, CLOUD_QUALITY_LEVELS, CLOUD_VOLUME_FADE_SHARE, type CloudQuality, DEFAULTS } from './cloudSettings.js'
 import {
   CLOUD_PERSISTENCE,
@@ -184,6 +185,9 @@ export class CloudShading {
   /** How far from the camera the rain is drawn, kilometres, read when a shader is built: beyond, the haze has hidden it. */
   readonly rainRangeKilometers: number = 40
 
+  /** The bands of the globe with a cover of their own (`Clouds.createBand`). */
+  readonly bands = new CloudBands()
+
   /** The quality level the clouds draw at, read when a shader is built. */
   protected readonly quality: () => CloudQuality
 
@@ -224,10 +228,12 @@ export class CloudShading {
   /**
    * The weather's coverage along a pixel's ray from `start` to `end` (kilometres, `end` past `start`), read at both ends
    * and halfway and mixed between: its finest octave is about 60 km, so it changes little over a ray through the layer,
-   * and reading it at every step would cost five octaves of noise each.
+   * and reading it at every step would cost five octaves of noise each. The bands, as narrow as the app likes, are read where asked.
    */
   weatherAlongRay(span: CloudRaySpan): (distanceKilometers: Node<'float'>) => Node<'float'> {
-    return this.alongRay(span, (point, drifted, footprintKilometers) => this.localCoverage(point, drifted, footprintKilometers))
+    const weather = this.alongRay(span, (point, drifted, footprintKilometers) => this.layerCoverage(point, drifted, footprintKilometers))
+
+    return distanceKilometers => this.bandedCoverage(span.cameraKilometers.add(span.direction.mul(distanceKilometers)), weather(distanceKilometers))
   }
 
   /**
@@ -411,8 +417,18 @@ export class CloudShading {
     return this.windTurn.mul(point).toConst() as unknown as Node<'vec3'>
   }
 
-  /** The share of the sky under cloud around a point, 0 to 1: from the coverage map once loaded, else from the weather noise. */
+  /** The share of the sky under cloud around a point: a band's, or the layer's own. Less than 0 where there is to be none. */
   localCoverage(point: Node<'vec3'>, drifted: Node<'vec3'>, footprintKilometers: Node<'float'>): Node<'float'> {
+    return this.bandedCoverage(point, this.layerCoverage(point, drifted, footprintKilometers))
+  }
+
+  /** The cover at a point (kilometres) where the layer's own is `coverage`: its bands' where one lies. */
+  bandedCoverage(point: Node<'vec3'>, coverage: Node<'float'>): Node<'float'> {
+    return this.bands.over(point, coverage)
+  }
+
+  /** The layer's own share of the sky under cloud around a point, 0 to 1: from the coverage map once loaded, else from the weather noise. */
+  layerCoverage(point: Node<'vec3'>, drifted: Node<'vec3'>, footprintKilometers: Node<'float'>): Node<'float'> {
     const { weatherOctaves } = CLOUD_QUALITY_LEVELS[this.quality()]
     const localCoverage = float(0).toVar()
 

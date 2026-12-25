@@ -42,6 +42,7 @@ sources:
   - 'Romainlg29/earthkit:packages/clouds/src/noiseVoxels.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/noiseWorker.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/CloudCoverageMap.ts'
+  - 'Romainlg29/earthkit:packages/clouds/src/cloudBands.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/react/index.tsx'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/plugins/renderPasses.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/plugins/sunShadows.ts'
@@ -195,6 +196,27 @@ export function TiledClouds({ template }: { template: string }) {
 - With a map, `coverage` shifts it: 0.5 (the default) shows it as it is, lower clears, higher clouds over.
 - `clouds.inspect().coverageMap` is `'none'`, `'loading'`, `'loaded'` or `'failed'`. Changing the source's props makes
   a new map; removing it brings the procedural weather back.
+
+### Bands of cloud along a line
+
+`<CloudBand>` gives the layer another cover in a strip of the globe: a front's overcast, or the clearing behind it. It lies from
+`startMeters` to `endMeters` ahead of a line through `position`, square to `headingDegrees`, and fades over `startFadeMeters` and
+`endFadeMeters`. A `coverage` of 0 clears the sky there; on `<Clouds coverage={0}>`, only the bands have clouds (the layer is
+then drawn, and costs, as one with clouds). Up to 4 a layer.
+
+```tsx
+import { CloudBand, Clouds } from '@earthkit/clouds/react'
+
+export function Front() {
+  return (
+    <Clouds coverage={0.3}>
+      <CloudBand position={[2.35, 48.85]} headingDegrees={120} endMeters={300_000} coverage={0.95} />
+    </Clouds>
+  )
+}
+```
+
+To move one, `const band = clouds.createBand()`, set its fields (`position` in Earth-centred metres) and ask for a frame.
 
 ### Shadows on the ground and the sea
 

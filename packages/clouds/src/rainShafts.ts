@@ -76,9 +76,9 @@ export const rainShafts = (shading: CloudShading, { view, direction, sceneKilome
       const radiance = vec3(0).toVar()
       const distance = float(0).toVar()
       const footprint = float(SHAFT_FOOTPRINT_KILOMETERS)
-      // The weather's coverage changes mostly over hundreds of kilometres: read once, over the camera, not at every step.
+      // The weather changes mostly over hundreds of kilometres: read once, over the camera. The bands change over less: at every step.
       const overCamera = cameraKilometers.div(length(cameraKilometers.mul(shading.inverseRadii))).toConst()
-      const coverage = shading.localCoverage(overCamera, shading.driftedPoint(overCamera), footprint).toConst()
+      const weather = shading.layerCoverage(overCamera, shading.driftedPoint(overCamera), footprint).toConst()
       const octaves = Math.min(shading.cloudOctaves, SHAFT_CLOUD_OCTAVES)
 
       Loop(loopBound(SHAFT_STEPS), ({ i }) => {
@@ -90,7 +90,8 @@ export const rainShafts = (shading: CloudShading, { view, direction, sceneKilome
         // Straight up onto the base and the mid-height shell: close enough over a few kilometres of fall.
         const above = point.div(length(point.mul(shading.inverseBaseRadii))).toConst()
         const fall = saturate(length(above.sub(point)).div(shading.baseKilometers)).toConst()
-        const middle = point.div(length(point.mul(shading.inverseRadii)))
+        const middle = point.div(length(point.mul(shading.inverseRadii))).toConst()
+        const coverage = shading.bandedCoverage(middle, weather).toConst() as unknown as Node<'float'>
         const { core, rain } = shading.rainAt(shading.driftedPoint(middle), coverage, footprint, octaves)
         // Across the streaks every `STREAK_KILOMETERS`, down the fall `STREAK_STRETCH` times slower.
         const fallKilometers = fall.mul(shading.baseKilometers)

@@ -24,6 +24,7 @@ export {
   type CloudType,
 } from './cloudSettings.js'
 export { Clouds } from './Clouds.js'
+export { CloudBand, type CloudBandShape } from './cloudBands.js'
 export { CloudFlash } from './cloudFlashes.js'
 export { CloudStorm } from './storms/CloudStorm.js'
 export { StormClouds, type StormCloudOptions, type StormCloudSettings } from './storms/StormClouds.js'

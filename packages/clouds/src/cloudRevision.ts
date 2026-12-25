@@ -7,6 +7,8 @@ import type { CloudState } from './cloudSettings.js'
  * shadow map's smallest texel. A breeze of 10 m/s then draws them 5 times a second instead of 60.
  */
 const REDRAW_DRIFT_METERS = 2
+/** How much what the app placed changes before then, kilometres. */
+const REDRAW_CHANGE_KILOMETERS = 0.02
 /** How much of the fade to the flat map redraws them. */
 const REDRAW_FADE = 1 / 255
 
@@ -24,6 +26,15 @@ export class CloudRevision {
   protected visibility = Number.NaN
   protected volumeRange = Number.NaN
   protected travelledMeters = Number.NaN
+  protected placedChanges = 0
+
+  /** Counts the bands or storms the app placed once they have changed by enough, given how far in all, kilometres. @hot */
+  followPlaced(changes: number): void {
+    if (changes - this.placedChanges <= REDRAW_CHANGE_KILOMETERS) return
+
+    this.placedChanges = changes
+    this.value++
+  }
 
   /** Call once per frame, after the uniforms moved, with `CloudWind.travelledMeters`. @hot */
   follow(shading: CloudShading, state: CloudState, travelledMeters: number): void {

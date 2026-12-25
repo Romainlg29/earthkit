@@ -4,6 +4,7 @@ import { type Atmosphere, type Earth } from '@earthkit/globe'
 import { Vector3, type Camera } from 'three'
 import type { Node } from 'three/webgpu'
 
+import type { CloudBand } from './cloudBands.js'
 import { type CloudCoverageMap, mappedCoverage } from './CloudCoverageMap.js'
 import { createCloudNoiseWorker, loadCloudNoise } from './noise.js'
 import {
@@ -310,7 +311,7 @@ export class Clouds implements EarthPlugin {
   /**
    * Sets the atmosphere's overcast from the clouds over the camera: under them its haze and skylight dim (its sky only
    * where the clouds do not show), and above their top they clear. The cover is the coverage map's over the camera once
-   * loaded, else `coverage` (the procedural weather's average cover). Passing null, or another atmosphere, puts the last
+   * loaded, else `coverage` (the procedural weather's average cover), or a band's there. Passing null, or another atmosphere, puts the last
    * one back as it was before.
    */
   protected followOvercast(atmosphere: Atmosphere | null): void {
@@ -324,7 +325,7 @@ export class Clouds implements EarthPlugin {
 
     const request = this.overcastRequest
 
-    fillOvercastRequest(request, this.stateValue, this.coverAboveCamera(this.stateValue.coverage), this.cameraPositionMeters)
+    fillOvercastRequest(request, this.stateValue, this.coverAboveCamera(), this.cameraPositionMeters)
     request.sunOcclusion *= this.morphVisibility
     request.drawnShare = this.onScreen.hasShown() ? layerNearFade(this.shading, this.stateValue, request.cameraHeightMeters) : 0
     // Set before this frame's render, but a change (a jump, the map loading) asks for one more to settle on it.
@@ -371,13 +372,27 @@ export class Clouds implements EarthPlugin {
   }
 
   /** The share of the sky the clouds cover over the camera, 0 to 1. */
-  protected coverAboveCamera(coverage: number): number {
+  protected coverAboveCamera(): number {
+    const { coverage } = this.stateValue
     const map = this.coverageMapValue
     const position = this.cameraPositionMeters
 
-    if (map === null || this.shading.mapWeight.value < 0.5 || position.lengthSq() === 0) return coverage
+    if (position.lengthSq() === 0) return coverage
 
-    return mappedCoverage(map, this.wind.mapPoint(position, scratchMapPoint), coverage)
+    const isMapped = map !== null && this.shading.mapWeight.value >= 0.5
+
+    return this.shading.bands.coverAt(position, isMapped ? mappedCoverage(map, this.wind.mapPoint(position, scratchMapPoint), coverage) : coverage)
+  }
+
+  /** Takes in the clouds the app places, here its bands; whether they changed. @hot */
+  protected followCover(): boolean {
+    const { bands, coverage } = this.shading
+    const changed = bands.update()
+
+    coverage.value = bands.drawnCoverage(this.stateValue.coverage)
+    this.revision.followPlaced(bands.changes)
+
+    return changed
   }
 
   /** Loads `map` and shows it, unless another map (or none) was set meanwhile. */
@@ -463,6 +478,8 @@ export class Clouds implements EarthPlugin {
     camera.updateMatrixWorld()
     this.cameraPositionMeters.setFromMatrixPosition(camera.matrixWorld)
     this.wind.advance(this.shading, this.stateValue, earth, deltaSeconds)
+
+    if (this.followCover()) this.settleFrames = SETTLE_FRAMES
 
     this.morphVisibility = 1 - morph
     this.shading.shadowVisibility.value = this.morphVisibility
@@ -616,6 +633,20 @@ export class Clouds implements EarthPlugin {
     if (this.pass.followFlashes(this.flashes, this.hasVolume) && this.context !== null) this.registerPass(this.context)
 
     return flash
+  }
+
+  /**
+   * A strip of the globe where this layer has a cover of its own, to place and move through its fields, as a front's clouds:
+   * dispose it when done. The first 4 are drawn, a later one over an earlier. A `StormClouds` layer has none.
+   *
+   * @example
+   * import { Clouds } from '@earthkit/clouds'
+   *
+   * const clouds = new Clouds({ coverage: 0.2 })
+   * const band = clouds.createBand()
+   */
+  createBand(): CloudBand {
+    return this.shading.bands.create()
   }
 
   /**

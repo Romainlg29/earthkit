@@ -81,6 +81,7 @@ export const CloudCoverageSource = (props: CloudCoverageSourceProps) => {
   return null
 }
 
+export { CloudBand, type CloudBandProps } from './CloudBand.js'
 export { CloudShadows } from './CloudShadows.js'
 export { StormClouds, useStormCloudsInstance, type StormCloudsProps } from './StormClouds.js'
 
