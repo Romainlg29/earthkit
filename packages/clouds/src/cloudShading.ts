@@ -25,7 +25,7 @@ import {
 } from './cloudNodes.js'
 import { cirrusField } from './cirrus.js'
 import { COVERAGE_NOISE_SPREAD, weatherCoverageMean } from './shell.js'
-import { DataTexture, LinearFilter, Vector3 } from 'three'
+import { DataTexture, LinearFilter, Matrix3, Vector3 } from 'three'
 import { CLOUD_TYPE_HEAPING, type CloudState, drawnThicknessMeters, typeDensityScale } from './cloudSettings.js'
 import {
   DOME_EDGE_HEIGHT_SHARE,
@@ -89,9 +89,8 @@ export interface CloudFractalOctaves {
  * @internal
  */
 export class CloudShading {
-  readonly mapWindCosine = uniform(1)
-
-  readonly mapWindSine = uniform(0)
+  /** Turns a point back by the wind since the coverage map loaded. */
+  readonly mapWindTurn = uniform(new Matrix3())
 
   /** 1 once the coverage map has loaded: it replaces the procedural weather. */
   readonly mapWeight = uniform(0)
@@ -147,10 +146,8 @@ export class CloudShading {
 
   readonly seedOffset = uniform(new Vector3())
 
-  /** The wind's drift, as the cosine and sine of a turn about the polar axis. */
-  readonly windCosine = uniform(1)
-
-  readonly windSine = uniform(0)
+  /** Turns a point back by the wind's drift (`CloudWind`). */
+  readonly windTurn = uniform(new Matrix3())
 
   /** Moves the finer octaves through the noise, so small clouds form and fade as they drift. */
   readonly evolution = uniform(0)
@@ -371,13 +368,9 @@ export class CloudShading {
     return CLOUD_QUALITY_LEVELS[this.quality()].cloudOctaves
   }
 
-  /** `noisePointForWind`: the point turned back by the wind's angle, so the clouds move east. */
+  /** Where the noise is read for a point: turned back by the wind's drift, so the clouds move downwind. */
   driftedPoint(point: Node<'vec3'>): Node<'vec3'> {
-    return vec3(
-      point.x.mul(this.windCosine).add(point.y.mul(this.windSine)),
-      point.y.mul(this.windCosine).sub(point.x.mul(this.windSine)),
-      point.z,
-    ).toConst() as unknown as Node<'vec3'>
+    return this.windTurn.mul(point).toConst() as unknown as Node<'vec3'>
   }
 
   /** The share of the sky under cloud around a point, 0 to 1: from the coverage map once loaded, else from the weather noise. */
@@ -387,11 +380,7 @@ export class CloudShading {
 
     If(this.mapWeight.greaterThan(0.5), () => {
       // The map in plate carrée, drifted by the wind since it loaded, at the point's longitude and (geocentric, within 0.2° of geodetic) latitude.
-      const mapPoint = vec3(
-        point.x.mul(this.mapWindCosine).add(point.y.mul(this.mapWindSine)),
-        point.y.mul(this.mapWindCosine).sub(point.x.mul(this.mapWindSine)),
-        point.z,
-      )
+      const mapPoint = this.mapWindTurn.mul(point).toConst() as unknown as Node<'vec3'>
       const longitude = atan(mapPoint.y, mapPoint.x)
       const latitude = asin(mapPoint.z.div(mapPoint.length()))
       // At level 0, as every lookup here: the cloud textures have no mipmaps, so it reads the same, and a lookup with

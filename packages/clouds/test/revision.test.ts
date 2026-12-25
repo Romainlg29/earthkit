@@ -9,13 +9,12 @@ describe('CloudRevision', () => {
   it('counts what the shadow and the reflection show: 2 m of drift, settings, the map, the volume and the fade', () => {
     const shading = new CloudShading(() => 'high')
     const revision = new CloudRevision()
-    const metersToRadians = 1 / 6_378_137
     let state = resolveCloudState({})
     let driftMeters = 0
     const changed = (): boolean => {
       const before = revision.value
 
-      revision.follow(shading, state, driftMeters * metersToRadians)
+      revision.follow(shading, state, driftMeters)
 
       return revision.value !== before
     }

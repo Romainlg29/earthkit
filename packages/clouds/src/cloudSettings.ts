@@ -14,10 +14,15 @@ export interface CloudSettings {
   /** Scales the clouds' optical depth: under 1 thinner, paler clouds, over 1 thicker, greyer bases. Default: 1. */
   densityScale?: number
   /**
-   * The wind carrying the clouds eastward, m/s (negative westward), and slowly reshaping them. Non-zero keeps frames
-   * coming while the clouds show, on hosts that render on demand. Default: 0.
+   * The wind carrying the clouds, m/s, from `windDirectionDegrees` (negative towards it), and slowly reshaping them. Non-zero
+   * keeps frames coming while the clouds show, on hosts that render on demand. Default: 0.
    */
   windMetersPerSecond?: number
+  /**
+   * The direction the wind blows from around the camera, degrees clockwise from north, as in a weather report. Far away the
+   * clouds turn with the globe. Default: 270, from the west: they drift east.
+   */
+  windDirectionDegrees?: number
   /**
    * Whether the wind blows by the earth's `date` as it changes, not only by the time between frames: scrubbing the time of
    * day carries the clouds as far as the wind would in that time, and back again to the same sky (a coverage map too).
@@ -181,6 +186,7 @@ export interface CloudState {
   readonly coverage: number
   readonly densityScale: number
   readonly windMetersPerSecond: number
+  readonly windDirectionDegrees: number
   readonly windFollowsDate: boolean
   readonly weatherSizeMeters: number
   readonly cloudSizeMeters: number
@@ -244,6 +250,7 @@ export const DEFAULTS: CloudState = {
   coverage: 0.5,
   densityScale: 1,
   windMetersPerSecond: 0,
+  windDirectionDegrees: 270,
   windFollowsDate: true,
   weatherSizeMeters: 1_000_000,
   cloudSizeMeters: 20_000,
@@ -379,10 +386,14 @@ const checkCloudLayer = (state: CloudState): void => {
 
 /** Checks the wind and the weather's and clouds' sizes, throwing an error that states the fix. */
 const checkCloudMotion = (state: CloudState): void => {
-  const { windMetersPerSecond, weatherSizeMeters, cloudSizeMeters } = state
+  const { windMetersPerSecond, windDirectionDegrees, weatherSizeMeters, cloudSizeMeters } = state
 
   if (!Number.isFinite(windMetersPerSecond)) {
     throw new Error(`Clouds: windMetersPerSecond must be a finite number of metres per second, got ${String(windMetersPerSecond)}.`)
+  }
+
+  if (!Number.isFinite(windDirectionDegrees)) {
+    throw new Error(`Clouds: windDirectionDegrees must be the degrees the wind blows from, clockwise from north, got ${String(windDirectionDegrees)}.`)
   }
 
   if (!Number.isFinite(cloudSizeMeters) || cloudSizeMeters < 500) {

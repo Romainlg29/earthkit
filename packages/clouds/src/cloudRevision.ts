@@ -1,7 +1,6 @@
 import type { Texture } from 'three'
 import type { CloudShading } from './cloudShading.js'
 import type { CloudState } from './cloudSettings.js'
-import { WGS84_EQUATORIAL_RADIUS_METERS } from './shell.js'
 
 /**
  * How far the wind carries the clouds before their shadow and reflection are drawn again, metres: a sixteenth of the sun
@@ -24,16 +23,16 @@ export class CloudRevision {
   protected mapWeight = Number.NaN
   protected visibility = Number.NaN
   protected volumeRange = Number.NaN
-  protected windAngleRadians = Number.NaN
+  protected travelledMeters = Number.NaN
 
-  /** Call once per frame, after the uniforms moved. @hot */
-  follow(shading: CloudShading, state: CloudState, windAngleRadians: number): void {
+  /** Call once per frame, after the uniforms moved, with `CloudWind.travelledMeters`. @hot */
+  follow(shading: CloudShading, state: CloudState, travelledMeters: number): void {
     const map = shading.coverageTexture.value
     const mapWeight = shading.mapWeight.value
     const visibility = shading.shadowVisibility.value
     const volumeRange = shading.volumeRangeKilometers.value
     // Not `>=`: NaN, before the first frame, counts as a change.
-    const moved = !(Math.abs(windAngleRadians - this.windAngleRadians) * WGS84_EQUATORIAL_RADIUS_METERS < REDRAW_DRIFT_METERS)
+    const moved = !(travelledMeters - this.travelledMeters < REDRAW_DRIFT_METERS)
     const faded = !(Math.abs(visibility - this.visibility) < REDRAW_FADE) || (visibility === 0) !== (this.visibility === 0)
 
     const switched = map !== this.map || mapWeight !== this.mapWeight || volumeRange !== this.volumeRange
@@ -46,6 +45,6 @@ export class CloudRevision {
     this.mapWeight = mapWeight
     this.visibility = visibility
     this.volumeRange = volumeRange
-    this.windAngleRadians = windAngleRadians
+    this.travelledMeters = travelledMeters
   }
 }

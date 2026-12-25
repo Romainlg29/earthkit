@@ -46,6 +46,7 @@ import { AdaptiveCloudQuality, cloudQualityMessage, lowerCloudQuality } from './
 import { type CloudViewer, createCloudViewNodes, layerNearFade } from './cloudViewNodes.js'
 
 const scratchSun = new Vector3()
+const scratchMapPoint = new Vector3()
 
 /**
  * A global cloud layer, as a plugin: install it with `earth.addPlugin(clouds)` or `<Clouds>` from `@earthkit/clouds/react`.
@@ -86,8 +87,6 @@ export class Clouds implements EarthPlugin {
   protected removePass: (() => void) | null = null
   /** The sky layer's registration (`orderSkyLayers`). */
   protected removeSkyLayer: (() => void) | null = null
-  /** The wind's angle when the map loaded: the map drifts by the angle since. */
-  protected mapLoadAngleRadians = 0
   /** The layer's uniforms and the node graphs of its cloud field (`createShading`). */
   protected readonly shading = this.createShading()
   /** The clouds' light, reflection and sun shadow, and the marches through them, over `shading` (`createLighting`, `createMarch`). */
@@ -128,7 +127,6 @@ export class Clouds implements EarthPlugin {
   protected morphVisibility = 1
   /** The clouds' visibility in the last frame drawn, 0 to 1: frames are only asked for while they show. */
   protected lastVisibility = 1
-  protected readonly wind = new CloudWind()
   /** The changes their sun shadow and their reflection show. */
   protected readonly revision = new CloudRevision()
   /** Whether the clouds have compiled and show yet: until then, the atmosphere's sky stands in for them. */
@@ -140,6 +138,7 @@ export class Clouds implements EarthPlugin {
   protected settleFrames = 0
   /** The camera's position in the frame being drawn, ECEF metres: the clouds over it set the atmosphere's overcast. */
   protected readonly cameraPositionMeters = new Vector3()
+  protected readonly wind = new CloudWind(this.cameraPositionMeters)
   /** The atmosphere whose overcast the clouds set while installed, with the earth's other layers. */
   protected overcastAtmosphere: Atmosphere | null = null
   /** What the clouds ask of that atmosphere's overcast, filled in place each frame. */
@@ -373,13 +372,7 @@ export class Clouds implements EarthPlugin {
 
     if (map === null || this.shading.mapWeight.value < 0.5 || position.lengthSq() === 0) return coverage
 
-    return mappedCoverage(map, position, this.wind.angleRadians - this.mapLoadAngleRadians, coverage)
-  }
-
-  /** Sets the coverage map's drift uniforms: the wind's angle since the map loaded. Call it when either angle changes. */
-  protected updateMapWind(): void {
-    this.shading.mapWindCosine.value = Math.cos(this.wind.angleRadians - this.mapLoadAngleRadians)
-    this.shading.mapWindSine.value = Math.sin(this.wind.angleRadians - this.mapLoadAngleRadians)
+    return mappedCoverage(map, this.wind.mapPoint(position, scratchMapPoint), coverage)
   }
 
   /** Loads `map` and shows it, unless another map (or none) was set meanwhile. */
@@ -391,8 +384,7 @@ export class Clouds implements EarthPlugin {
         this.shading.coverageTexture.value = texture
         this.shading.mapWeight.value = 1
         // The map drifts with the wind from now on, not by however far the wind has turned since the install.
-        this.mapLoadAngleRadians = this.wind.angleRadians
-        this.updateMapWind()
+        this.wind.startMap(this.shading)
         this.requestSettledFrames()
       },
       (error: unknown) => {
@@ -463,17 +455,17 @@ export class Clouds implements EarthPlugin {
   protected update(earth: Earth, context: PluginContext, { deltaSeconds, morph, camera, renderer }: PluginFrame): boolean {
     const { windMetersPerSecond } = this.stateValue
 
-    if (this.wind.advance(this.shading, this.stateValue, earth, deltaSeconds)) this.updateMapWind()
+    camera.updateMatrixWorld()
+    this.cameraPositionMeters.setFromMatrixPosition(camera.matrixWorld)
+    this.wind.advance(this.shading, this.stateValue, earth, deltaSeconds)
 
     this.morphVisibility = 1 - morph
     this.shading.shadowVisibility.value = this.morphVisibility
-    this.revision.follow(this.shading, this.stateValue, this.wind.angleRadians)
+    this.revision.follow(this.shading, this.stateValue, this.wind.travelledMeters)
     const atmosphere = earth.atmosphere
 
     if (atmosphere !== null) this.followSun(atmosphere)
 
-    camera.updateMatrixWorld()
-    this.cameraPositionMeters.setFromMatrixPosition(camera.matrixWorld)
     this.followOvercast(this.stateValue.overcast ? atmosphere : null)
     this.probes.update(renderer, atmosphere, this.revision.value, this.morphVisibility)
     this.settleFrames = Math.max(this.settleFrames, this.flashes.update() * SETTLE_FRAMES)

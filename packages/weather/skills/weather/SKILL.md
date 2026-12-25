@@ -120,7 +120,7 @@ left out take the preset's.
 | `preset` | `'clear'`, `'fair'` (default), `'hazy'`, `'overcast'`, `'storm'`, `'rain'`, `'snow'`, `'foggy'` | the defaults below |
 | `cloudCover` | 0 to 1 | clouds' `coverage`, and their `densityScale` (`cloudDensityScaleForCover`: 0.7 + cover) |
 | `windSpeedMetersPerSecond` | 0 to 60, 10 m up | sea's `windSpeedMetersPerSecond` (waves, gloss, whitecaps, foam); clouds' drift |
-| `windDirectionDegrees` | from, clockwise from north | sea's `windDirectionDegrees`; clouds drift with its eastward part |
+| `windDirectionDegrees` | from, clockwise from north | the sea's and the clouds' `windDirectionDegrees` |
 | `visibilityMeters` | 1000 to 300 000 | the atmosphere's haze (live) |
 | `aerosol` | an `AerosolType` | the haze's colour and absorption (live) |
 | `cloudAltitudeMeters` | 100 to 20 000 | clouds' `altitudeMeters` |
@@ -151,8 +151,8 @@ The presets (`WEATHER_PRESETS`):
 Only `foggy` has a ground fog, at the ellipsoid: set `fogAltitudeMeters` to the ground where it should lie (a valley
 floor at 400 m, the sea plus the local geoid offset).
 
-The clouds ride the wind at their height, `CLOUD_WIND_FACTOR` (2) times the wind 10 m up. `@earthkit/clouds` drifts
-east or west only, so a north or south wind leaves them still while the waves run with it.
+The clouds ride the wind at their height, `CLOUD_WIND_FACTOR` (2) times the wind 10 m up, in its direction, as
+the waves and the rain do.
 
 ### Layers above the low clouds
 

@@ -91,16 +91,10 @@ describe('cloudSettingsForWeather', () => {
     expect(cloudSettingsForWeather(resolveWeatherState({ preset: 'storm' }), 1).showerVisibilityMeters).toBe(Infinity)
   })
 
-  it('carries the clouds with the eastward part of the wind at their height', () => {
-    const westerly = cloudSettingsForWeather(resolveWeatherState({ windSpeedMetersPerSecond: 10, windDirectionDegrees: 270 }))
-
-    expect(westerly.windMetersPerSecond).toBeCloseTo(10 * CLOUD_WIND_FACTOR)
-    const easterly = cloudSettingsForWeather(resolveWeatherState({ windSpeedMetersPerSecond: 10, windDirectionDegrees: 90 }))
-
-    expect(easterly.windMetersPerSecond).toBeCloseTo(-10 * CLOUD_WIND_FACTOR)
+  it('carries the clouds with the wind, whatever its direction', () => {
     const northerly = cloudSettingsForWeather(resolveWeatherState({ windSpeedMetersPerSecond: 10, windDirectionDegrees: 0 }))
 
-    expect(Object.is(northerly.windMetersPerSecond, 0)).toBe(true)
+    expect(northerly).toMatchObject({ windMetersPerSecond: 10 * CLOUD_WIND_FACTOR, windDirectionDegrees: 0 })
   })
 
   it('passes the cover and heights through', () => {

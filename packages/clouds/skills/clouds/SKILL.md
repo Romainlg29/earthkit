@@ -127,7 +127,8 @@ export function Weather() {
   At least 100 m makes the clouds near the camera volumetric.
 - `densityScale`: the clouds' optical thickness. Under 1 thinner, paler clouds that let the ground through; over 1
   opaque clouds with grey bases. Default 1.
-- `windMetersPerSecond`: carries the clouds eastward (negative westward) and slowly reshapes them. Default 0. Non-zero
+- `windMetersPerSecond`: carries the clouds and slowly reshapes them, from `windDirectionDegrees` (clockwise from north, default 270: from the west, so
+  they drift east), at that speed and in that direction around the camera. Default 0. Non-zero
   keeps frames coming while the clouds show, on hosts that render on demand.
 - `windFollowsDate`: the wind also blows by the `<EarthProvider date>` as it changes, so scrubbing the time of day carries the
   clouds as far as the wind would in that time, and back again to the same sky. Between changes they drift by frame
