@@ -14,6 +14,7 @@ import {
   shellCrossing,
 } from './cloudNodes.js'
 import { type ReflectionCoverRay, volumeReflectionCover } from './cloudReflectionCover.js'
+import { cloudShadowTransmittance } from './cloudShadowTransmittance.js'
 import type { CloudShading } from './cloudShading.js'
 import { Fn, If, abs, dot, exp, float, max, mix, pow, saturate, select, smoothstep, sqrt, vec3, vec4 } from 'three/tsl'
 import { type SkyLayerInputs, type SunShadowInputs } from '@earthkit/globe/plugin'
@@ -238,14 +239,9 @@ export class CloudLighting {
             .div(directionSquared)
           const point = positionKilometers.add(lightDirection.mul(distanceKilometers)).toConst()
           const up = point.mul(this.shading.inverseSquaredRadii).normalize()
-          const density = this.shading.density(point, pixelSizeKilometers).toConst()
+          const ray = { point, up, lightDirection, footprintKilometers: pixelSizeKilometers } as unknown as Parameters<typeof cloudShadowTransmittance>[1]
 
-          If(density.greaterThan(0), () => {
-            const slantOpticalDepth = density.mul(this.shading.maximumOpticalDepth).div(max(dot(lightDirection, up), 0.05))
-            const transmitted = diffuseTransmittance(slantOpticalDepth)
-
-            transmittance.assign(mix(float(1), pow(transmitted, 3), this.shading.shadowVisibility))
-          })
+          transmittance.assign(mix(float(1), cloudShadowTransmittance(this.shading, ray), this.shading.shadowVisibility))
         })
       })
 

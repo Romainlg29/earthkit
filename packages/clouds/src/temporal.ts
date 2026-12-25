@@ -29,7 +29,7 @@ export interface CloudRebuildDistances {
 
 /**
  * How much the coverage must change around a pixel before the scene's depth is read there: flat cloud and clear sky go without.
- * A sunlit veil this thin still shows on a dark object: at 0.06, lines of it did.
+ * At 0.06, a thin sunlit veil left lines on a dark object in a turn.
  */
 const EDGE_COVERAGE_CHANGE = 0.01
 /** Two pixels see the same thing when the nearer is at least this share of the other's distance. */

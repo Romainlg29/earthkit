@@ -22,6 +22,7 @@ sources:
   - 'Romainlg29/earthkit:packages/clouds/src/cloudShadingTypes.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudVolumeShape.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudLighting.ts'
+  - 'Romainlg29/earthkit:packages/clouds/src/cloudShadowTransmittance.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudReflectionCover.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudVolumeLighting.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudViewNodes.ts'
@@ -142,7 +143,7 @@ export function Weather() {
 - `cloudType`: `'varied'` (default: regions about half `weatherSizeMeters` across each form one kind, blending
   into one another; mostly heaped clouds, flat stratus decks the rarest), or one of `CLOUD_TYPES`: `'stratus'` (a flat, smooth sheet a fifth of `thicknessMeters` thick),
   `'stratocumulus'` (lumpy sheets about two fifths of it) or `'cumulus'` (heaped clouds up to the full thickness). It
-  shapes the clouds seen at a slant and the volume; the coverage and the shadows are the
+  shapes the clouds seen at a slant and the volume; heaped clouds each cast a shadow of their own; the coverage is the
   same for every type. For a low grey overcast, `cloudType: 'stratus'` with a high `coverage`. `'cirrus'` is the
   odd one: fine ice fibres drawn out along the wind (as it blows where the camera is when `windDirectionDegrees` is set; each change lays them anew, so do not animate it) and hooked where they fall, with a small share of the others' optical
   depth (`CIRRUS_OPTICAL_DEPTH_SHARE`, so the sun shows through and the overcast stays light). It is drawn through its thickness (at least 800 m, whatever `thicknessMeters`), so a camera flies up through it, and near the horizon its fibres run together into soft patches.
@@ -225,7 +226,7 @@ Under `<Atmosphere>`, the clouds shade what its sun lights: terrain, the sea of 
 own lit models. The clouds register a sun shadow (`context.registerSunShadow`), drawn into the atmosphere's sun shadow map
 around the camera, and the atmosphere's light dims its direct sunlight by it. Turning the
 shadows on or off recompiles no lit shader. For each texel the shadow reads the clouds where the ray towards the sun leaves the
-layer, with the opacity they are drawn with, so shadows fall offset from their clouds by the sun's slant and drift with
+layer, each heaped cloud standing apart as it is drawn (past a map texel of about a kilometre, seen from high up, a field of them shades the ground evenly by their cover), so shadows fall offset from their clouds by the sun's slant and drift with
 them in the wind. The sky's diffuse light stays, so shaded ground is dimmer, not black. Ground above `altitudeMeters`
 (a high mountain) is in the clear. A coverage map shades the same way.
 

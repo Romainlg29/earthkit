@@ -19,10 +19,16 @@ export const lightShafts = async () => {
         const inspection = window.earth?.inspect()
         const terrain = inspection?.terrain
 
-        // Overcast and still: the haze is shaded wherever the camera looks, whatever the clouds' pattern. The clouds leave the
+        // A closed deck of stratus, still: the haze is shaded wherever the camera looks (heaped clouds leave gaps at any cover). The clouds leave the
         // atmosphere's overcast alone (`overcast: false`), which would grey the haze already and leave the shafts nothing.
-        if (window.clouds && (window.clouds.state.windMetersPerSecond || window.clouds.state.coverage < 1 || window.clouds.state.overcast)) {
-          window.clouds.setSettings({ ...window.clouds.settings, windMetersPerSecond: 0, coverage: 1, overcast: false })
+        if (
+          window.clouds &&
+          (window.clouds.state.windMetersPerSecond ||
+            window.clouds.state.coverage < 1 ||
+            window.clouds.state.overcast ||
+            window.clouds.state.cloudType !== 'stratus')
+        ) {
+          window.clouds.setSettings({ ...window.clouds.settings, windMetersPerSecond: 0, coverage: 1, cloudType: 'stratus', overcast: false })
         }
 
         return window.clouds && inspection?.atmosphere?.ready && terrain?.tilesLoaded > 4 && terrain.tilesDownloading === 0 && terrain.tilesParsing === 0

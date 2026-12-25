@@ -334,8 +334,8 @@ export class CloudShading {
   }
 
   /** The share of a point lit as a single heaped cloud, whose shade the light's steps see whole: 0 in a sheet, and in a field with a `lightPath` of its own. */
-  heapedShare(envelope: CloudEnvelope): Node<'float'> {
-    return envelope.lumpiness
+  heapedShare({ lumpiness }: Pick<CloudEnvelope, 'lumpiness'>): Node<'float'> {
+    return lumpiness
   }
 
   /** The clouds' mean density below their top, gaps included, against their densest. */
