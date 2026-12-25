@@ -477,6 +477,13 @@ export class CloudMarch {
     // Skipped by night and for steps too faint to show; each step stops once the cloud in between is opaque.
     const sunDepth = this.volumeLighting.sunDepth(march, column, absorbed)
     const inScattered = this.volumeLighting.inScatteredLight(march, column, density, sunDepth)
+    const { flashes } = this.volumeLighting
+
+    if (flashes !== null) {
+      const point = march.cameraKilometers.add(march.direction.mul(distance)) as unknown as Node<'vec3'>
+
+      inScattered.addAssign(flashes.light(point, column.columnExtinction))
+    }
 
     radiance.addAssign(inScattered.mul(absorbed))
     weightedDistance.addAssign(distance.mul(absorbed))

@@ -34,6 +34,46 @@ const stepInsideStorm = async page => {
   )
 }
 
+// Still inside the storm, by day, how much brighter the picture gets with a flash of lightning in the cloud a kilometre ahead.
+const flashInsideStorm = async page => {
+  const mean = async name => {
+    const png = await page.screenshot()
+
+    writeFileSync(new URL(name, OUT), png)
+
+    return analyse(
+      page,
+      png,
+      `
+      let sum = 0
+      for (let y = 0; y < height; y++) for (let x = 110; x < 330; x++) sum += px[(y * width + x) * 4 + 1]
+      return sum / (height * 220)
+    `,
+    )
+  }
+  const before = await mean('clouds-flash-off.png')
+
+  await page.evaluate(() => {
+    const { camera, earth } = window
+    const flash = [...earth.plugins].find(plugin => plugin.name === 'clouds').createFlash()
+
+    flash.position.copy(camera.position).addScaledVector(camera.getWorldDirection(camera.position.clone()), 1000)
+    flash.illuminance.setScalar(15)
+    window.cloudFlash = flash
+    earth.requestFrame()
+  })
+  await cloudsSettled(page, 8)
+  const lit = await mean('clouds-flash-on.png')
+
+  await page.evaluate(() => {
+    window.cloudFlash.dispose()
+    window.earth.requestFrame()
+  })
+  await cloudsSettled(page, 24)
+
+  return { lit: +(lit - before).toFixed(1), after: +(await mean('clouds-flash-after.png').then(after => after - before)).toFixed(1) }
+}
+
 // From 640 m in the rain, with the ground hidden as before it has loaded, how much warmer (red over blue) the foot of the
 // picture is: the rain in front of it, if it carries on underground, is as blue-grey there as at the horizon.
 const warmthUnderRain = async page => {
@@ -125,8 +165,9 @@ export const stormHorizon = async () => {
   )
 
   const insideStep = await stepInsideStorm(page)
+  const flash = await flashInsideStorm(page)
   const rainWarmth = await warmthUnderRain(page)
 
   await page.close()
-  results.push({ check: 'clouds, storm horizon', ...lines, insideStep, rainWarmth, errors })
+  results.push({ check: 'clouds, storm horizon', ...lines, insideStep, flash, rainWarmth, errors })
 }

@@ -2396,6 +2396,14 @@ over 3 m. A copy of the field on the CPU was left out: it is some 300 lines of s
 frame or two late, which a cloud's hundreds of metres do not show. Its light scatters evenly all round, without the sun's first octave,
 which an effect adds itself with its own phase function, dimmed by the reading's share of the sun. From under the clouds, the sun's share is taken where its ray meets their base.
 
+### Clouds: lightning inside
+
+`Lightning` brightened the whole sky from one side. A flash now has a place in the storm, and each lit step of the volume adds its light:
+over the squared distance (at least 300 m, the channel is long), through `cloudDiffuseTransmittance` with half of the way taken as cloud, as in Aeronautic's
+storms, scattered evenly. No shadow steps towards it: the cost is a few operations per flash and lit step, in a branch by a uniform, and nothing is
+built in until a layer's first flash. Its strength goes by the exposure, as the flare's, not by the 2.3 GW measured for a stroke, which would not show by
+day. The flare over the sky stays at 0.3 for the light that scatters wide. The far layer past 50 km and the clouds' reflection are not lit. Not timed on a GPU.
+
 ### Clouds: silhouettes
 
 The clouds are drawn at a third or half of the resolution, each ray up to the scene's depth. Blended across an object's edge, the

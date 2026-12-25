@@ -190,3 +190,22 @@ const createNoiseTexture = (size: number): Data3DTexture => {
 
   return texture
 }
+
+/**
+ * Generates the volume's noise, then calls `onReady`; a failure warns, and the clouds draw without their volume.
+ *
+ * @internal
+ */
+export const loadCloudNoise = async (createWorker: (() => Worker) | null, onReady: () => void): Promise<void> => {
+  try {
+    await generateCloudNoise(undefined, createWorker)
+  } catch (error) {
+    console.warn(
+      `Clouds: the volumetric noise could not be generated, so the clouds draw without their volume; reinstall them to try again. ${error instanceof Error ? error.message : String(error)}`,
+    )
+
+    return
+  }
+
+  onReady()
+}

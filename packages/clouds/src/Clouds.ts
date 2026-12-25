@@ -5,7 +5,7 @@ import { Vector3, type Camera } from 'three'
 import type { Node } from 'three/webgpu'
 
 import { type CloudCoverageMap, mappedCoverage } from './CloudCoverageMap.js'
-import { createCloudNoiseWorker, generateCloudNoise } from './noise.js'
+import { createCloudNoiseWorker, loadCloudNoise } from './noise.js'
 import {
   CIRRUS_RESOLUTION_SCALE,
   CLOUD_QUALITY_LEVELS,
@@ -38,6 +38,7 @@ import { CloudMarch } from './cloudMarch.js'
 import { type CloudTransmittanceAlongRay, type CloudTransmittanceOptions, createTransmittanceAlongRay } from './cloudTransmittance.js'
 import { CloudPass } from './cloudPass.js'
 import { CloudWind } from './cloudWind.js'
+import { type CloudFlash, CloudFlashes } from './cloudFlashes.js'
 import { type CloudProbe, CloudProbes } from './cloudProbe.js'
 import { CloudRevision } from './cloudRevision.js'
 import { CloudsOnScreen } from './cloudsOnScreen.js'
@@ -145,6 +146,8 @@ export class Clouds implements EarthPlugin {
   protected readonly overcastRequest = createOvercastRequest(this.shading)
   /** The probes that read these clouds (`createProbe`). */
   protected readonly probes = new CloudProbes({ shading: this.shading, march: this.march, requestFrame: () => this.earth?.requestFrame() })
+  /** The flashes that light these clouds (`createFlash`). */
+  protected readonly flashes = new CloudFlashes()
   /** Whether the frame being drawn is one of those: any other frame (tiles loading, the app's own changes) starts them. */
   protected drawingSettleFrame = false
 
@@ -230,7 +233,9 @@ export class Clouds implements EarthPlugin {
       this.followShadowSetting(this.context)
     }
 
-    if (this.pass.followShowers(state) && this.context !== null) this.registerPass(this.context)
+    const isBuiltAgain = this.pass.followShowers(state)
+
+    if ((this.pass.followFlashes(this.flashes, this.hasVolume) || isBuiltAgain) && this.context !== null) this.registerPass(this.context)
 
     if (this.earth !== null) orderSkyLayers(this.earth)
 
@@ -445,18 +450,11 @@ export class Clouds implements EarthPlugin {
     if (!this.volumeNoiseReady && !this.volumeNoiseRequested && this.hasVolume) {
       this.volumeNoiseRequested = true
       context.trackLoading(
-        generateCloudNoise(undefined, this.createNoiseWorker).then(
-          () => {
-            this.volumeNoiseReady = true
-            this.followVolumeRange()
-            this.requestSettledFrames()
-          },
-          (error: unknown) => {
-            console.warn(
-              `Clouds: the volumetric noise could not be generated, so the clouds draw without their volume; reinstall them to try again. ${error instanceof Error ? error.message : String(error)}`,
-            )
-          },
-        ),
+        loadCloudNoise(this.createNoiseWorker, () => {
+          this.volumeNoiseReady = true
+          this.followVolumeRange()
+          this.requestSettledFrames()
+        }),
       )
     }
   }
@@ -478,6 +476,8 @@ export class Clouds implements EarthPlugin {
     this.cameraPositionMeters.setFromMatrixPosition(camera.matrixWorld)
     this.followOvercast(this.stateValue.overcast ? atmosphere : null)
     this.probes.update(renderer, atmosphere, this.revision.value, this.morphVisibility)
+    this.settleFrames = Math.max(this.settleFrames, this.flashes.update() * SETTLE_FRAMES)
+
     const showing = this.morphVisibility > 0 && this.lastVisibility > 0 && this.stateValue.coverage > 0
 
     // Not before the first view has loaded: parsing and composing its tiles slows frames the clouds do not cost. (Tiles
@@ -600,6 +600,25 @@ export class Clouds implements EarthPlugin {
    */
   createProbe(): CloudProbe {
     return this.probes.create()
+  }
+
+  /**
+   * A light inside the volumetric clouds that you place and brighten each frame, as `@earthkit/weather`'s `Lightning` does:
+   * the cloud around it glows. A dark one costs nothing. The first of a layer builds the clouds' shader again, so
+   * make it before they show (they leave the screen while it compiles). A layer without volume shows none.
+   *
+   * @example
+   * import { Clouds } from '@earthkit/clouds'
+   *
+   * const clouds = new Clouds()
+   * const flash = clouds.createFlash()
+   */
+  createFlash(): CloudFlash {
+    const flash = this.flashes.create()
+
+    if (this.pass.followFlashes(this.flashes, this.hasVolume) && this.context !== null) this.registerPass(this.context)
+
+    return flash
   }
 
   /**

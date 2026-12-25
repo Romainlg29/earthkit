@@ -51,3 +51,4 @@ export {
   type LightningSettings,
 } from './lightning.js'
 export { buildLightningChannel, type LightningChannel, type LightningChannelOptions } from './lightningChannel.js'
+export { SPEED_OF_SOUND_METERS_PER_SECOND, type LightningDischarge, type LightningEventMap, type LightningThunder } from './thunder.js'

@@ -24,6 +24,7 @@ export {
   type CloudType,
 } from './cloudSettings.js'
 export { Clouds } from './Clouds.js'
+export { CloudFlash } from './cloudFlashes.js'
 export { CloudProbe, type CloudProbeReading } from './cloudProbe.js'
 export { type CloudTransmittanceAlongRay, type CloudTransmittanceOptions } from './cloudTransmittance.js'
 export { type CloudViewNodes } from './cloudNodes.js'
