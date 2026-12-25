@@ -92,8 +92,7 @@ Set them whenever they change, then ask for a frame (`earth.requestFrame()`); no
   `shadows`, `overcast` (the light dims under a storm, by how much of the sky it covers there), `name` (`'storms'`) and
   `quality`: as for `<Clouds>`.
 
-For a storm that grows, rains, flashes and dies on its own, mount `<Storm>` of `@earthkit/weather` in the layer (its
-`grow-storms` skill). For lightning in a storm you shape yourself, light it from inside with a `stormClouds.createFlash()` (see the `clouds` skill). `<Lightning>` of
+For lightning in a storm, light it from inside with a `stormClouds.createFlash()` (see the `clouds` skill). `<Lightning>` of
 `@earthkit/weather` flashes around the camera, in the `<Clouds>` there, not in placed storms.
 
 ### Cost
