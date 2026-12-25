@@ -46,7 +46,7 @@ export class CloudStorms {
   protected created = 0
 
   create(): CloudStorm {
-    // Apart in the noise by more than a storm, and few enough to keep its precision.
+    // Kilometres along the noise, no multiple of the 9 and 2.6 km it repeats over: two storms would look the same.
     const storm = new CloudStorm((this.created++ % 64) * 23.7, disposed => this.storms.delete(disposed))
 
     this.storms.add(storm)
@@ -187,7 +187,7 @@ export class CloudStorms {
   }
 }
 
-/** Whether there is anything to draw: placed, with something left of it and no field that is not a number. */
+/** Whether there is anything to draw: placed, with something left of it and no field that is not a number. @hot */
 const isShown = (storm: CloudStorm): boolean => {
   const { strength, rain, anvilRadiusMeters, anvilThicknessMeters } = storm
 
@@ -211,7 +211,8 @@ const isFiniteStorm = (storm: CloudStorm): boolean =>
       storm.billowRiseMeters,
   )
 
+/** @hot */
 const clampShare = (share: number): number => Math.min(Math.max(share, 0), 1)
 
-/** How much wider than itself a storm is looked for, kilometres: the up leans that much from its foot to its rim, 20 km high. */
+/** How much wider than itself a storm is looked for, kilometres: the up leans that much from its foot to its rim, 20 km high. @hot */
 const reachMargin = (reachKilometers: number): number => 0.1 + (20 * reachKilometers) / EARTH_RADIUS_KILOMETERS

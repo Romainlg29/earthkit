@@ -513,7 +513,7 @@ export class Clouds implements EarthPlugin {
 
   /**
    * With `quality: 'auto'`, measures frames drawn with the volume within reach (the camera within
-   * `CLOUD_VOLUME_RANGE_METERS` of the layer's top) and steps down while they are too slow (`AdaptiveCloudQuality`). Only
+   * `volumeRangeMeters` of the layer's top) and steps down while they are too slow (`AdaptiveCloudQuality`). Only
    * frames the clouds asked for count, with no pause longer than `MEASURED_FRAME_LONGEST_SECONDS`, and none before the
    * first view has loaded. A display capping frames at 30 per second counts as slow, but keeps the volume (a phone, after a round without it).
    */
