@@ -64,7 +64,10 @@ export const NearInfrared = () => <GeoTiffSource url="https://example.com/scene.
 
 ### Coordinate systems
 
-WGS 84, ETRS89 and NAD83 degrees, Web Mercator and UTM (WGS 84, ETRS89, NAD83, GDA) are built in. For another, pass a proj4 converter:
+WGS 84, ETRS89 and NAD83 degrees, Web Mercator and UTM (WGS 84, ETRS89, NAD83, GDA) are built in, as are the
+NZTM2000 (EPSG:2193), SWEREF 99 TM (3006), TM35FIN (3067) and Poland CS92 (2180) national grids. These transverse Mercator
+projections use the GeoTIFF easting/northing order and treat their datums as WGS 84 to within a metre or two.
+For another coordinate system, or where a datum transformation is needed, pass a proj4 converter:
 
 ```tsx no-check
 import proj4 from 'proj4'
