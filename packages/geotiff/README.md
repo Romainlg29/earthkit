@@ -9,7 +9,7 @@ exact version and keep every `@earthkit/*` package on the same one.
 
 GeoTIFF imagery for [`@earthkit/globe`](https://github.com/Romainlg29/earthkit) with no tile server: cloud-optimised files (COG) are read
 straight from where they lie, only the parts in view, in a worker. Pictures, single bands coloured by value, palettes and masks, in degrees, Web
-Mercator, UTM or any projection proj4 knows.
+Mercator, UTM, NZTM2000 (EPSG:2193), SWEREF 99 TM (3006), TM35FIN (3067), Poland CS92 (2180) or any projection proj4 knows.
 
 ```sh
 pnpm add -E @earthkit/geotiff @earthkit/globe three@0.187.0

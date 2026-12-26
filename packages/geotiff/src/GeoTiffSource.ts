@@ -27,8 +27,9 @@ export interface GeoTiffSourceOptions {
   /** Headers sent with each request, such as an authorization. */
   requestHeaders?: Readonly<Record<string, string>>
   /**
-   * The file's coordinate system, for one that is not built in: WGS 84, ETRS89 or NAD83 degrees, Web Mercator and UTM are. A
-   * proj4 converter is one: `proj4('EPSG:2154')`, with that code defined.
+   * The file's coordinate system, for one that is not built in: WGS 84, ETRS89 or NAD83 degrees, Web Mercator, UTM,
+   * NZTM2000 (2193), SWEREF 99 TM (3006), TM35FIN (3067) and Poland CS92 (2180) are. A proj4 converter is one:
+   * `proj4('EPSG:2154')`, with that code defined.
    */
   projection?: GeoTiffProjection
   /** Bands drawn, from 0: three for red, green and blue, or one. Default: the file's colours, or its first band. */
