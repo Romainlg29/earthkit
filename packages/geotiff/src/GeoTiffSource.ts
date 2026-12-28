@@ -28,7 +28,7 @@ export interface GeoTiffSourceOptions {
   requestHeaders?: Readonly<Record<string, string>>
   /**
    * The file's coordinate system, for one that is not built in. Degrees, Web Mercator, UTM and the main national, continental
-   * and polar grids are, by their EPSG code (the package's skill lists them). A proj4 converter is one: `proj4('EPSG:27700')`,
+   * and polar grids are, by their EPSG code (the package's skill lists them). A proj4 converter is one: `proj4('EPSG:31370')`,
    * with that code defined.
    */
   projection?: GeoTiffProjection

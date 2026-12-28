@@ -1,25 +1,23 @@
 import { albersEqualArea, lambertConformalConic, type ConicParameters } from './conicProjections.js'
 import { lambertAzimuthalEqualArea, polarStereographic, type EqualAreaParameters, type PolarParameters } from './azimuthalProjections.js'
+import { onDatum, type DatumShift } from './datumShift.js'
+import { AIRY_1830, BESSEL_1841 } from './ellipsoid.js'
+import { obliqueStereographic, swissObliqueMercator, type ObliqueParameters } from './obliqueProjections.js'
 import type { GeoTiffProjection } from './projections.js'
-import { transverseMercatorForward, transverseMercatorInverse, type TransverseMercatorParameters } from './transverseMercator.js'
+import { transverseMercator, type TransverseMercatorParameters } from './transverseMercator.js'
 
-// The grids built in, by EPSG code: those on a datum within a couple of metres of WGS 84. An older datum (British OSGB36, Swiss
-// CH1903+, Dutch Amersfoort) lies up to hundreds of metres off, and needs proj4. Coordinates are easting first, as GeoTIFF stores them.
+// The grids built in, by EPSG code. All but the last few are on a datum within a couple of metres of WGS 84, taken for it.
+// Coordinates are easting first, as GeoTIFF stores them.
 
 const UTM_SCALE = 0.9996
 const UTM_FALSE_EASTING_METERS = 500_000
 const UTM_SOUTH_FALSE_NORTHING_METERS = 10_000_000
 
-/** A transverse Mercator grid whose false northing is that of a latitude other than the equator. */
-interface TransverseMercatorGrid extends TransverseMercatorParameters {
-  originLatitudeDegrees?: number
-}
-
 /** Codes that follow one another, each with a grid a step on from the last. */
 interface GridFamily {
   first: number
   last: number
-  grid(index: number): TransverseMercatorGrid
+  grid(index: number): TransverseMercatorParameters
 }
 
 const utmZones = (first: number, last: number, firstZone: number, hemisphere: 'north' | 'south' = 'north'): GridFamily => ({
@@ -151,7 +149,7 @@ const TRANSVERSE_MERCATOR_FAMILIES: readonly GridFamily[] = [
   },
 ]
 
-const TRANSVERSE_MERCATOR_GRIDS = new Map<number, TransverseMercatorGrid>([
+const TRANSVERSE_MERCATOR_GRIDS = new Map<number, TransverseMercatorParameters>([
   // New Zealand, Sweden, Finland and Poland.
   [2193, { centralMeridianDegrees: 173, scale: 0.9996, falseEastingMeters: 1_600_000, falseNorthingMeters: 10_000_000 }],
   [3006, { centralMeridianDegrees: 15, scale: 0.9996, falseEastingMeters: 500_000, falseNorthingMeters: 0 }],
@@ -258,17 +256,67 @@ const POLAR_GRIDS = new Map<number, PolarParameters>([
   [3976, { verticalMeridianDegrees: 0, trueScaleLatitudeDegrees: -70 }],
 ])
 
-const transverseMercator = ({ originLatitudeDegrees = 0, ...grid }: TransverseMercatorGrid): GeoTiffProjection => {
-  const [, originNorthing] = transverseMercatorForward([grid.centralMeridianDegrees, originLatitudeDegrees], { ...grid, falseNorthingMeters: 0 })
-  const parameters = { ...grid, falseNorthingMeters: grid.falseNorthingMeters - originNorthing }
-
-  return {
-    forward: coordinates => transverseMercatorForward(coordinates, parameters),
-    inverse: coordinates => transverseMercatorInverse(coordinates, parameters),
-  }
+// The shifts are those EPSG recommends without a correction grid: 1314 (OSGB36), 4833 (Amersfoort), and 1676 (CH1903+),
+// which 1766 applies to the older CH1903 as well.
+const OSGB36: DatumShift = {
+  ellipsoid: AIRY_1830,
+  translationMeters: [446.448, -125.157, 542.06],
+  rotationArcSeconds: [0.15, 0.247, 0.842],
+  scalePartsPerMillion: -20.489,
+}
+const AMERSFOORT: DatumShift = {
+  ellipsoid: BESSEL_1841,
+  translationMeters: [565.4171, 50.3319, 465.5524],
+  rotationArcSeconds: [-0.398957388243134, 0.343987817378283, -1.87740163998045],
+  scalePartsPerMillion: 4.0725,
+}
+const CH1903: DatumShift = {
+  ellipsoid: BESSEL_1841,
+  translationMeters: [674.374, 15.056, 405.346],
+  rotationArcSeconds: [0, 0, 0],
+  scalePartsPerMillion: 0,
 }
 
-const transverseMercatorGrid = (code: number): TransverseMercatorGrid | undefined => {
+const BRITISH_NATIONAL_GRID: TransverseMercatorParameters = {
+  centralMeridianDegrees: -2,
+  originLatitudeDegrees: 49,
+  scale: 0.9996012717,
+  falseEastingMeters: 400_000,
+  falseNorthingMeters: -100_000,
+}
+const DUTCH_NEW: ObliqueParameters = {
+  originLongitudeDegrees: 5 + 23 / 60 + 15.5 / 3600,
+  originLatitudeDegrees: 52 + 9 / 60 + 22.178 / 3600,
+  scale: 0.9999079,
+  falseEastingMeters: 155_000,
+  falseNorthingMeters: 463_000,
+}
+/** Centred on Bern's old observatory. */
+const swissGrid = (falseEastingMeters: number, falseNorthingMeters: number): GeoTiffProjection =>
+  onDatum(
+    CH1903,
+    swissObliqueMercator(
+      {
+        originLongitudeDegrees: 7 + 26 / 60 + 22.5 / 3600,
+        originLatitudeDegrees: 46 + 57 / 60 + 8.66 / 3600,
+        scale: 1,
+        falseEastingMeters,
+        falseNorthingMeters,
+      },
+      BESSEL_1841,
+    ),
+  )
+
+/** Makes the grids on an older datum, tens to hundreds of metres from WGS 84. */
+const SHIFTED_GRIDS = new Map<number, () => GeoTiffProjection>([
+  [27700, () => onDatum(OSGB36, transverseMercator(BRITISH_NATIONAL_GRID, AIRY_1830))],
+  [28992, () => onDatum(AMERSFOORT, obliqueStereographic(DUTCH_NEW, BESSEL_1841))],
+  // Switzerland's and Liechtenstein's LV95, then the LV03 it replaced.
+  [2056, () => swissGrid(2_600_000, 1_200_000)],
+  [21781, () => swissGrid(600_000, 200_000)],
+])
+
+const transverseMercatorGrid = (code: number): TransverseMercatorParameters | undefined => {
   const family = TRANSVERSE_MERCATOR_FAMILIES.find(({ first, last }) => code >= first && code <= last)
 
   return family === undefined ? TRANSVERSE_MERCATOR_GRIDS.get(code) : family.grid(code - family.first)
@@ -298,5 +346,7 @@ export const gridOfCode = (code: number): GeoTiffProjection | null => {
 
   const polar = POLAR_GRIDS.get(code)
 
-  return polar === undefined ? null : polarStereographic(polar)
+  if (polar !== undefined) return polarStereographic(polar)
+
+  return SHIFTED_GRIDS.get(code)?.() ?? null
 }
