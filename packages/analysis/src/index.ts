@@ -1,6 +1,7 @@
 export { computeContourLines, type ContourLineProperties, type ContourLinesOptions } from './computeContourLines.js'
 export { Contours, type ContoursSettings } from './Contours.js'
 export { computeCutAndFill, type AnalysisPosition, type CutAndFillOptions, type CutAndFillResult } from './computeCutAndFill.js'
+export { computeFlood, type FloodLevel, type FloodOptions, type FloodResult, type FloodSource } from './computeFlood.js'
 export { boundsAround, ElevationGrid, type AnalysisBounds, type ElevationGridOptions, type HeightQuery } from './ElevationGrid.js'
 export { type AnalysisState } from './GridAnalysis.js'
 export {

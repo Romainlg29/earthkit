@@ -29,6 +29,8 @@ import { Contours, LineOfSight, SunHours, Viewshed } from '@earthkit/analysis/re
 - `useAnalysis(plugin)` gives their state: status, progress and result.
 - `computeViewshed`, `computeLineOfSight`, `computeSunHours`, `computeCutAndFill` and `computeContourLines` do the same at once, on an
   `ElevationGrid` or a height function of yours.
+- `computeFlood` finds where still water from one or more sources can reach on an `ElevationGrid`. Call
+  `atLevel` on the result to read depths, area and volume at different water levels.
 
 ## Agent skill
 
