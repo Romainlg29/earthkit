@@ -16,6 +16,7 @@ sources:
   - 'Romainlg29/earthkit:packages/geotiff/src/GeoTiffReader.ts'
   - 'Romainlg29/earthkit:packages/geotiff/src/projections.ts'
   - 'Romainlg29/earthkit:packages/geotiff/src/gridCodes.ts'
+  - 'Romainlg29/earthkit:packages/geotiff/src/datumShift.ts'
   - 'Romainlg29/earthkit:packages/geotiff/src/react/index.tsx'
   - 'Romainlg29/earthkit:apps/playground/src/examples/SourcesExample.tsx'
 requires:
@@ -73,6 +74,7 @@ These are read with nothing to pass, by the file's EPSG code:
 | Web Mercator and UTM | 3857; UTM on WGS 84, ETRS89, NAD83 (also 2011 and CSRS), GDA, SIRGAS 2000, JGD |
 | Europe | 3035 (LAEA), 3034 (LCC) |
 | France, Belgium, Ireland, Portugal | 2154, 9793, 9794, 3942 to 3950; 3812; 2157; 3763 |
+| Great Britain, the Netherlands, Switzerland | 27700; 28992 (RD New); 2056 (LV95), 21781 (LV03) |
 | Sweden, Finland, Norway, Iceland | 3006 to 3018; 3067, 3873 to 3885; 5105 to 5130; 3057, 5325, 8088 |
 | Poland, Estonia, Latvia, Lithuania, Slovenia, Croatia | 2180, 2176 to 2179; 3301; 3059; 3346; 3794; 3765 |
 | United States, Canada, Mexico | 5070, 5071, 5072, 6350, 3338, 3310, 6414; 3978, 3979, 3347, 3005, 3153; 6372 |
@@ -80,20 +82,21 @@ These are read with nothing to pass, by the file's EPSG code:
 | Australia, New Zealand | 3577, 9473, 3112, 7845; 2193 |
 | Arctic, Antarctic | 3413, 3995, 3996; 3031, 3976 |
 
-Their datums are taken for WGS 84, which holds within a couple of metres. For another system (the British, Dutch and Swiss grids lie on older
-datums, up to hundreds of metres off), or a finer datum shift, pass a proj4 converter:
+Most of their datums are taken for WGS 84, which holds within a couple of metres. The British, Dutch and Swiss grids lie on older ones, tens
+to hundreds of metres off, and are shifted: to about 1 m, or for the British grid about 2 m and at most 5 m. For another system (here
+Belgium's older Lambert 72), or to place a survey closer with a correction grid (`+nadgrids`, such as OSTN15), pass a proj4 converter:
 
 ```tsx no-check
 import proj4 from 'proj4'
 
 proj4.defs(
-  'EPSG:27700',
-  '+proj=tmerc +lat_0=49 +lon_0=-2 +k=0.9996012717 +x_0=400000 +y_0=-100000 +ellps=airy ' +
-    '+towgs84=446.448,-125.157,542.06,0.15,0.247,0.842,-20.489 +units=m +no_defs',
+  'EPSG:31370',
+  '+proj=lcc +lat_0=90 +lon_0=4.36748666666667 +lat_1=51.1666672333333 +lat_2=49.8333339 +x_0=150000.013 +y_0=5400088.438 +ellps=intl ' +
+    '+towgs84=-106.8686,52.2978,-103.7239,0.3366,-0.457,1.8422,-1.2747 +units=m +no_defs',
 )
-const britishNationalGrid = proj4('EPSG:27700')
+const belgianLambert72 = proj4('EPSG:31370')
 
-const Survey = () => <GeoTiffSource url="https://example.com/survey.tif" projection={britishNationalGrid} />
+const Survey = () => <GeoTiffSource url="https://example.com/survey.tif" projection={belgianLambert72} />
 ```
 
 ### A file from the user

@@ -100,9 +100,17 @@ describe('projections', () => {
     expect(projectionOfCode(3035)!.inverse([20_000_000, 3_210_000])[1]).toBeNaN()
   })
 
+  it.each([28992, 2056])('does not reach the far half of the Earth from an oblique grid (EPSG:%i)', code => {
+    const projection = projectionOfCode(code)!
+
+    expect(projection.forward([-172.5, -47])).toEqual([Number.NaN, Number.NaN])
+    expect(projection.forward([-172.5, 0])).toEqual([Number.NaN, Number.NaN])
+    expect(projection.inverse([40_000_000, 500_000])).toEqual([Number.NaN, Number.NaN])
+  })
+
   it('leaves unknown codes to the app', () => {
-    // The British grid, on a datum some hundred metres from WGS 84.
-    expect(projectionOfCode(27700)).toBeNull()
+    // Belgium's older grid, on a datum some hundred metres from WGS 84.
+    expect(projectionOfCode(31370)).toBeNull()
     expect(projectionOfCode(null)).toBeNull()
   })
 })
@@ -278,11 +286,11 @@ describe('GeoTiffSource', () => {
     const view = new DataView(bytes.buffer)
     const lambert93 = bytes.findIndex((_byte, index) => index % 2 === 0 && view.getUint16(index, true) === 2154)
 
-    view.setUint16(lambert93, 27700, true)
+    view.setUint16(lambert93, 31370, true)
 
     const overlay = await start({ data: new Blob([bytes]) })
 
-    expect(log).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/EPSG:27700\) is not built in: pass `projection`/))
+    expect(log).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/EPSG:31370\) is not built in: pass `projection`/))
     expect(overlay.hasContent([0, 0, 1, 1])).toBe(false)
   })
 
