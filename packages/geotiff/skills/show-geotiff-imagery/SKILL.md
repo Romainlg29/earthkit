@@ -83,8 +83,8 @@ These are read with nothing to pass, by the file's EPSG code:
 | Arctic, Antarctic | 3413, 3995, 3996; 3031, 3976 |
 
 Most of their datums are taken for WGS 84, which holds within a couple of metres. The British, Dutch and Swiss grids lie on older ones, tens
-to hundreds of metres off, and are shifted: to about 1 m, or for the British grid about 2 m and at most 5 m. For another system (here
-Belgium's older Lambert 72), or to place a survey closer with a correction grid (`+nadgrids`, such as OSTN15), pass a proj4 converter:
+to hundreds of metres off, and are shifted: to 1 or 1.5 m, or for the British grid about 2 m and at most 5 m. For another system (here
+Belgium's older Lambert 72), or to place a survey closer with a correction grid (`+nadgrids`, such as OSTN15, its file registered with `proj4.nadgrid`), pass a proj4 converter:
 
 ```tsx no-check
 import proj4 from 'proj4'

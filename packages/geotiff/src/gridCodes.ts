@@ -256,7 +256,7 @@ const POLAR_GRIDS = new Map<number, PolarParameters>([
   [3976, { verticalMeridianDegrees: 0, trueScaleLatitudeDegrees: -70 }],
 ])
 
-// The shifts are EPSG's most accurate ones without a correction grid: 1314 (OSGB36), 4833 (Amersfoort), and 1676 (CH1903+),
+// The shifts are those EPSG recommends without a correction grid: 1314 (OSGB36), 4833 (Amersfoort), and 1676 (CH1903+),
 // which 1766 applies to the older CH1903 as well.
 const OSGB36: DatumShift = {
   ellipsoid: AIRY_1830,
