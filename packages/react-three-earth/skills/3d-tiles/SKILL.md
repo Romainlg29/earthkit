@@ -216,6 +216,7 @@ export function WhiteCity() {
 The callback gets each tile's node material once, as the tile loads; change it, or return a new node material. Never return
 the same one twice, since it is disposed with its tile: share nodes and textures of your own instead. Tiles
 already loaded keep theirs: give the tileset a new `key` to change them all.
+On textured tiles, a callback that adds nodes leaves the shader tiles fade with to compile at their first swap of level of detail, in that frame.
 
 ### Vanilla
 
