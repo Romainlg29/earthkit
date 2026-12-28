@@ -108,7 +108,7 @@ describe('projections', () => {
     expect(projection.inverse([40_000_000, 500_000])).toEqual([Number.NaN, Number.NaN])
     // The poles, which a file's footprint asks about.
     expect(projection.forward([0, -90])).toEqual([Number.NaN, Number.NaN])
-    expect(projection.forward([0, 90]).every(Number.isFinite)).toBe(true)
+    expect(projection.forward([0, 90]).every(value => Number.isFinite(value))).toBe(true)
   })
 
   it('leaves unknown codes to the app', () => {
