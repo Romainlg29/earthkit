@@ -65,6 +65,8 @@ interface PipelineBackend {
 export class BackgroundCompilationGroup {
   /** Whether a material of the group has been drawn. Set by the renderer `enableBackgroundCompilation` wraps. */
   drawn = false
+  /** Called once, on the group's first draw (`whenFirstDrawn`). @internal */
+  readonly firstDrawListeners = new Set<() => void>()
 }
 
 /**
@@ -104,6 +106,10 @@ interface BackgroundMaterial {
   onReady: (() => void) | null
   /** Its group with `onlyBeforeFirstDraw`, else null. */
   group: BackgroundCompilationGroup | null
+  /** Compiled ahead of its use (`compileAhead`): nothing on screen waits for it. */
+  ahead: boolean
+  /** Whether its last draw was skipped, its pipeline still compiling. */
+  compiling: boolean
 }
 
 /** Options of `compileInBackground`. */
@@ -125,6 +131,7 @@ const settledListeners = new Set<() => void>()
 /** The pipelines still compiling in the background, with the promise that settles when they are done. */
 const compilingPipelines = new WeakMap<object, Promise<unknown>>()
 const wrappedPipelines = new WeakSet<RenderPipelines>()
+let anyRendererWrapped = false
 // Reused for every marked draw: `getForRender` only fills it while it creates a pipeline, and it is read at once.
 const startedCompilations: Promise<void>[] = []
 /** Draws of marked materials skipped because their pipeline still compiled, on every renderer, ever. */
@@ -153,7 +160,42 @@ export const compileInBackground = (material: Material, options: BackgroundCompi
   const { onReady = null, onlyBeforeFirstDraw = false } = options
   const group = onlyBeforeFirstDraw === false ? null : onlyBeforeFirstDraw === true ? new BackgroundCompilationGroup() : onlyBeforeFirstDraw
 
-  backgroundMaterials.set(material, { onReady, group })
+  backgroundMaterials.set(material, { onReady, group, ahead: false, compiling: false })
+}
+
+/**
+ * Marks a stand-in's material, whose shader compiles in the background before anything on screen needs it: unlike with
+ * `compileInBackground`, the earth does not count as loading meanwhile, and no draw counts as skipped.
+ *
+ * @internal
+ */
+export const compileAhead = (material: Material): void => {
+  backgroundMaterials.set(material, { onReady: null, group: null, ahead: true, compiling: false })
+}
+
+/**
+ * Whether the last draw of a marked material was skipped and its pipeline still compiles.
+ *
+ * @internal
+ */
+export const isCompiling = (material: Material): boolean => {
+  return backgroundMaterials.get(material)?.compiling === true
+}
+
+/**
+ * Whether the material's compilation group has been drawn; when not, `listener` is called once it is. True for a material
+ * in no group, and while no renderer compiles in the background (nothing records a first draw then).
+ *
+ * @internal
+ */
+export const whenFirstDrawn = (material: Material, listener: () => void): boolean => {
+  const group = backgroundMaterials.get(material)?.group ?? null
+
+  if (group === null || group.drawn || !anyRendererWrapped) return true
+
+  group.firstDrawListeners.add(listener)
+
+  return false
 }
 
 /**
@@ -275,6 +317,7 @@ export const enableBackgroundCompilation = (renderer: WebGPURenderer): boolean =
   if (wrappedPipelines.has(pipelines)) return true
 
   wrappedPipelines.add(pipelines)
+  anyRendererWrapped = true
   const getForRender = pipelines.getForRender
 
   pipelines.getForRender = function (renderObject, promises = null) {
@@ -291,10 +334,12 @@ export const enableBackgroundCompilation = (renderer: WebGPURenderer): boolean =
 
       startedCompilations.length = 0
       compilingPipelines.set(pipeline, done)
-      pendingCompilations++
+      if (!marked.ahead) pendingCompilations++
+
       const settle = (): void => {
         compilingPipelines.delete(pipeline)
-        pendingCompilations--
+        if (!marked.ahead) pendingCompilations--
+
         // Only for the pipeline the object draws with now, compiled: one replaced meanwhile (a change of shader) or a failed
         // compile leaves `onReady` to the draw that finds the current one ready.
         if (this.get(renderObject).pipeline === pipeline && this.isReady(renderObject)) notifyReady(marked)
@@ -304,12 +349,12 @@ export const enableBackgroundCompilation = (renderer: WebGPURenderer): boolean =
 
       // Three settles its own promises on a failed compile; a throw in its completion settles here too, so the count drops.
       void done.then(settle, settle)
-      skippedDraws++
+      skipDraw(marked)
     } else if (compilingPipelines.has(pipeline)) {
-      skippedDraws++
+      skipDraw(marked)
     } else if (this.isReady(renderObject)) {
       // Drawn this frame (`_renderObjectDirect` draws when ready).
-      if (marked.group !== null) marked.group.drawn = true
+      if (marked.group !== null) markDrawn(marked.group)
 
       notifyReady(marked)
     }
@@ -447,7 +492,21 @@ export const retainedPipelineCount = (renderer: WebGPURenderer): number => {
   return pipelines == null ? 0 : (retainedPipelines.get(pipelines)?.pipelines.size ?? 0)
 }
 
+const skipDraw = (marked: BackgroundMaterial): void => {
+  marked.compiling = true
+  // A stand-in draws nothing: no picture misses it.
+  if (!marked.ahead) skippedDraws++
+}
+
+const markDrawn = (group: BackgroundCompilationGroup): void => {
+  group.drawn = true
+  for (const listener of group.firstDrawListeners) listener()
+
+  group.firstDrawListeners.clear()
+}
+
 const notifyReady = (marked: BackgroundMaterial): void => {
+  marked.compiling = false
   const onReady = marked.onReady
 
   if (onReady === null) return

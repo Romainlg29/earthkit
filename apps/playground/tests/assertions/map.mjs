@@ -24,6 +24,13 @@ export const EXPECTATIONS = {
     ],
     ['the tiles took the shading over (the ground under half as bright)', result.after < result.before * 0.5],
   ],
+  'first tile swap, terrain': result => [
+    ['tiles faded', result.fadingTiles > 0],
+    [
+      "the tiles' shader and their fading one compiled in the background: no terrain pipeline created synchronously",
+      result.synchronousPipelines.length === 0 && result.backgroundPipelines.length === 2,
+    ],
+  ],
   // The flat map: the atmosphere fades out, so imagery shows unlit with or without it.
   'map with fixtures, 2d, atmosphere off': result => [
     ['view settled on the map', result.view?.mode === '2d' && result.view?.morph === 1],

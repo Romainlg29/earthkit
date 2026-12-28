@@ -2772,6 +2772,15 @@ under 0.7 ms, JavaScript no bottleneck. So a saving counts when it is per pixel.
   and ending the terrain's shader where it discards (WGSL runs a discarded fragment to the end) saved nothing measurable on
   the M4, and the extra branch may have cost 0.2 ms.
 
+### Fading tiles without a compile
+
+Fading swaps a tile's `outputNode` (`FEATURE_FADE`), so it is a second shader and pipeline. Tiles compile in the background
+only until the first is drawn, so the first fade compiled in the frame of the swap, on terrain and tilesets alike.
+`FadeWarmUps` keeps one zero-scale stand-in per fading shader beside the tiles, made once the tiles' own shader has been drawn
+(the first picture does not wait for two), one per frame. They stay and are drawn every frame: a change of lights or of
+render target compiles them again, and three keeps their node build. Until all are ready, every tile swaps without a fade: a fine
+tile fading in over a coarse one that went at once would leave holes. three still generates a shader's code on the main thread, in the frame that first draws the stand-in.
+
 ### 3D Tiles: the tileset layer
 
 `Tileset` (`src/core/Tileset.ts`, its parts in `src/core/tileset`) is 3DTilesRenderer with its own cache and plugins, one

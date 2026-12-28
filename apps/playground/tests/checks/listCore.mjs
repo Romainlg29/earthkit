@@ -22,6 +22,7 @@ import { vectorPatterns } from './patterns.mjs'
 import { RELIEF_FUJI, SEAMS, georeferenced, rasterDemTerrain, reliefMap, styleRoot, terrainExaggeration } from './relief.mjs'
 import { cityAtNight, grassLayer, inlandWater, streetLights } from './groundCover.mjs'
 import { scatterDensity, scatterFeatures, scatterLayer, scatterSurface } from './scatter.mjs'
+import { terrainFirstSwap, tilesetFirstSwap } from './tileFade.mjs'
 import { tilesetLayer } from './tilesets.mjs'
 import { sdfShapes } from './sdf.mjs'
 import { shapes, solidsOverSky } from './shapes.mjs'
@@ -42,6 +43,7 @@ export const LIST_CORE = [
   ['map/haze-live', () => hazeLive()],
   ['map/stand-in-sky', () => standInSky()],
   ['map/shading-after-draw', () => shadingAfterDraw()],
+  ['map/first-swap', () => terrainFirstSwap()],
   ['allocations/at-rest', () => frameAllocations('at rest', '', { moving: false })],
   ['allocations/moving', () => frameAllocations('camera turning', '&map=relief&camera=138.75,35.42,0,15000,-20,-60', { moving: true })],
   ['2d/atmosphere-off', () => map(false, '2d')],
@@ -155,6 +157,7 @@ export const LIST_CORE = [
   ['night/windows', () => cityAtNight()],
   ['night/streets', () => streetLights()],
   ['tilesets/webgpu', () => tilesetLayer('webgpu', '')],
+  ['tilesets/first-swap', () => tilesetFirstSwap()],
   // WebGL2 without the atmosphere: the unlit path.
   ['tilesets/webgl2', () => tilesetLayer('webgl2', '&webgl&atmosphere=0')],
   ['clouds/ultra', () => cloudVolume()],

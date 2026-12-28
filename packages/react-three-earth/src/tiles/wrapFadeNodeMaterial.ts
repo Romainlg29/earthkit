@@ -76,6 +76,17 @@ const getFadeOutputNode = (base: Node | null): Node => {
   return node
 }
 
+/** Whether the fade wrapped this material (`wrapFadeNodeMaterial`): splats and classic materials are left out. */
+export const isFadeMaterial = (material: object): material is NodeMaterial => (material as FadeParamsHost)[FADE_PARAMS] !== undefined
+
+/** The output a material shows when it is not fading: what tells its fading shader from another's, with its other nodes. */
+export const getUnfadedOutputNode = (material: NodeMaterial): Node | null => (material as { [FADE_OUTPUT_BASE]?: Node })[FADE_OUTPUT_BASE] ?? null
+
+/** Gives a copy of a wrapped material the output its fading tiles have, for good: `defines` would switch the original's. */
+export const setFadingOutput = (copy: NodeMaterial): void => {
+  copy.outputNode = getFadeOutputNode(getUnfadedOutputNode(copy))
+}
+
 const createFadeOutputNode = (base: Node | null) =>
   Fn(() => {
     const bayerValue = bayerDither4x4(screenCoordinate.xy.mod(4).floor())

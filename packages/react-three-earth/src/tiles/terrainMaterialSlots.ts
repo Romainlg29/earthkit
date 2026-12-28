@@ -2,6 +2,7 @@ import type { Material } from 'three'
 import { bool, materialColor, materialEmissive, materialMetalness, materialNormal, materialRoughness, vec4 } from 'three/tsl'
 import { NodeMaterial, type Node } from 'three/webgpu'
 
+import { cloneTileMaterial } from './cloneTileMaterial.js'
 import type { TerrainShadingDefinition, TerrainShadingInputs } from '../plugins/terrainShadings.js'
 
 /**
@@ -265,27 +266,25 @@ export const cloneRecomposedTerrainMaterial = (material: Material): NodeMaterial
 
   if (state === undefined || !isNodeMaterial(material)) return null
 
-  const copy = material.clone() as TerrainMaterial
-  // What the plugins hang on the material (the imagery's layer parameters, the fade's) and its defines, as they are.
-  const source = material as unknown as Record<symbol, unknown>
+  return cloneTileMaterial(material, copy => compose(copy, setState(copy, { ...state, bases: { ...state.bases }, key: '' })))
+}
 
-  for (const key of Object.getOwnPropertySymbols(material)) if (key !== STATE) (copy as unknown as Record<symbol, unknown>)[key] = source[key]
+/**
+ * A copy of a tile's material as it is drawn now, terrain or not, with changes of its own (`prepare`): its nodes and
+ * program cache key are the ones the material gets once it is changed likewise.
+ */
+export const cloneDrawnTileMaterial = (material: NodeMaterial, prepare: (copy: NodeMaterial) => void): NodeMaterial => {
+  const state = (material as TerrainMaterial)[STATE]
 
-  copy.defines = Object.defineProperties({}, Object.getOwnPropertyDescriptors(material.defines ?? {}))
-  compose(copy, setState(copy, { ...state, bases: { ...state.bases }, key: '' }))
-  // Its own properties in the material's order: three's material cache key hashes them in that order, and the material's
-  // slots, defines and program key were added in another order than here.
-  const values = copy as unknown as Record<string, unknown>
-  const copied = new Map(Object.keys(copy).map(key => [key, values[key]]))
+  return cloneTileMaterial(material, copy => {
+    // Its own program cache key: the material's reads the material's nodes, not the copy's.
+    if (state !== undefined) {
+      delete (copy as Partial<NodeMaterial>).customProgramCacheKey
+      setState(copy, { ...state, bases: { ...state.bases } })
+    }
 
-  for (const key of Object.keys(material)) {
-    const value = copied.has(key) ? copied.get(key) : (material as unknown as Record<string, unknown>)[key]
-
-    delete values[key]
-    values[key] = value
-  }
-
-  return copy
+    prepare(copy)
+  })
 }
 
 /** Rebuilds a terrain material's slots after its terrain's shadings changed. Does nothing to other materials. */

@@ -1,10 +1,12 @@
 import type { LRUCache, PriorityQueue, Tile } from '3d-tiles-renderer'
 import { Scene, type Material, type Object3D } from 'three'
 
+import type { EarthTilesRenderer } from '../tiles/EarthTilesRenderer.js'
 import { FrameBudgetQueue } from '../tiles/FrameBudgetQueue.js'
 import { keepTileSplitsOnSourceHeights, type QuantizedMeshPluginLike } from '../tiles/terrainEditSplits.js'
 import type { TerrainEditTiles } from '../tiles/TerrainEditTiles.js'
 import { recomposeTerrainMaterial } from '../tiles/terrainMaterialSlots.js'
+import type { TilesFadePlugin } from '../tiles/TilesFadePlugin.js'
 import type { Extrusions } from '../vector/extrusions/Extrusions.js'
 import type { ScreenSymbols } from '../vector/symbols/ScreenSymbols.js'
 
@@ -22,6 +24,12 @@ export const recomposeScene = (scene: Object3D): void => {
 
     if (material !== undefined && !Array.isArray(material)) recomposeTerrainMaterial(material)
   })
+}
+
+/** Rebuilds every loaded tile's materials for the terrain's current shadings, and has their fade compiled again. @internal */
+export const recomposeLoadedTiles = (tiles: EarthTilesRenderer): void => {
+  tiles.forEachLoadedModel((scene: Object3D) => recomposeScene(scene))
+  ;(tiles.getPluginByName('FADE_TILES_PLUGIN') as TilesFadePlugin | null | undefined)?.renewShaders()
 }
 
 /** The scene `Terrain.renderTiles` lends the tiles' group to. @internal */
