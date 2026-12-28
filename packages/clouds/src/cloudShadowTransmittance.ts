@@ -11,6 +11,7 @@ import {
   VOLUME_SMALLEST_COVERAGE,
   diffuseTransmittance,
   heapedTop,
+  loopBound,
 } from './cloudNodes.js'
 import type { CloudShading } from './cloudShading.js'
 import type { CloudEnvelope } from './cloudNodes.js'
@@ -171,7 +172,7 @@ const shadowDensityAtHeights = (shading: CloudShading, ray: CloudShadowRay, { he
   const noise = float(0).toVar()
   const deepest = float(0).toVar()
 
-  Loop({ start: 0, end: SHADOW_HEIGHTS, type: 'int', condition: '<' }, ({ i }) => {
+  Loop({ start: 0, end: loopBound(SHADOW_HEIGHTS), type: 'int', condition: '<' }, ({ i }) => {
     const index = i as unknown as Node<'int'>
 
     // The clouds' noise varies over kilometres: two heights share one reading, between them.
