@@ -2604,6 +2604,11 @@ stretch, not the ray: the sun stands a degree lower every 111 km, so the farthes
 sunset). Clouds between the camera and a point behind them (`createTransmittanceAlongRay`) still count
 over the first 50 km alone: its few steps would miss them over more. Storms, whose rays are narrowed to them, keep their steps.
 
+Measured on an M4 at 1920 x 1080 beside other GPU work, in alternating bursts (compare the pairs only): the clouds from 5.6 km up went from 5.4 to
+5.9 ms at `high`, from 300 m under them they stayed at 6.0, and from 100 km up, where the volume used to be off, they went from 2.6 to 6.4 ms, and
+from 2.4 to 6.2 at `low`. Leaving steps no longer than a pixel whole inside clouds saved 4 % there (software renderer) and greyed the clouds: most of
+that view is clear air.
+
 ### Clouds: the cloud noise along a ray
 
 The noise that says where the layer's clouds stand is three octaves of Perlin noise, and reading all three rather than
