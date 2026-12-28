@@ -114,6 +114,8 @@ export interface VolumeMarch {
   steps: Node<'float'>
   shareStep: Node<'float'>
   nearShare: Node<'float'>
+  /** The length of the steps past `length`, kilometres, where `share` is over 1. */
+  farStepKilometers: Node<'float'>
   sunDrifted: Node<'vec3'>
   sunRise: Node<'float'>
   transmittance: Node<'float'>
@@ -142,6 +144,7 @@ export type VolumeSampling = Pick<
   | 'cameraKilometers'
   | 'coverageAlong'
   | 'direction'
+  | 'farStepKilometers'
   | 'heapingAlong'
   | 'length'
   | 'nearShare'

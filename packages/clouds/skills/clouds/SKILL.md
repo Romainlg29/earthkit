@@ -29,6 +29,7 @@ sources:
   - 'Romainlg29/earthkit:packages/clouds/src/cloudMarchTypes.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudMarch.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudNoiseAlongRay.ts'
+  - 'Romainlg29/earthkit:packages/clouds/src/volumeSteps.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudPass.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudPassTypes.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudDistances.ts'
@@ -397,13 +398,13 @@ winds) so it drifts apart from the clouds below.
 `quality` is read once: `'ultra'`, `'high'`, `'low'` or `'auto'` (default): low on a touch screen, ultra otherwise. Every
 one draws volumetric clouds near the camera; they differ in steps, noise octaves and pixels (`CLOUD_QUALITY_LEVELS`):
 
-| Quality | Steps through the volume | Share of the screen's width and height | Smallest clouds |
+| Quality | Steps through the volume's first 50 km | Share of the screen's width and height | Smallest clouds |
 | --- | --- | --- | --- |
 | `'ultra'` | 96 | 1/2 | about 600 m |
 | `'high'` | 64 | 1/3 | about 600 m |
 | `'low'` | 40 | 1/3 | about 2.5 km |
 
-Within `CLOUD_VOLUME_RANGE_METERS` (50 km) of the camera the layer's clouds set how much of the sky 3D noise covers and how
+Within `CLOUD_VOLUME_RANGE_METERS` (200 km) of the camera the layer's clouds set how much of the sky 3D noise covers and how
 high it rises, so heaped clouds stand apart as single, solid clouds of many sizes, up to about 3 km across (a cumulus field's core covers
 about 40 % of the sky, up to 70 % at a full `coverage`), each with a nearly flat base and cauliflower billows: cumulus rise as towers with
 rounded heads, the larger the taller, stratocumulus stay broad with flat tops, and their edges erode into wisps. The side towards the sun is

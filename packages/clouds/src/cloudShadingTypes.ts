@@ -40,4 +40,6 @@ export interface CloudRaySpan {
   pixelPerKilometer: Node<'float'>
   /** A ray no longer than this, kilometres, reads what changes slowly along it once, halfway, instead of three times. Default: never. */
   readOnceKilometers?: number
+  /** For steps that mostly move forward along a long ray: reads at the steps' pace, no further apart than this, kilometres, nor than half the ray. */
+  longestGapKilometers?: number
 }

@@ -86,6 +86,8 @@ interface StormPoint {
 export class StormShading extends CloudShading {
   readonly storms = new CloudStorms()
   override readonly rainRangeKilometers = STORM_RAIN_RANGE_KILOMETERS
+  /** A ray is narrowed to the storms it meets (`cloudySpan`): the quality's steps are enough for all of it. */
+  override readonly nearStretchKilometers = 1e6
 
   override weatherAlongRay(): (distanceKilometers: Float) => Float {
     return () => float(1) as unknown as Float

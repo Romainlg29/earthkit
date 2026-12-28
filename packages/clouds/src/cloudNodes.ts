@@ -207,6 +207,15 @@ export const VOLUME_SHORTEST_STEP_KILOMETERS = 0.08
 /** @internal */
 export const VOLUME_FEWEST_STEPS = 24
 /**
+ * The first stretch of a ray through the volume, kilometres, which takes all of the quality's steps. Past it more steps follow, even ones, as
+ * long as the volume's whole reach over the quality's steps: spread over one long ray, they left the clouds nearby ragged.
+ *
+ * @internal
+ */
+export const VOLUME_NEAR_STRETCH_KILOMETERS = 50
+/** The longest gap between two reads of the weather and the clouds' type along the volume's rays, kilometres. @internal */
+export const VOLUME_LONGEST_WEATHER_GAP_KILOMETERS = 25
+/**
  * Through clear air the volume's march strides this many steps at a time, after this many clear steps in a row.
  *
  * @internal
