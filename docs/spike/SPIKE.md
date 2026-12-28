@@ -2778,7 +2778,7 @@ Fading swaps a tile's `outputNode` (`FEATURE_FADE`), so it is a second shader an
 only until the first is drawn, so the first fade compiled in the frame of the swap, on terrain and tilesets alike.
 `FadeWarmUps` keeps one zero-scale stand-in per fading shader beside the tiles, made once the tiles' own shader has been drawn
 (the first picture does not wait for two), one per frame. They stay and are drawn every frame: a change of lights or of
-render target compiles them again, and three keeps their node build. A material that differs from four others only in its nodes (made per tile by an app) gets none, as its shader comes out the same. Until all are ready, every tile swaps without a fade: a fine
+render target compiles them again, and three keeps their node build. A material that differs from four others only in its nodes (made per tile by an app) gets none: its shader usually comes out the same. Nor does a textured tile material an app gave nodes to: the stand-in outlives the tile, and an `Fn` may sample the tile's texture where no traversal sees it. Until all are ready, every tile swaps without a fade: a fine
 tile fading in over a coarse one that went at once would leave holes. three still generates a shader's code on the main thread, in the frame that first draws the stand-in.
 Measured on an M4 at 60 Hz with the fixture tiles (12 loads each way): blocking tile pipelines in a tileset's first swap, 1 or 2 before
 and none after. `requestAnimationFrame` intervals stayed at 17.8 ms or less both ways: the stall was too short to see there.

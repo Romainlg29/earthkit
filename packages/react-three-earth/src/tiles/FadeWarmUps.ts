@@ -13,6 +13,7 @@ import {
 import type { Node, NodeMaterial } from 'three/webgpu'
 
 import { compileAhead, isCompiling, whenFirstDrawn } from '../core/backgroundCompilation.js'
+import { isFadeLeftUncompiled } from './FadeMaterialManager.js'
 import { createStandInMesh, disposeStandInMesh, standInGeometry } from './standInMesh.js'
 import { cloneDrawnTileMaterial } from './terrainMaterialSlots.js'
 import { getUnfadedOutputNode, isFadeMaterial, setFadingOutput } from './wrapFadeNodeMaterial.js'
@@ -36,7 +37,7 @@ interface StandIn {
 const MAXIMUM_STAND_INS = 16
 /**
  * The most stand-ins for materials that differ only in which nodes they hold: an app's `material` callback may make nodes
- * for every tile, and their shaders then come out the same, which three compiles once.
+ * for every tile, and their shaders then usually come out the same, which three compiles once.
  */
 const MAXIMUM_STAND_INS_PER_KIND = 4
 
@@ -289,6 +290,8 @@ const texturesOf = (material: Material): Texture[] => Object.values(material).fi
 
 /** Whether a material's nodes sample a texture that goes with its tile: a stand-in would sample it after it is freed. */
 const readsOwnTexture = (material: NodeMaterial): boolean => {
+  if (isFadeLeftUncompiled(material)) return true
+
   const textures = new Set<unknown>(texturesOf(material))
   let found = false
 

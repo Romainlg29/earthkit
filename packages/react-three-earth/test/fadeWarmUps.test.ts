@@ -1,6 +1,6 @@
 import type { Tile, TilesRenderer } from '3d-tiles-renderer'
-import { BoxGeometry, EventDispatcher, Group, InstancedMesh, Mesh, Scene, Texture, type Material, type Object3D } from 'three'
-import { color, texture } from 'three/tsl'
+import { BoxGeometry, EventDispatcher, Group, InstancedMesh, Mesh, MeshStandardMaterial, Scene, Texture, type Material, type Object3D } from 'three'
+import { color, Fn, texture } from 'three/tsl'
 import { MeshStandardNodeMaterial, type NodeMaterial, type WebGPURenderer } from 'three/webgpu'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -11,6 +11,7 @@ import {
   compileInBackground,
   enableBackgroundCompilation,
 } from '../src/core/backgroundCompilation.js'
+import { TilesetMaterialsPlugin, type TilesetMaterialCallback } from '../src/core/tileset/TilesetMaterialsPlugin.js'
 import { excludeFromFade } from '../src/tiles/FadeMaterialManager.js'
 import { TilesFadePlugin } from '../src/tiles/TilesFadePlugin.js'
 
@@ -299,6 +300,41 @@ describe('the stand-ins of an app materials', () => {
     update()
     update()
     expect(standIns()).toHaveLength(1)
+  })
+})
+
+describe('the fade of tiles, materials an app changed', () => {
+  it.each<[string, number, TilesetMaterialCallback]>([
+    [
+      'samples the texture of its tile inside a function',
+      1,
+      material => void (material.colorNode = Fn(() => texture((material as MeshStandardNodeMaterial).map!).mul(0.5))()),
+    ],
+    [
+      'took the texture off its material',
+      1,
+      material => {
+        const { map } = material as MeshStandardNodeMaterial
+
+        Object.assign(material, { map: null, colorNode: Fn(() => texture(map!))() })
+      },
+    ],
+    ['changed no node', 2, material => void (material.alphaTest = 0.5)],
+  ])('keeps no nodes of an app that may sample a texture of its tile: %s', async (_name, expected, customize) => {
+    const { load, show, update, standIns, renderer, tiles } = await warmedUp()
+    const materials = new TilesetMaterialsPlugin({ track: () => {} } as never, {} as never, () => customize)
+    const mesh = new Mesh(new BoxGeometry(), new MeshStandardMaterial({ map: new Texture() }))
+
+    materials.processTileModel(mesh, {} as Tile)
+    show(load(mesh), true)
+
+    for (let frame = 0; frame < 4; frame++) {
+      renderer.draw(tiles.group)
+      await renderer.finish()
+      update()
+    }
+
+    expect(standIns()).toHaveLength(expected)
   })
 })
 
