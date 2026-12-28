@@ -28,8 +28,9 @@ export const volumeSteps = (
   maximumSteps: number,
 ): Pick<VolumeMarch, 'farStepKilometers' | 'length' | 'nearShare' | 'shareStep' | 'steps'> => {
   const length = min(end.sub(start), nearStretchKilometers).toConst()
-  // Steps finer than half a pixel show nothing: a layer seen from high above it takes fewer.
-  const shortestStep = max(start.mul(pixelPerKilometer).mul(0.5), VOLUME_SHORTEST_STEP_KILOMETERS)
+  // Steps finer than half a pixel show nothing: a layer seen from high above it takes fewer. Placed storms keep theirs.
+  const pixelShare = mostFarSteps(nearStretchKilometers, maximumSteps) > 0 ? 0.5 : 0
+  const shortestStep = max(start.mul(pixelPerKilometer).mul(pixelShare), VOLUME_SHORTEST_STEP_KILOMETERS)
   const nearSteps = clamp(ceil(length.div(shortestStep)), Math.min(VOLUME_FEWEST_STEPS, maximumSteps), maximumSteps).toConst()
   const farLength = end.sub(start).sub(length).toConst()
   const farSteps = ceil(farLength.div(farStepLength(maximumSteps))).toConst()

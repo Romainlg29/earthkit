@@ -309,7 +309,7 @@ export class CloudMarch {
 
   /** One step of the volumetric march: through clear air in strides, through a cloud's column step by step, inside the cloud in parts of one. */
   protected volumeStep(march: VolumeMarch): void {
-    const { transmittance, index, steps, share, jitter, shareStep, advance, stride, clearSteps, part, emptyParts, partsLeft } = march
+    const { transmittance, index, steps, share, jitter, shareStep, farStepKilometers, advance, stride, clearSteps, part, emptyParts, partsLeft } = march
 
     If(transmittance.lessThan(VOLUME_OPAQUE_TRANSMITTANCE).or(index.add(jitter).greaterThanEqual(steps)), () => {
       Break()
@@ -339,8 +339,13 @@ export class CloudMarch {
             stride.assign(VOLUME_CLEAR_STRIDE)
           })
         })
-      // No strides among the long steps past the near stretch: they would pass over whole clouds.
-      advance.assign(max(min(select(share.lessThan(1), stride, float(1)), steps.sub(1).sub(index)), 1))
+      // No strides into the long steps past the near stretch: they would pass over whole clouds.
+      const staysNear = share
+        .add(shareStep.mul(VOLUME_CLEAR_STRIDE - 1))
+        .lessThan(1)
+        .or(farStepKilometers.lessThanEqual(0))
+
+      advance.assign(max(min(select(staysNear, stride, float(1)), steps.sub(1).sub(index)), 1))
       If(part.lessThan(1), () => {
         advance.assign(part)
         partsLeft.subAssign(1)
