@@ -1,5 +1,5 @@
 import type { Node } from 'three/webgpu'
-import { If, Loop, dot, float, max, min, mix, pow, saturate, select, smoothstep, sqrt, vec3 } from 'three/tsl'
+import { Break, If, Loop, dot, float, max, min, mix, pow, saturate, smoothstep, sqrt, vec3 } from 'three/tsl'
 import {
   CUMULUS_LOWEST_TOP,
   HEAPED_CELL_TILE_KILOMETERS,
@@ -13,6 +13,7 @@ import {
   heapedTop,
 } from './cloudNodes.js'
 import type { CloudShading } from './cloudShading.js'
+import type { CloudEnvelope } from './cloudNodes.js'
 import { heapedStrength } from './cloudVolumeShape.js'
 import { cloudNoiseTextures } from './noise.js'
 
@@ -24,11 +25,16 @@ const SHADOW_DENSITY = 0.8
 const SHADOW_RIM_COVERAGE = 0.035
 /** The lowest sun the shadows' height follows the clouds' for, as the sine of its elevation: lower, it would move them by tens of kilometres. */
 const LOWEST_SUN_SINE = 0.1
-/** How many heights of the clouds a low sun's rays are met at, and the way along the ground among them, kilometres, from which they spread in full. */
+/**
+ * How many heights of the clouds a low sun's rays are met at, closer together lower down, and between which ways along the ground among
+ * the clouds, kilometres, their shade takes over from that of one height (a sun under 37 degrees for a layer 1.5 km thick).
+ */
 const SHADOW_HEIGHTS = 8
-const SHADOW_SPREAD_KILOMETERS = 4
-/** How many clouds a ray may meet on its way among them, for the average shade: fitted to rays through the cells. */
-const SHADOW_CLOUDS_PER_KILOMETER = 0.25
+const SHADOW_HEIGHTS_POWER = 1.5
+const SHADOW_SPREAD_KILOMETERS: readonly [number, number] = [2, 4]
+/** How many more clouds a ray meets for each kilometre of that way past the first ones, for the average shade: fitted to rays through the cells. */
+const SHADOW_CLOUDS_PER_KILOMETER = 0.3
+const SHADOW_ONE_CLOUD_KILOMETERS = 1
 const SHADOW_MOST_CLOUDS = 4.5
 
 /** Where a ray towards the light meets the middle of the layer, the way up there, and how wide the shadow's texel is. */
@@ -101,14 +107,21 @@ const heapedShade = (shading: CloudShading, ray: CloudShadowRay, { heaping, sunS
   const shade = float(0).toVar()
 
   If(resolved.greaterThan(0), () => {
-    const density = heapedShadowDensity(shading, ray, { heaping, slant, top, travelKilometers, localCoverage })
+    const inputs = { heaping, slant, top, localCoverage }
+    const spread = smoothstep(...SHADOW_SPREAD_KILOMETERS, travelKilometers).toConst()
 
-    shade.assign(float(1).sub(transmittanceOf(density)))
+    If(spread.lessThan(1), () => {
+      shade.assign(float(1).sub(transmittanceOf(shadowDensityAtOneHeight(shading, ray, inputs))))
+    })
+    If(spread.greaterThan(0), () => {
+      shade.assign(mix(shade, float(1).sub(transmittanceOf(shadowDensityAtHeights(shading, ray, inputs))), spread))
+    })
   })
   If(resolved.lessThan(1), () => {
     const noise = shading.cloudNoiseValue(drifted, footprintKilometers, VOLUME_CLOUD_OCTAVES).value.toConst() as unknown as Node<'float'>
-    const { coverage } = shading.volumeEnvelope(drifted, noise, localCoverage, heaping)
-    const cloudsMet = min(travelKilometers.mul(SHADOW_CLOUDS_PER_KILOMETER).add(1), SHADOW_MOST_CLOUDS)
+    const { coverage, top: cloudTop } = shading.volumeEnvelope(drifted, noise, localCoverage, heaping)
+    const amongClouds = max(travelKilometers.mul(cloudTop.div(top)).sub(SHADOW_ONE_CLOUD_KILOMETERS), 0)
+    const cloudsMet = min(amongClouds.mul(SHADOW_CLOUDS_PER_KILOMETER).add(1), SHADOW_MOST_CLOUDS)
     const average = float(1)
       .sub(transmittanceOf(float(SHADOW_DENSITY) as unknown as Node<'float'>))
       .mul(float(1).sub(pow(float(1).sub(saturate(coverage.sub(SHADOW_RIM_COVERAGE))), cloudsMet)))
@@ -133,26 +146,32 @@ interface HeapedShadowInputs {
   heaping: Node<'float'>
   slant: Node<'float'>
   top: Node<'float'>
-  travelKilometers: Node<'float'>
   localCoverage: Node<'float'>
 }
 
+/** The density of the single clouds' shadow under a high sun, whose ray stays in one cloud: met at half their height, whatever that cloud's own. */
+const shadowDensityAtOneHeight = (shading: CloudShading, ray: CloudShadowRay, { heaping, slant, top, localCoverage }: HeapedShadowInputs): Node<'float'> => {
+  const height = top.mul(0.5).toConst() as unknown as Node<'float'>
+  const drifted = shading.driftedPoint(metAt(shading, ray, { height, slant }))
+  const noise = shading.cloudNoiseValue(drifted, ray.footprintKilometers, VOLUME_CLOUD_OCTAVES).value.toConst() as unknown as Node<'float'>
+  const envelope = shading.volumeEnvelope(drifted, noise, localCoverage, heaping)
+
+  return shadowDepth(envelope, strengthAt(shading, { drifted, height }, envelope)).mul(SHADOW_DENSITY) as unknown as Node<'float'>
+}
+
 /**
- * The density of the single clouds' shadow. A high sun meets the clouds once, at half their height; a low one's ray travels for kilometres
- * among them, over the low ones and into the towers, so it is met at several heights. Why: docs/spike/SPIKE.md, "Clouds: a shadow for each cloud".
+ * The density of the single clouds' shadow under a low sun, whose ray travels for kilometres among them, over the low ones and into the
+ * towers: that of the deepest cloud it meets. Why: docs/spike/SPIKE.md, "Clouds: a shadow for each cloud".
  */
-const heapedShadowDensity = (shading: CloudShading, ray: CloudShadowRay, inputs: HeapedShadowInputs): Node<'float'> => {
-  const { heaping, slant, top, travelKilometers, localCoverage } = inputs
-  const spread = smoothstep(SHADOW_SPREAD_KILOMETERS / 4, SHADOW_SPREAD_KILOMETERS, travelKilometers).toConst()
-  const heights = select(spread.greaterThan(0), SHADOW_HEIGHTS, 1).toInt()
+const shadowDensityAtHeights = (shading: CloudShading, ray: CloudShadowRay, { heaping, slant, top, localCoverage }: HeapedShadowInputs): Node<'float'> => {
   const heightAt = (index: Node<'float'>): Node<'float'> => {
-    return top.mul(mix(float(0.5), index.add(0.5).div(SHADOW_HEIGHTS), spread)).toConst() as unknown as Node<'float'>
+    return top.mul(pow(index.add(0.5).div(SHADOW_HEIGHTS), SHADOW_HEIGHTS_POWER)).toConst() as unknown as Node<'float'>
   }
   const lowestTop = mix(float(STRATOCUMULUS_LOWEST_TOP), float(CUMULUS_LOWEST_TOP), saturate(heaping.mul(2).sub(1))).toConst()
   const noise = float(0).toVar()
   const deepest = float(0).toVar()
 
-  Loop({ start: 0, end: heights, type: 'int', condition: '<' }, ({ i }) => {
+  Loop({ start: 0, end: SHADOW_HEIGHTS, type: 'int', condition: '<' }, ({ i }) => {
     const index = i as unknown as Node<'int'>
 
     // The clouds' noise varies over kilometres: two heights share one reading, between them.
@@ -165,25 +184,37 @@ const heapedShadowDensity = (shading: CloudShading, ray: CloudShadowRay, inputs:
     const height = heightAt(index.toFloat() as unknown as Node<'float'>)
     const drifted = shading.driftedPoint(metAt(shading, ray, { height, slant }))
     const envelope = shading.volumeEnvelope(drifted, noise as unknown as Node<'float'>, localCoverage, heaping)
-    const strength = heapedStrength(
-      {
-        textures: cloudNoiseTextures(),
-        noisePoint: drifted.add(vec3(shading.seedOffset.zxy).mul(VOLUME_SHAPE_TILE_KILOMETERS)) as unknown as Node<'vec3'>,
-        height,
-        evolving: vec3(0, 0, shading.evolution.mul(VOLUME_EVOLUTION_SHARE)) as unknown as Node<'vec3'>,
-        thicknessKilometers: shading.thicknessKilometers,
-      },
-      envelope,
-    )
     // How far inside a cloud its top stands at this height: `heapedDensity`'s rise turned round.
     const rise = saturate(height.div(envelope.top).sub(lowestTop).div(float(1).sub(lowestTop)))
     const inside = float(3)
       .sub(sqrt(float(9).sub(rise.mul(8))))
       .mul(0.5)
-    const depth = smoothstep(0, SHADOW_SOFTNESS, strength.sub(inside.mul(spread)))
+    const strength = saturate(strengthAt(shading, { drifted, height }, envelope)).sub(inside) as unknown as Node<'float'>
 
-    deepest.assign(max(deepest, depth.mul(envelope.coverage.greaterThan(VOLUME_SMALLEST_COVERAGE).select(1, 0))))
+    deepest.assign(max(deepest, shadowDepth(envelope, strength)))
+    If(deepest.greaterThanEqual(1), () => {
+      Break()
+    })
   })
 
   return deepest.mul(SHADOW_DENSITY) as unknown as Node<'float'>
+}
+
+/** How far inside a single cloud a point of the layer is, at a height (a share of the layer). */
+const strengthAt = (shading: CloudShading, { drifted, height }: { drifted: Node<'vec3'>; height: Node<'float'> }, envelope: CloudEnvelope): Node<'float'> => {
+  return heapedStrength(
+    {
+      textures: cloudNoiseTextures(),
+      noisePoint: drifted.add(vec3(shading.seedOffset.zxy).mul(VOLUME_SHAPE_TILE_KILOMETERS)) as unknown as Node<'vec3'>,
+      height,
+      evolving: vec3(0, 0, shading.evolution.mul(VOLUME_EVOLUTION_SHARE)) as unknown as Node<'vec3'>,
+      thicknessKilometers: shading.thicknessKilometers,
+    },
+    envelope,
+  )
+}
+
+/** How dark a cloud's shadow is that far inside it, 0 to 1: none where the volume draws no cloud. */
+const shadowDepth = ({ coverage }: CloudEnvelope, strength: Node<'float'>): Node<'float'> => {
+  return smoothstep(0, SHADOW_SOFTNESS, strength).mul(coverage.greaterThan(VOLUME_SMALLEST_COVERAGE).select(1, 0)) as unknown as Node<'float'>
 }

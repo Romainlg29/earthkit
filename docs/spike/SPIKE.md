@@ -2555,16 +2555,19 @@ reaches two fifths of the layer: met at the layer's middle, a sun at 20° droppe
 the way into a cloud. Under a high sun it reads the cells once, with three octaves of the clouds' noise in place of the
 quality's four or six; only where a sheet turns into heaped clouds are both read.
 
-A low sun's ray travels for kilometres between the clouds' feet and their tops (10 km at 14° in a layer 2.5 km thick), and read at one height it
-let more light through than the towers do. From 1 km of travel, in full at 4 km, the ray is met at 8 heights, each in the clouds that still stand
-at that height, and the deepest counts. Two heights share a reading of the clouds' noise, and the local cover is read once. Against 20 heights with every
-reading of their own, the picture at 14° is off by 2 levels of 255 on average (4 heights: 7, with torn shadows; one: 7), and the same with the shared
-readings as without. The sun is followed down to 6°; lower, the shadows keep the way they had there.
+A low sun's ray travels for kilometres between the clouds' feet and their tops (11 km at 13° in a layer 2.5 km thick), and read at one height it
+let more light through than the towers do. Past 2 km of travel (a sun under 37° for cumulus 1.5 km thick), and in full from 4 km, the shade is that of
+8 heights, closer together lower down, where most clouds stand: each counts the clouds that still stand at it, and the deepest gives the shade. The two
+shades are mixed, not the heights: heights still bunched together missed the low clouds, which got lighter as the sun sank. Two
+heights share a reading of the clouds' noise, and the local cover is read once. At 13°, evenly spaced, 8 heights were 2 levels of 255 off 20 heights
+with all their own readings (4 heights: 7, with torn shadows; one: 7), with or without the shared readings. Against 80 heights in a simulation on the
+CPU (suns of 6° to 75°, covers of 0.25 to 0.75), the mean shade is at most 0.1 too light from 4 km of travel on, but up to 0.2 under a sun of 6° in a layer 2.5 km
+thick; before 4 km it stays with the one height's, up to 0.2 too light. The sun is followed down to 6°; lower, the shadows keep the way they had there.
 
 A texel over 0.9 km wide starts to blur the clouds, and one of 1.8 km holds none: there the shade is the clouds' average, their cover (less 0.035
-for the soft rims) of a full shadow. A low sun's ray meets more than one cloud: 1 more for each 4 km it
-travels, 4.5 at most, taken as independent (fitted on the CPU to rays through the cells, for suns of 6° to 60° and covers of 0.1 to 0.65: within
-about 0.1). The map's far cascade is that coarse from about 5 km up, and the flat layer's core in its place left a
+for the soft rims) of a full shadow. A low sun's ray meets more than one cloud: 0.3 more for each kilometre it
+travels under their tops past the first, 4.5 at most, taken as independent (fitted to the same simulation: 0.03 off the single clouds' shade on average,
+0.16 at most). The map's far cascade is that coarse from about 5 km up, and the flat layer's core in its place left a
 square of separate shadows around the camera in a dark field. The mean light then stays within about 0.03 up to texels of 2 km (worked out,
 not measured on screen), and within 0.12 at 8 km, seen from over 10 km up, where the cover's own noise blurs. Light shafts are checked under stratus only. Past the volume's reach (200 km) the view still draws the core in full,
 over a lighter shadow. Placed storms, stratus and a layer without a volume keep the flat layer's shadow.

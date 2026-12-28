@@ -277,7 +277,7 @@ const shadowsOnGround = async (query, name) => {
   }
   const cumulusShadedShare = await shadedShare('ground-cumulus', 0.6, cumulus)
 
-  // The sun 14 degrees up, over tall cumulus close together: read at one height, they shaded 0.63 of the ground.
+  // The sun 13 degrees up, over tall cumulus close together: read at one height, they shaded 0.63 of the ground, not 0.93.
   await ground.page.evaluate(() => {
     window.earth.date = new Date('2026-06-21T22:00:00Z')
   })

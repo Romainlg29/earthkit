@@ -258,7 +258,7 @@ one point, with the drawn clouds' coverage, wind and light, hazed by the air bet
 the camera eight steps through the layer leave the gaps between the volume's clouds clear (dozens of noise and texture reads: read the earth's map rather than calling it
 per pixel). Call it from a material drawn with the scene's camera. Rays into the ground see none.
 
-The shadow costs one texture read per lit pixel, plus the map's pass each frame (1024 × 512 cloud lookups, a few times dearer under a low sun). Turning
+The shadow costs one texture read per lit pixel, plus the map's pass whenever it changes (1024 × 512 cloud lookups, a few times dearer under a sun lower than about 40°). Turning
 `<CloudShadows />` mounted and unmounted again (`shadows` on the plugin) is a uniform: it compiles nothing (clouds installed with it off register their shadow when it is first turned on). Without an atmosphere there are no shadows (nothing is sunlit).
 `<AtmosphereLightShafts />` inside `<Atmosphere>` lets the shadows fall on the haze too: shafts of light between the clouds at sunset, dimmer
 haze under an overcast, for twelve more shadow map reads per pixel (see the globe's `atmosphere-and-sun` skill).
