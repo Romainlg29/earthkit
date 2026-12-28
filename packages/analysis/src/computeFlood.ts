@@ -36,20 +36,35 @@ export interface FloodResult {
   atLevel(levelMeters: number, depths?: Float32Array): FloodLevel
 }
 
-// A binary min-heap of sample indices. Each sample enters at most once.
+// The heap grows from the front and a stack from the back. Each sample enters only once, so they cannot overlap.
 class FloodFront {
   protected readonly indices: Uint32Array
   protected readonly connections: Float32Array
-  size = 0
+  protected heapSize = 0
+  protected stackStart: number
 
   constructor(connections: Float32Array) {
     this.indices = new Uint32Array(connections.length)
     this.connections = connections
+    this.stackStart = connections.length
   }
 
-  add(index: number, height: number): void {
+  get size(): number {
+    return this.heapSize + this.indices.length - this.stackStart
+  }
+
+  add(index: number, height: number, level = -Infinity): void {
     const { indices, connections } = this
-    let place = this.size++
+
+    // Nothing in the heap is lower than the current water. Finish this level before taking another heap entry.
+    if (height <= level) {
+      connections[index] = level
+      indices[--this.stackStart] = index
+
+      return
+    }
+
+    let place = this.heapSize++
 
     connections[index] = height
 
@@ -67,14 +82,17 @@ class FloodFront {
 
   takeLowest(): number {
     const { indices, connections } = this
+
+    if (this.stackStart < indices.length) return indices[this.stackStart++]!
+
     const lowest = indices[0]!
-    const last = indices[--this.size]!
+    const last = indices[--this.heapSize]!
     let place = 0
 
-    while (2 * place + 1 < this.size) {
+    while (2 * place + 1 < this.heapSize) {
       let child = 2 * place + 1
 
-      if (child + 1 < this.size && connections[indices[child + 1]!]! < connections[indices[child]!]!) child++
+      if (child + 1 < this.heapSize && connections[indices[child + 1]!]! < connections[indices[child]!]!) child++
 
       if (connections[last]! <= connections[indices[child]!]!) break
 
@@ -97,13 +115,19 @@ interface FloodTerrain {
   unknownHeight: number
 }
 
-const readTerrain = (grid: ElevationGrid): FloodTerrain => {
+const readTerrain = function* (grid: ElevationGrid, rowsPerStep: number, steps: number): Generator<number, FloodTerrain> {
   // GridAnalysis refills the grid while the previous result can still be in use.
   const heights = grid.heights.slice()
-  const connections = heights.map(height => (Number.isFinite(height) ? Infinity : Number.NaN))
+  const connections = new Float32Array(heights.length)
   const rowAreas = new Float64Array(grid.rows)
 
   for (let row = 0; row < grid.rows; row++) {
+    if (row > 0 && row % rowsPerStep === 0) yield row / rowsPerStep / steps
+
+    const end = (row + 1) * grid.columns
+
+    for (let index = row * grid.columns; index < end; index++) connections[index] = Number.isFinite(heights[index]) ? Infinity : Number.NaN
+
     const weight = row === 0 || row === grid.rows - 1 ? 0.5 : 1
 
     rowAreas[row] = weight * grid.cellMeters(row) * grid.rowMeters(row)
@@ -178,15 +202,23 @@ const atLevel = (terrain: FloodTerrain, levelMeters: number, depths?: Float32Arr
   }
 }
 
-/** Advance the search in batches so a terrain plugin can share the work over frames. @internal */
+/**
+ * Advance the search in batches so a terrain plugin can share the work over frames.
+ *
+ * @internal
+ */
 export const floodSteps = function* (grid: ElevationGrid, { sources }: FloodOptions): Generator<number, FloodResult> {
   if (sources.length === 0) throw new Error('computeFlood: give at least one source in the grid.')
 
-  const terrain = readTerrain(grid)
+  const sourceIndices = sources.map(source => sourceIndex(grid, source))
+  const rowsPerStep = Math.max(1, Math.floor(16_384 / grid.columns))
+  const setupSteps = Math.floor((grid.rows - 1) / rowsPerStep)
+  const samplesPerStep = 1024
+  const steps = setupSteps + grid.heights.length / samplesPerStep
+  const terrain = yield* readTerrain(grid, rowsPerStep, steps)
   const { columns, connections, heights } = terrain
   const front = new FloodFront(connections)
-  const sampled = sources.map(source => {
-    const index = sourceIndex(grid, source)
+  const sampled = sourceIndices.map(index => {
     const groundHeightMeters = heights[index]!
 
     if (!Number.isFinite(groundHeightMeters)) throw new Error('computeFlood: ground unknown at a source. Load the terrain or choose a known sample.')
@@ -198,7 +230,7 @@ export const floodSteps = function* (grid: ElevationGrid, { sources }: FloodOpti
 
   // The lowest frontier comes first. Any later path to this neighbour must clear at least the same level and its own ground.
   const visit = (index: number, level: number): void => {
-    if (connections[index] === Infinity) front.add(index, Math.max(level, heights[index]!))
+    if (connections[index] === Infinity) front.add(index, heights[index]!, level)
     else if (Number.isNaN(connections[index])) terrain.unknownHeight = Math.min(terrain.unknownHeight, level)
   }
 
@@ -220,7 +252,7 @@ export const floodSteps = function* (grid: ElevationGrid, { sources }: FloodOpti
     if (index + columns < heights.length) visit(index + columns, level)
 
     processed++
-    if (processed % 1024 === 0) yield processed / heights.length
+    if (processed % samplesPerStep === 0) yield (setupSteps + processed / samplesPerStep) / steps
   }
 
   return { connectingHeightsMeters: connections, sources: sampled, atLevel: (level, depths) => atLevel(terrain, level, depths) }

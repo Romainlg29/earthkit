@@ -80,6 +80,80 @@ describe('computeFlood', () => {
   })
 })
 
+describe('computeFlood search', () => {
+  it('matches a fresh flood fill at each water level on uneven ground', () => {
+    let seed = 7
+    const random = () => (seed = (seed * 16_807) % 2_147_483_647) / 2_147_483_647
+    const grid = new ElevationGrid({ columns: 31, rows: 25, bounds: [0, 0, 1, 1] }).sample(() => Math.floor(random() * 20))
+    const startColumn = 15
+    const startRow = 12
+
+    grid.heights[startRow * grid.columns + startColumn] = 0
+
+    const flood = computeFlood(grid, { sources: [sourceAt(grid, startColumn, startRow)] })
+
+    for (const level of [3, 8, 11, 12, 13, 16, 20]) {
+      const depths = new Float32Array(grid.heights.length)
+      const pending: [number, number][] = [[startColumn, startRow]]
+
+      while (pending.length > 0) {
+        const [column, row] = pending.pop()!
+
+        if (column < 0 || column >= grid.columns || row < 0 || row >= grid.rows) continue
+
+        const index = row * grid.columns + column
+        const height = grid.heights[index]!
+
+        if (depths[index]! > 0 || height >= level) continue
+
+        depths[index] = level - height
+        pending.push([column - 1, row], [column + 1, row], [column, row - 1], [column, row + 1])
+      }
+
+      expect(flood.atLevel(level).depthsMeters).toEqual(depths)
+    }
+  })
+
+  it.each([
+    { side: 'north', index: 1 },
+    { side: 'west', index: 3 },
+    { side: 'east', index: 5 },
+    { side: 'south', index: 7 },
+  ])('reports water reaching just the $side edge', ({ index }) => {
+    const grid = new ElevationGrid({ columns: 3, rows: 3, bounds: [0, 0, 1, 1] }).sample(() => 2)
+
+    grid.heights[4] = 0
+    grid.heights[index] = 1
+
+    const flood = computeFlood(grid, { sources: [sourceAt(grid, 1, 1)] })
+
+    expect(flood.atLevel(1).reachesEdge).toBe(false)
+    expect(flood.atLevel(2).reachesEdge).toBe(true)
+  })
+
+  it('can pause setup even when only the source is reachable, keeping the initial heights and source', () => {
+    const grid = new ElevationGrid({ columns: 256, rows: 256, bounds: [0, 0, 1, 1] })
+    const last = grid.heights.length - 1
+
+    grid.heights[last] = 2
+
+    const sources = [sourceAt(grid, 255, 255)]
+    const steps = floodSteps(grid, { sources })
+
+    expect(steps.next().done).toBe(false)
+    grid.heights.fill(7)
+    sources[0] = sourceAt(grid, 0, 0)
+
+    let step = steps.next()
+
+    while (step.done !== true) step = steps.next()
+
+    expect(step.value.sources).toEqual([{ groundHeightMeters: 2 }])
+    expect(step.value.atLevel(3).depthsMeters.at(-1)).toBe(1)
+    expect(step.value.connectingHeightsMeters[0]).toBeNaN()
+  })
+})
+
 describe('computeFlood coverage', () => {
   it('distinguishes missing ground from ground cut off by a gap', () => {
     const grid = terrain([
