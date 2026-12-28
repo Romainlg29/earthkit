@@ -1,5 +1,15 @@
 # @earthkit/weather
 
+## 0.1.0-beta.8
+
+### Minor Changes
+
+- Clouds drift in any direction. `windDirectionDegrees` on `<Clouds>` is where the wind blows from (270, from the west, by default), and a weather's clouds follow its whole wind rather than its eastward part. They now move at the wind's speed around the camera, where they were slower away from the equator, and cirrus' fibres lie along the wind. ([#478](https://github.com/Romainlg29/earthkit/pull/478))
+- Lightning has a place. The volumetric clouds glow around each flash instead of the whole sky flaring at once, and `<Lightning onFlash onThunder>` (or `addEventListener` on the effect) tell where it is and when its thunder reaches the camera, how loud and how long, for sound. `clouds.createFlash()` puts a light of your own inside the clouds. ([#477](https://github.com/Romainlg29/earthkit/pull/477))
+- Storms look like cumulonimbus: a tower about as wide as it is tall with a flanking line of smaller ones, crisp billows, an anvil it flares into, and light that comes in by its sides. A `CloudStorm` is 4500 m in radius by default (3000 before), a `Storm` a third of its height (a quarter before), and a `<StormClouds>` layer has 13 000 m of room (12 000 before). ([#484](https://github.com/Romainlg29/earthkit/pull/484))
+- Cold and warm fronts that cross the map as the date moves on: `<FrontClouds>` (`new FrontClouds(clouds, settings)`) gives each cloud layer the front's clouds at its height, with clear sky behind a cold one, and `<SquallLine>` (`squallLine(settings)`) stands a line of storms along it. `<Storm date>` puts a storm at its place and its age at a date of the earth's, and it then lives by that date alone. ([#482](https://github.com/Romainlg29/earthkit/pull/482))
+- `<Storm>` (`new Storm(stormClouds, { position })`) is a thunderstorm with a life of its own, inside `<StormClouds>`: it grows, rains, flashes and thunders, spreads an anvil downwind and dies in about two hours, ages with the earth's `date` and moves with the wind. `stormAtAge` gives the same storm at any age as plain numbers. ([#480](https://github.com/Romainlg29/earthkit/pull/480))
+
 ## 0.1.0-beta.7
 
 No changes: released with the other `@earthkit` packages.

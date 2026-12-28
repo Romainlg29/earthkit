@@ -1,5 +1,12 @@
 # @earthkit/geotiff
 
+## 0.1.0-beta.8
+
+### Minor Changes
+
+- Many more GeoTIFFs open without a proj4 converter: Lambert-93, LAEA Europe (EPSG:3035), Conus and Australian Albers, Canada Atlas Lambert, the Arctic and Antarctic polar stereographic grids, UTM on SIRGAS 2000, JGD and NAD83(CSRS), and the national grids of some twenty more countries. The skill lists every code. ([#489](https://github.com/Romainlg29/earthkit/pull/489))
+- Read NZTM2000 (EPSG:2193), SWEREF 99 TM (3006), TM35FIN (3067) and Poland CS92 (2180) GeoTIFFs without a proj4 converter. ([#488](https://github.com/Romainlg29/earthkit/pull/488))
+
 ## 0.1.0-beta.7
 
 No changes: released with the other `@earthkit` packages.

@@ -1,5 +1,11 @@
 # @earthkit/boats
 
+## 0.1.0-beta.8
+
+### Patch Changes
+
+- Less garbage on every frame over cities, labels, boats and scattered objects: terrain height reads, label collisions, the choice of building tiles, the check of what casts shadows, boat spray, wave probes, the ground kept under physics bodies and the GPU culling of scattered objects keep their numbers and lists from one frame to the next. ([#473](https://github.com/Romainlg29/earthkit/pull/473))
+
 ## 0.1.0-beta.7
 
 No changes: released with the other `@earthkit` packages.

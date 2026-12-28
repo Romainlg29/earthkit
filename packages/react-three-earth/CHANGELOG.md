@@ -1,5 +1,22 @@
 # @earthkit/globe
 
+## 0.1.0-beta.8
+
+### Minor Changes
+
+- Less garbage while the camera moves: selecting terrain and 3D Tiles tiles, and the raycasts of the ground behind scale bars, navigation controls and hidden pins, allocate a small part of what they did. `Terrain.raycast(raycaster, target)` is new: the nearest hit of a ray on the loaded terrain, without the objects of three's `intersectObject`. ([#471](https://github.com/Romainlg29/earthkit/pull/471))
+
+  Terrain edited beyond a tile's heights while exaggerated is no longer culled or missed by raycasts too early.
+
+### Patch Changes
+
+- Less garbage on every frame over cities, labels, boats and scattered objects: terrain height reads, label collisions, the choice of building tiles, the check of what casts shadows, boat spray, wave probes, the ground kept under physics bodies and the GPU culling of scattered objects keep their numbers and lists from one frame to the next. ([#473](https://github.com/Romainlg29/earthkit/pull/473))
+- Less garbage on every frame: `useEarthFrame`, `<Earth>` and `<EarthControls>` no longer copy React Three Fiber's canvas state (about 7 KB for each hook, each frame), and labels and 3D buildings choose their tiles without making new lists while the camera sees the same ones. `useEarthFrame` must sit inside the canvas, as documented: outside it, it now throws instead of joining whichever canvas came first. ([#472](https://github.com/Romainlg29/earthkit/pull/472))
+- Moving objects no longer allocate: placing one (`Tracks`, `GeographicInstances`, `Anchor`, `toCartesian`) made about 120 bytes of garbage each time, 120 KB a frame for a thousand flights while the camera turned. Wind particles make less too. An instance or an anchor exactly at the north pole now stands upright. Some protected methods of `Tracks`, `Track`, `WindParticles` and `GeographicInstances` changed their arguments, for apps that extend these classes. `clampAboveTerrain` no longer reports a camera already lifted as moved again for a rounding error. ([#474](https://github.com/Romainlg29/earthkit/pull/474))
+- Less garbage on every frame over cities: following what casts shadows, and reading terrain heights under buildings and labels, no longer allocate their numbers. ([#476](https://github.com/Romainlg29/earthkit/pull/476))
+- Releases are published as npm's `latest`, betas included: install with a plain `npm i @earthkit/globe`, for every `@earthkit` package. The `beta` tag stays on `0.1.0-beta.7`, so drop `@beta` from your install commands. ([#470](https://github.com/Romainlg29/earthkit/pull/470))
+- Less garbage per frame: writing a matrix or a shader uniform no longer boxes its numbers on WebGPU. Raster layers and the terrain's imagery layers made V8 store every three.js matrix and uniform array on the page with boxed numbers. ([#468](https://github.com/Romainlg29/earthkit/pull/468))
+
 ## 0.1.0-beta.7
 
 ### Patch Changes

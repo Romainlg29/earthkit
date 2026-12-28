@@ -1,6 +1,6 @@
 {
   "name": "@earthkit/analysis",
-  "version": "0.1.0-beta.7",
+  "version": "0.1.0-beta.8",
   "description": "Terrain analysis for @earthkit/globe: line of sight, viewshed, hours of sunshine, cut and fill volume and contour lines",
   "keywords": [
     "earthkit",
