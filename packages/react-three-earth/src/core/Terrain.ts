@@ -14,7 +14,7 @@ import { TileMaterialReplacementPlugin, type MaterialFactory } from '../tiles/Ti
 import type { BackgroundCompilationGroup } from './backgroundCompilation.js'
 import { SettledSelectionPlugin } from '../tiles/SettledSelectionPlugin.js'
 import { WaterInView } from '../tiles/WaterInView.js'
-import { budgetTiles, createTilesScene, extrusionsOf, prepareLoadedModels, recomposeScene, screenSymbolsOf, TERRAIN_LAYER } from './terrainSupport.js'
+import { budgetTiles, createTilesScene, extrusionsOf, prepareLoadedModels, recomposeLoadedTiles, screenSymbolsOf, TERRAIN_LAYER } from './terrainSupport.js'
 import type { FrameRequestDispatcher } from './terrainSupport.js'
 import { TilesFadePlugin } from '../tiles/TilesFadePlugin.js'
 import { raycastTerrainTiles } from '../tiles/raycastTerrainTiles.js'
@@ -284,7 +284,7 @@ export class Terrain implements AttributionProvider {
 
   /** Rebuilds every loaded tile's materials for the current shadings, and asks for a frame. */
   protected recomposeTiles(): void {
-    this.tiles.forEachLoadedModel((scene: Object3D) => recomposeScene(scene))
+    recomposeLoadedTiles(this.tiles)
     this.requestRender()
   }
 

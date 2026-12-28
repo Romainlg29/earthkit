@@ -14,7 +14,7 @@ import {
 import { float } from 'three/tsl'
 import { LineBasicNodeMaterial, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, NodeMaterial } from 'three/webgpu'
 
-import { excludeFromFade } from '../../tiles/FadeMaterialManager.js'
+import { excludeFromFade, leaveFadeUncompiled } from '../../tiles/FadeMaterialManager.js'
 import { setBaseOutputNode } from '../../tiles/wrapFadeNodeMaterial.js'
 import { BackgroundCompilationGroup, compileInBackground } from '../backgroundCompilation.js'
 import { createPointCloud } from './pointCloud.js'
@@ -150,7 +150,7 @@ export class TilesetMaterialsPlugin {
 
   /** The app's own changes, then what every material of a tile needs. */
   protected finish(object: Object3D, material: NodeMaterial): NodeMaterial {
-    const result = this.customize()?.(material, object) ?? material
+    const result = this.customizeMaterial(object, material)
 
     if (this.finished.has(result)) {
       throw new Error(
@@ -163,6 +163,21 @@ export class TilesetMaterialsPlugin {
     if (result !== material && (object as Mesh).material === material) (object as Mesh).material = result
 
     compileInBackground(result, { onlyBeforeFirstDraw: this.groupOf(result, (object as Mesh).geometry) })
+
+    return result
+  }
+
+  /** Runs the app's callback, and keeps nodes it adds to a textured material from outliving the tile: they may sample its textures. */
+  protected customizeMaterial(object: Object3D, material: NodeMaterial): NodeMaterial {
+    const customize = this.customize()
+
+    if (customize === null) return material
+
+    const known = new Set(nodesOf(material))
+    const textured = texturesOf(material) !== ''
+    const result = customize(material, object) ?? material
+
+    if ((textured || texturesOf(result) !== '') && nodesOf(result).some(node => !known.has(node))) leaveFadeUncompiled(result)
 
     return result
   }
@@ -180,6 +195,8 @@ export class TilesetMaterialsPlugin {
     return group
   }
 }
+
+const nodesOf = (material: Material): unknown[] => Object.values(material).filter(value => (value as { isNode?: boolean } | null)?.isNode === true)
 
 const texturesOf = (material: Material): string => {
   return Object.entries(material)

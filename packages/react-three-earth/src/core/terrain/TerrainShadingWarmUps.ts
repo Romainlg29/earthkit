@@ -1,7 +1,8 @@
-import { BufferAttribute, BufferGeometry, InterleavedBuffer, InterleavedBufferAttribute, Matrix4, Mesh, type Material, type Object3D, type Scene } from 'three'
+import { Mesh, type BufferGeometry, type Material, type Object3D, type Scene } from 'three'
 
 import type { EarthTilesRenderer } from '../../tiles/EarthTilesRenderer.js'
-import { padLayerAttributes, type ImageOverlayPlugin } from '../../tiles/ImageOverlayPlugin.js'
+import type { ImageOverlayPlugin } from '../../tiles/ImageOverlayPlugin.js'
+import { createStandInMesh, disposeStandInMesh, standInGeometry } from '../../tiles/standInMesh.js'
 import { cloneRecomposedTerrainMaterial } from '../../tiles/terrainMaterialSlots.js'
 import { detachOverlayTextures, setOverlayShaderLayers } from '../../tiles/wrapOverlaysNodeMaterial.js'
 import { compileInBackground } from '../backgroundCompilation.js'
@@ -80,11 +81,7 @@ export class TerrainShadingWarmUps {
   dispose(warmUp: ShadingWarmUp | null): void {
     if (warmUp === null) return
 
-    for (const mesh of warmUp.meshes) {
-      mesh.removeFromParent()
-      mesh.geometry.dispose()
-      ;(mesh.material as Material).dispose()
-    }
+    for (const mesh of warmUp.meshes) disposeStandInMesh(mesh)
 
     if (this.current === warmUp) this.current = null
 
@@ -130,7 +127,7 @@ export class TerrainShadingWarmUps {
 
     if (warmUp.shaderLayers > 0) setOverlayShaderLayers(material, warmUp.shaderLayers)
 
-    const geometry = warmUpGeometry(object.geometry as BufferGeometry, warmUp.shaderLayers)
+    const geometry = standInGeometry(object.geometry as BufferGeometry, warmUp.shaderLayers)
     const key = warmUpKey(material, geometry)
 
     if (seen.has(key)) {
@@ -141,13 +138,6 @@ export class TerrainShadingWarmUps {
 
     seen.add(key)
     detachOverlayTextures(material)
-    const mesh = new Mesh(geometry, material)
-
-    mesh.matrixAutoUpdate = false
-    mesh.matrixWorldAutoUpdate = false
-    mesh.matrixWorld.copy(ZERO_SCALE)
-    mesh.frustumCulled = false
-    mesh.raycast = () => {}
     warmUp.waiting++
     compileInBackground(material, {
       onReady: () => {
@@ -156,49 +146,8 @@ export class TerrainShadingWarmUps {
         this.options.requestRender()
       },
     })
-    warmUp.meshes.push(mesh)
+    warmUp.meshes.push(createStandInMesh(geometry, material))
   }
-}
-
-/**
- * Three vertices of a tile's geometry, with its attributes' layout (what the pipeline depends on): the warm-up mesh keeps
- * no reference to a tile that may unload meanwhile. Attributes that share an interleaved buffer share one in the copy.
- */
-const warmUpGeometry = (geometry: BufferGeometry, layerCount: number): BufferGeometry => {
-  const copy = new BufferGeometry()
-  const buffers = new Map<InterleavedBuffer, InterleavedBuffer>()
-  let ownLayers = 0
-
-  for (const [name, attribute] of Object.entries(geometry.attributes)) {
-    // The layer UVs are packed into one buffer: packed again below, as the tiles' are.
-    if (name.startsWith('layer_uv_')) {
-      ownLayers++
-      continue
-    }
-
-    copy.setAttribute(name, attribute instanceof BufferAttribute ? firstVertices(attribute) : firstInterleavedVertices(attribute, buffers))
-  }
-
-  // The layer UVs the tiles will have once they take the layer count (`ImageOverlayPlugin.takeWantedShaderLayers`).
-  padLayerAttributes(copy, Math.max(layerCount, ownLayers))
-
-  return copy
-}
-
-const firstVertices = (attribute: BufferAttribute): BufferAttribute =>
-  new BufferAttribute(attribute.array.slice(0, attribute.itemSize * 3), attribute.itemSize, attribute.normalized)
-
-/** An interleaved attribute on a copy of its buffer's first vertices, made once per buffer (`buffers`). */
-const firstInterleavedVertices = (attribute: InterleavedBufferAttribute, buffers: Map<InterleavedBuffer, InterleavedBuffer>): InterleavedBufferAttribute => {
-  const source = attribute.data
-  let buffer = buffers.get(source)
-
-  if (buffer === undefined) {
-    buffer = new InterleavedBuffer(source.array.slice(0, source.stride * 3), source.stride)
-    buffers.set(source, buffer)
-  }
-
-  return new InterleavedBufferAttribute(buffer, attribute.itemSize, attribute.offset, attribute.normalized)
 }
 
 /**
@@ -228,6 +177,3 @@ const isShown = (object: Object3D): boolean => {
 
   return Boolean((root as Scene).isScene)
 }
-
-/** Collapses a warm-up mesh to a point: it compiles and binds like a tile, and covers no pixel. */
-const ZERO_SCALE = new Matrix4().makeScale(0, 0, 0)
