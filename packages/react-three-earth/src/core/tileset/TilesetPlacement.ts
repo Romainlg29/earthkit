@@ -133,6 +133,13 @@ export class TilesetPlacement {
     return moved
   }
 
+  /** The x of the tile's centre on the copy of the map where it was placed. @hot */
+  mapXOf(tile: Tile, view: ViewMorph): number {
+    const placed = this.tiles.get(tile)
+
+    return placed?.flat === true ? view.anchorMercatorXMeters + placed.eastMeters : view.worldCopyReferenceXMeters
+  }
+
   /**
    * The region a tile covers (`[west, south, east, north, bottom, top]`, radians and metres), from its bounding box
    * where it stands on the Earth.

@@ -159,6 +159,37 @@ table of 3D Tiles 1.0, or the glTF metadata of 1.1 (`EXT_mesh_features` by attri
 where the terrain hides the tileset, unless you pass `{ through: true }`. It costs a raycast: call it on a click, or
 once a frame at most on hover. Properties come from the tiles, so treat them as untrusted text.
 
+### Read the height of one tileset
+
+`tileset.sampleElevation(longitudeRadians, latitudeRadians)` reads the highest active surface in metres above the WGS84
+ellipsoid, including roofs and trees. It works with `ground: false`, on the globe and on the flat map. It returns `null`
+where no active tile covers the point and while the view morphs.
+
+Without an `Earth`, add `tileset.object` to the scene and call `tileset.update` each frame before sampling.
+
+```ts
+import { Tileset } from '@earthkit/globe'
+import { MathUtils, type PerspectiveCamera, type Scene } from 'three'
+import type { WebGPURenderer } from 'three/webgpu'
+
+declare const scene: Scene
+declare const camera: PerspectiveCamera
+declare const renderer: WebGPURenderer
+
+const tileset = new Tileset({ url: 'https://example.com/city/tileset.json' })
+scene.add(tileset.object)
+
+export function readRoofHeight(): number | null {
+  tileset.update({ camera, renderer, atmosphere: null })
+  return tileset.sampleElevation(MathUtils.degToRad(-75.5966), MathUtils.degToRad(40.0388))
+}
+```
+
+A finer tile may change the answer. Read again when `tileset.groundVersion` changes or you move the parent of
+`tileset.object`. Moving that parent leaves `groundVersion` unchanged. The last position is cached, including misses.
+Each new position inside the tileset can cost a raycast. Use `tileset.visible` to hide or show the tileset so that
+`groundVersion` changes and `earth.sampleGroundElevation` sees the change too.
+
 ### Drawing, measuring, pins
 
 With `ground` (the default), `earth.unproject`, `queryTerrainElevation`, `sampleGroundElevation`, an `<AnchorHtml>` without
