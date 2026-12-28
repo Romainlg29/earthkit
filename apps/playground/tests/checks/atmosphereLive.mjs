@@ -95,7 +95,7 @@ const cloudVolumeReady = page =>
   )
 
 /**
- * The clouds at the ultra quality (`?cloudQuality=ultra`): volumetric within 50 km of the camera. Inside the layer they
+ * The clouds at the ultra quality (`?cloudQuality=ultra`): volumetric around the camera. Inside the layer they
  * surround the camera (the other qualities hide them there); from above, they change the ground below the horizon and
  * nothing in the sky above it (rays going up meet the layer only behind the camera). Each frame takes seconds on a CPU
  * rasteriser.

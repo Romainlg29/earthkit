@@ -577,7 +577,7 @@ export class Clouds implements EarthPlugin {
   /**
    * How much of an effect's light the clouds in front of it let through, for effects drawn after the clouds, in a
    * render pass of the app's own: call the returned function in the effect's shader and multiply its light by it
-   * (premultiplied: colour and opacity). It reads the volumetric clouds, within `CLOUD_VOLUME_RANGE_METERS`; without their volume it is 1. Each call
+   * (premultiplied: colour and opacity). It reads the volumetric clouds, up to 50 km from the camera (400 km for `StormClouds`); without their volume it is 1. Each call
    * reads them `steps` times: call it once per pixel, or per vertex with the ray's direction. With several layers, multiply theirs.
    *
    * @example

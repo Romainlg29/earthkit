@@ -2400,7 +2400,7 @@ which an effect adds itself with its own phase function, dimmed by the reading's
 over the squared distance (at least 300 m, the channel is long), through `cloudDiffuseTransmittance` with half of the way taken as cloud, as in Aeronautic's
 storms, scattered evenly. No shadow steps towards it: the cost is a few operations per flash and lit step, in a branch by a uniform, and nothing is
 built in until a layer's first flash. Its strength goes by the exposure, as the flare's, not by the 2.3 GW measured for a stroke, which would not show by
-day. The flare over the sky stays at 0.3 for the light that scatters wide. The far layer past 50 km and the clouds' reflection are not lit. Not timed on a GPU.
+day. The flare over the sky stays at 0.3 for the light that scatters wide. The far layer past the volume and the clouds' reflection are not lit. Not timed on a GPU.
 
 ### Clouds: the wind's direction
 
@@ -2428,7 +2428,7 @@ the size, where a share of a density gave a smooth pillar with holes.
   cover) greyed the sunlit side under an anvil. It stops at 2 km of cloud: beyond, the shaded side turned the sky's blue. The skylight is dimmed by the depth inside.
 
 One storm is read for the noise, whatever their number. Each ray is narrowed first to the cylinder of the storm's towers and the slab of its anvil, so its 64 to 96 steps
-fall in the cloud and not in the clear air around, and the volume may reach 400 km: past the 50 km of a layer, a height field would fill the air
+fall in the cloud and not in the clear air around, and the volume may reach 400 km: past the volume of a layer, a height field would fill the air
 under an anvil. A step works out a storm's
 towers and its anvil only near them. On an Apple M4 (1920×1080, high quality, median frame interval, 1.8 ms with none) one storm takes a frame to 3.0 ms and eight in a line to 6.4 from the ground and 6.1 from
 the air, against 2.9, 6.2 and 4.6 for the first, plainer version; low quality takes about 1.1 ms off eight. Not timed on a phone.
@@ -2560,7 +2560,7 @@ for the soft rims) of a full shadow. The map's far cascade is that coarse from a
 square of separate shadows around the camera in a dark field. The mean light then stays within about 0.03 up to texels of 2 km (worked out,
 not measured on screen), and within 0.12 at 8 km, seen from over 10 km up, where the cover's own noise blurs. Small cumulus are met at the
 height of tall ones, so a sun at 20° still drops their shadows one to two kilometres off. Read at one height, a field near sunset
-lets more light through than its towers would, and no browser check covers that: light shafts are checked under stratus. Past the volume's reach (50 km) the view still draws the core in full,
+lets more light through than its towers would, and no browser check covers that: light shafts are checked under stratus. Past the volume's reach (200 km) the view still draws the core in full,
 over a lighter shadow. Placed storms, stratus and a layer without a volume keep the flat layer's shadow.
 
 ### Clouds: the far layer's domes
@@ -2582,6 +2582,19 @@ in a row start striding again. Each stride still reads the clouds' columns, but 
 A stride never jumps past the ray's last step: a thin cloud at the end of the ray (a flat layer's clouds, looking
 down onto them) would be skipped there for some step counts and not others, as rings around the camera.
 
+### Clouds: single clouds to the horizon
+
+The volume ended 50 km out, and a cumulus field past it was the far layer's: one flat sheet over its whole core. It now reaches 200 km, where a
+3 km cloud is some 15 pixels wide. Its steps alone, spread over a ray that long, left the clouds 30 km away ragged when looking level with the layer. So
+the first 50 km of a ray (`VOLUME_NEAR_STRETCH_KILOMETERS`) keep the quality's steps as they were, and even steps follow to the end
+(`volumeSteps`), up to three quarters as many: 3 km each at `high`, 2 at `ultra`, 5 at `low`, which leaves its farthest clouds a little ragged. Only
+rays nearly level with the layer are that long. The far steps never stride (`VOLUME_CLEAR_STRIDE`): in a simulation, strides of three passed over a
+fifth of 8 km clouds at `high`. A layer seen from high above, whose rays are short, takes steps of about half a pixel on average, and at least 24. The weather and the clouds' type, read at three points of a ray, would have been 100 km apart:
+they are read as the march goes, at most 25 km apart (`readAlongRay`), at about the same three points on a ray of 50 km. The light is taken halfway along the near
+stretch, not the ray: the sun stands a degree lower every 111 km, so the farthest clouds of a level view are lit by a sun up to 1.6° off (no seam seen at
+sunset). Clouds between the camera and a point behind them (`createTransmittanceAlongRay`) still count
+over the first 50 km alone: its few steps would miss them over more. Storms, whose rays are narrowed to them, keep their steps.
+
 ### Clouds: the cloud noise along a ray
 
 The noise that says where the layer's clouds stand is three octaves of Perlin noise, and reading all three rather than
@@ -2590,7 +2603,7 @@ finest octave's cells are a quarter of `cloudSizeMeters` (5 km), and steps run f
 to about 800 m at the far end of a 45 km one. So `cloudNoiseAlongRay` holds a stretch of the ray a sixth of such a cell
 long and mixes in a straight line between its two ends. A step past its far end moves it on by one read; a step further
 than that (a stride, or steps longer than the stretch, as with small clouds) or back before it reads the noise at the
-step itself. So a step never reads the noise twice, however small the clouds.
+step itself. So a step never reads the noise twice, however small the clouds. The steps past 50 km make one read each at most.
 
 Simulated over random rays with the march's strides and steps back, for clouds of 20 km: 0.19 reads a step over 2 km,
 0.24 over 15 km, 0.63 over 45 km, and an error of 0.5 % of `COVERAGE_NOISE_SPREAD` at most (RMS). Clouds of 6 km read
@@ -2690,7 +2703,7 @@ density over the field, measured on the real noise (300,000 points): 0.17 at a c
 cover of 0.6, 0.67 at a full one. Placed storms keep their own light.
 
 What it costs and leaves open: a heaped step reads two textures instead of three. The far layer
-still draws a cumulus field's core in full, so its cover differs across the fade band at 50 km. `cloudPowderMean` and
+still draws a cumulus field's core in full, so its cover differs across the fade band at 140 to 200 km. `cloudPowderMean` and
 the near/far reflectance seam were measured on the old shape and not again.
 
 Stratus flattens it all: one sheet from a soft base, its profile narrowing only near its top, and the shape noise

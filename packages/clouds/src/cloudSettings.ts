@@ -151,7 +151,7 @@ export interface CloudQualityLevel {
    */
   thicknessSteps: number
   /**
-   * The most steps of the volumetric march through the clouds within `CLOUD_VOLUME_RANGE_METERS` of the camera, where they
+   * The most steps of the volumetric march through the clouds over the first 50 km of its way to `CLOUD_VOLUME_RANGE_METERS` (longer ones follow), where they
    * are a 3D density lit by the sun, the Moon and the sky.
    */
   volumetricSteps: number
@@ -177,7 +177,7 @@ export const CLOUD_QUALITY_LEVELS: Readonly<Record<CloudQuality, Readonly<CloudQ
  * How far from the camera the clouds are volumetric, metres: over the last `CLOUD_VOLUME_FADE_SHARE` of it they cross-fade
  * into the far layer, a height field without the volume's billows.
  */
-export const CLOUD_VOLUME_RANGE_METERS = 50_000
+export const CLOUD_VOLUME_RANGE_METERS = 200_000
 /** The share of `CLOUD_VOLUME_RANGE_METERS` over which the volume fades into the far layer. */
 export const CLOUD_VOLUME_FADE_SHARE = 0.3
 

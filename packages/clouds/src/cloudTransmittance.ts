@@ -50,7 +50,8 @@ const marchTransmittance = (
   const slab = shading.slabSegment(view, direction)
   const cloudy = shading.cloudySpan(view.cameraKilometers, direction, {
     start: max(slab.enter, 0).toConst() as unknown as Node<'float'>,
-    end: min(min(slab.leave, distanceKilometers), shading.volumeRangeKilometers).toConst() as unknown as Node<'float'>,
+    // Over the near stretch alone: a few even steps over the volume's whole reach would miss the clouds nearby.
+    end: min(min(slab.leave, distanceKilometers), min(shading.volumeRangeKilometers, shading.nearStretchKilometers)).toConst() as unknown as Node<'float'>,
   })
   const start = cloudy.start.toConst()
   const end = cloudy.end.toConst()
@@ -69,6 +70,7 @@ const marchTransmittance = (
       noiseAlong: cloudNoiseAlongRay(shading, span),
       length: end.sub(start).toConst() as unknown as Node<'float'>,
       nearShare: float(1) as unknown as Node<'float'>,
+      farStepKilometers: float(0) as unknown as Node<'float'>,
       share: share as unknown as Node<'float'>,
       shareStep: float(1 / steps) as unknown as Node<'float'>,
       part: float(1) as unknown as Node<'float'>,

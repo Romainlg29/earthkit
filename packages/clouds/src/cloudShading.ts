@@ -63,11 +63,13 @@ import {
   fractional,
   setInverseRadii,
   VOLUME_HEAPED_MOST_COVERAGE,
+  VOLUME_NEAR_STRETCH_KILOMETERS,
   VOLUME_OVERCAST_MOST_COVERAGE,
   VOLUME_LONGEST_LIGHT_PATH_KILOMETERS,
   VOLUME_SHAPE_TILE_KILOMETERS,
 } from './cloudNodes.js'
 import { cirrusField } from './cirrus.js'
+import { slowFieldAlongRay } from './cloudNoiseAlongRay.js'
 import { COVERAGE_NOISE_SPREAD, weatherCoverageMean } from './shell.js'
 import { Matrix3, Vector3 } from 'three'
 import { PLACEHOLDER_TEXTURE } from './placeholderTexture.js'
@@ -167,6 +169,9 @@ export class CloudShading {
   /** The bands of the globe with a cover of their own (`Clouds.createBand`). */
   readonly bands = new CloudBands()
 
+  /** The stretch of a ray through the volume that takes the quality's own steps, kilometres (`VOLUME_NEAR_STRETCH_KILOMETERS`). */
+  readonly nearStretchKilometers: number = VOLUME_NEAR_STRETCH_KILOMETERS
+
   /** The quality level the clouds draw at, read when a shader is built. */
   protected readonly quality: () => CloudQuality
 
@@ -210,7 +215,7 @@ export class CloudShading {
    * and reading it at every step would cost five octaves of noise each. The bands, as narrow as the app likes, are read where asked.
    */
   weatherAlongRay(span: CloudRaySpan): (distanceKilometers: Node<'float'>) => Node<'float'> {
-    const weather = this.alongRay(span, (point, drifted, footprintKilometers) => this.layerCoverage(point, drifted, footprintKilometers))
+    const weather = slowFieldAlongRay(this, span, (point, drifted, footprintKilometers) => this.layerCoverage(point, drifted, footprintKilometers))
 
     return distanceKilometers => this.bandedCoverage(span.cameraKilometers.add(span.direction.mul(distanceKilometers)), weather(distanceKilometers))
   }
@@ -220,59 +225,7 @@ export class CloudShading {
    * regions hundreds of kilometres across.
    */
   heapingAlongRay(span: CloudRaySpan): (distanceKilometers: Node<'float'>) => Node<'float'> {
-    return this.alongRay(span, (_point, drifted, footprintKilometers) => this.heaping(drifted, footprintKilometers))
-  }
-
-  /** A field that changes slowly over the globe along a ray from `start` to `end`: read at both ends and halfway, and mixed between. */
-  alongRay(
-    { cameraKilometers, direction, start, end, pixelPerKilometer, readOnceKilometers }: CloudRaySpan,
-    sample: (point: Node<'vec3'>, drifted: Node<'vec3'>, footprintKilometers: Node<'float'>) => Node<'float'>,
-  ): (distanceKilometers: Node<'float'>) => Node<'float'> {
-    const sampleAt = (distanceKilometers: Node<'float'>): Node<'float'> => {
-      const point = cameraKilometers.add(direction.mul(distanceKilometers)).toConst()
-
-      return sample(point, this.driftedPoint(point), distanceKilometers.mul(pixelPerKilometer)).toConst() as unknown as Node<'float'>
-    }
-    // The three reads in a loop in the shader rather than three copies: shader compilers inline every noise call, and
-    // each read is a fractal noise or two.
-    const first = float(0).toVar()
-    const middle = float(0).toVar()
-    const last = float(0).toVar()
-    const halfway = start.add(end).mul(0.5).toConst()
-    const nearest = readOnceKilometers === undefined ? start : select(end.sub(start).lessThan(readOnceKilometers), halfway, start).toConst()
-
-    Loop(loopBound(3), ({ i }) => {
-      // A constant before the reads: their own noise loops count with an `i` of their own, which would shadow this one.
-      const distanceKilometers = select(i.equal(0), nearest, select(i.equal(1), halfway, end)).toConst() as unknown as Node<'float'>
-      const value = sampleAt(distanceKilometers).toConst()
-
-      If(i.equal(0), () => {
-        first.assign(value)
-        if (readOnceKilometers !== undefined) {
-          If(end.sub(start).lessThan(readOnceKilometers), () => {
-            middle.assign(value)
-            last.assign(value)
-            Break()
-          })
-        }
-      })
-        .ElseIf(i.equal(1), () => {
-          middle.assign(value)
-        })
-        .Else(() => {
-          last.assign(value)
-        })
-    })
-    const inverseLength = float(1)
-      .div(max(end.sub(start), 1e-6))
-      .toConst()
-
-    return distanceKilometers => {
-      // 0 to 2 along the ray: the first half mixes the first two reads, the second half the last two.
-      const along = saturate(distanceKilometers.sub(start).mul(inverseLength)).mul(2).toConst()
-
-      return select(along.lessThan(1), mix(first, middle, along), mix(middle, last, along.sub(1))) as unknown as Node<'float'>
-    }
+    return slowFieldAlongRay(this, span, (_point, drifted, footprintKilometers) => this.heaping(drifted, footprintKilometers))
   }
 
   /**
