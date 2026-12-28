@@ -1,5 +1,5 @@
-/** Metric (metres, kilometres, hectares) or imperial (feet, miles, acres). */
-export type UnitSystem = 'metric' | 'imperial'
+/** Metric (metres, kilometres, hectares), imperial (feet, miles, acres) or nautical (metres, nautical miles). */
+export type UnitSystem = 'metric' | 'imperial' | 'nautical'
 
 /**
  * The options of `formatLength` and `formatArea`.
@@ -21,15 +21,18 @@ export interface FormatOptions {
 
 const METERS_PER_FOOT = 0.3048
 const METERS_PER_MILE = 1609.344
+const METERS_PER_NAUTICAL_MILE = 1852
 const SQUARE_METERS_PER_HECTARE = 10_000
 const SQUARE_METERS_PER_SQUARE_KILOMETER = 1_000_000
 const SQUARE_METERS_PER_SQUARE_FOOT = METERS_PER_FOOT * METERS_PER_FOOT
 const SQUARE_METERS_PER_ACRE = 4046.8564224
 const SQUARE_METERS_PER_SQUARE_MILE = METERS_PER_MILE * METERS_PER_MILE
+const SQUARE_METERS_PER_SQUARE_NAUTICAL_MILE = METERS_PER_NAUTICAL_MILE * METERS_PER_NAUTICAL_MILE
 
 /**
  * A length for a label: `850 m`, `1.23 km`, or with `unitSystem: 'imperial'` `920 ft`, `4.56 mi`. Units are the
- * locale's (`Intl.NumberFormat`), so `fr-FR` writes `1,23 km`.
+ * locale's (`Intl.NumberFormat`), so `fr-FR` writes `1,23 km`. Nautical labels use whole metres up to
+ * one nautical mile (1852 m), then `nm` as on the globe's scale bar.
  *
  * @example
  * ```ts
@@ -38,6 +41,7 @@ const SQUARE_METERS_PER_SQUARE_MILE = METERS_PER_MILE * METERS_PER_MILE
  * formatLength(1234) // '1.23 km'
  * formatLength(1234, { unitSystem: 'imperial' }) // '4,049 ft'
  * formatLength(5000, { unitSystem: 'imperial' }) // '3.11 mi'
+ * formatLength(2778, { unitSystem: 'nautical' }) // '1.5 nm'
  * ```
  */
 export const formatLength = (lengthMeters: number, { unitSystem = 'metric', locale, significantDigits = 3 }: FormatOptions = {}): string => {
@@ -50,6 +54,12 @@ export const formatLength = (lengthMeters: number, { unitSystem = 'metric', loca
     return format(lengthMeters / METERS_PER_MILE, 'mile', locale, significantDigits)
   }
 
+  if (unitSystem === 'nautical') {
+    if (Math.round(Math.abs(lengthMeters)) < METERS_PER_NAUTICAL_MILE) return format(lengthMeters, 'meter', locale, null)
+
+    return withSuffix(lengthMeters / METERS_PER_NAUTICAL_MILE, 'nm', locale, significantDigits)
+  }
+
   if (Math.round(Math.abs(lengthMeters)) < 1000) return format(lengthMeters, 'meter', locale, null)
 
   return format(lengthMeters / 1000, 'kilometer', locale, significantDigits)
@@ -58,12 +68,14 @@ export const formatLength = (lengthMeters: number, { unitSystem = 'metric', loca
 /**
  * An area for a label: `950 m²`, `4.2 ha` (from a hectare), `12.3 km²` (from a square kilometre), or with
  * `unitSystem: 'imperial'` `ft²`, `ac` (from an acre) and `mi²` (from a square mile).
+ * Nautical labels use whole square metres below one square nautical mile, then `nm²`.
  *
  * @example
  * ```ts
  * import { formatArea } from '@earthkit/measure'
  * formatArea(950) // '950 m²'
  * formatArea(42_000) // '4.2 ha'
+ * formatArea(1852 * 1852, { unitSystem: 'nautical' }) // '1 nm²'
  * ```
  */
 export const formatArea = (areaSquareMeters: number, { unitSystem = 'metric', locale, significantDigits = 3 }: FormatOptions = {}): string => {
@@ -78,6 +90,12 @@ export const formatArea = (areaSquareMeters: number, { unitSystem = 'metric', lo
     if (area < SQUARE_METERS_PER_SQUARE_MILE) return format(areaSquareMeters / SQUARE_METERS_PER_ACRE, 'acre', locale, significantDigits)
 
     return withSuffix(areaSquareMeters / SQUARE_METERS_PER_SQUARE_MILE, 'mi²', locale, significantDigits)
+  }
+
+  if (unitSystem === 'nautical') {
+    if (Math.round(area) < SQUARE_METERS_PER_SQUARE_NAUTICAL_MILE) return withSuffix(areaSquareMeters, 'm²', locale, null)
+
+    return withSuffix(areaSquareMeters / SQUARE_METERS_PER_SQUARE_NAUTICAL_MILE, 'nm²', locale, significantDigits)
   }
 
   if (Math.round(area) < SQUARE_METERS_PER_HECTARE) return withSuffix(areaSquareMeters, 'm²', locale, null)
@@ -120,7 +138,7 @@ const format = (value: number, unit: string, locale: string | undefined, signifi
   return numberFormat(locale, { style: 'unit', unit, unitDisplay: 'short', ...digits(significantDigits) }).format(value)
 }
 
-/** Square units are not in `Intl`'s list: the number in the locale's digits, then the symbol. */
+/** Use the locale's digits followed by the symbol for units missing from `Intl`. */
 const withSuffix = (value: number, symbol: string, locale: string | undefined, significantDigits: number | null): string => {
   return `${numberFormat(locale, digits(significantDigits)).format(value)} ${symbol}`
 }
