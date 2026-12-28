@@ -3,10 +3,11 @@ name: analyse-terrain
 description: >
   Use when an earthkit map should answer questions about the ground: what is visible from a place (viewshed, watchtower,
   antenna, wind turbine), whether two points see each other (line of sight, radio link), how many hours of sun a slope gets
-  (solar panels, planting, camping), how much earth to dig or bring to level a plot (cut and fill, earthworks), and
+  (solar panels, planting, camping), how much earth to dig or bring to level a plot (cut and fill, earthworks),
+  how far still water can spread from a river (flood), and
   contour lines, drawn on the terrain or as GeoJSON. Works from the terrain already loaded, in the browser, with no server.
 metadata:
-  purpose: 'Documents @earthkit/analysis: Viewshed, LineOfSight, SunHours, Contours, computeCutAndFill, ElevationGrid and the compute functions.'
+  purpose: 'Documents @earthkit/analysis: Viewshed, LineOfSight, SunHours, Contours, computeCutAndFill, computeFlood, ElevationGrid and the compute functions.'
   type: framework
   framework: 'react'
   library: '@earthkit/analysis'
@@ -17,6 +18,7 @@ sources:
   - 'Romainlg29/earthkit:packages/analysis/src/SunHours.ts'
   - 'Romainlg29/earthkit:packages/analysis/src/Contours.ts'
   - 'Romainlg29/earthkit:packages/analysis/src/computeCutAndFill.ts'
+  - 'Romainlg29/earthkit:packages/analysis/src/computeFlood.ts'
   - 'Romainlg29/earthkit:packages/analysis/src/computeContourLines.ts'
   - 'Romainlg29/earthkit:packages/analysis/src/ElevationGrid.ts'
   - 'Romainlg29/earthkit:packages/analysis/src/react/index.tsx'
@@ -108,6 +110,40 @@ export const earthworks = (earth: Earth, plot: Polygon) => {
 ```
 
 Without `targetHeightMeters` it finds the height where the soil dug fills the hollows. Draw the plot with `@earthkit/draw`.
+
+### How far a rise in water can reach
+
+```ts
+import { computeFlood, type ElevationGrid } from '@earthkit/analysis'
+
+export const riverRise = (grid: ElevationGrid, position: [number, number]) => {
+  const flood = computeFlood(grid, { sources: [{ position }] })
+  const ground = flood.sources[0]!.groundHeightMeters
+  const depths = new Float32Array(grid.heights.length)
+
+  return (riseMeters: number) => flood.atLevel(ground + riseMeters, depths)
+}
+```
+
+Choose a point on known ground. The nearest sample may record the river's surface on the survey day instead of
+the bed. The rise above is relative to that sample. For an absolute level, check the vertical datum. Earthkit
+terrain heights are nominally above the ellipsoid. A gauge may use sea level or a national datum tens of metres
+away. Convert the level to the terrain's datum before comparing heights.
+
+All sources share one horizontal level. On a long, sloping river this can underestimate the level upstream.
+A basin stays dry until the water is strictly above the lowest pass into it, including the ground at the source
+and at the basin sample.
+
+The search keeps a copy of the ground. Call `atLevel` again for another level. After editing a dike, resample
+the terrain and call `computeFlood` again. Use a fresh grid for a new survey so gaps do not retain old heights.
+In the example each call overwrites the same `depthsMeters` array. Dry samples have depth zero and missing ones
+have `NaN`. Area and volume cover only the wet samples, with half weight along an edge and a quarter in a corner.
+
+Record `grid.cellMeters(row)`, `grid.rowMeters(row)` and `grid.missingShare` at the time of the search. A coarse
+grid can miss a wall or a dike and let water through. Water follows rows and columns, so a diagonal channel one
+sample wide is cut. Missing ground blocks the search. If `reachesUnknown` or `reachesEdge` is true, water could
+come around through a gap or beyond the grid, even to places shown dry. This still-water estimate leaves out
+flow, drainage and time. A flood risk assessment needs a hydraulic study.
 
 ### Contour lines
 
