@@ -13,7 +13,7 @@ export interface GeoTiffProjection {
 }
 
 /** Longitude and latitude in degrees on WGS 84, and on the datums of the grids built in, all within a couple of metres of it. */
-const GEOGRAPHIC_CODES = new Set([4326, 4979, 4258, 4269, 4617, 4759, 6318, 4171, 4167, 4283, 7844, 4674, 4490, 4612, 6668, 4737])
+const GEOGRAPHIC_CODES = new Set([4326, 4979, 4258, 4269, 4617, 4759, 6318, 4171, 9777, 9782, 4167, 4283, 7844, 4674, 4490, 4612, 6668, 4737])
 const WEB_MERCATOR_CODES = new Set([3857, 900913, 3785, 102100, 102113])
 
 const geographic: GeoTiffProjection = {

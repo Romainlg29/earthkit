@@ -75,7 +75,7 @@ These are read with nothing to pass, by the file's EPSG code:
 | France, Belgium, Ireland, Portugal | 2154, 9793, 9794, 3942 to 3950; 3812; 2157; 3763 |
 | Sweden, Finland, Norway, Iceland | 3006 to 3018; 3067, 3873 to 3885; 5105 to 5130; 3057, 5325, 8088 |
 | Poland, Estonia, Latvia, Lithuania, Slovenia, Croatia | 2180, 2176 to 2179; 3301; 3059; 3346; 3794; 3765 |
-| United States, Canada, Mexico | 5070, 5071, 5072, 6350, 3338, 3310, 6414; 3978, 3979, 3347, 3005; 6372 |
+| United States, Canada, Mexico | 5070, 5071, 5072, 6350, 3338, 3310, 6414; 3978, 3979, 3347, 3005, 3153; 6372 |
 | Japan, South Korea, China, Singapore | 2443 to 2461, 6669 to 6687; 5179, 5185 to 5188; 4491 to 4554; 3414 |
 | Australia, New Zealand | 3577, 9473, 3112, 7845; 2193 |
 | Arctic, Antarctic | 3413, 3995, 3996; 3031, 3976 |

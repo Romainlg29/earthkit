@@ -96,11 +96,16 @@ const TRANSVERSE_MERCATOR_FAMILIES: readonly GridFamily[] = [
   utmZones(2958, 2962, 17),
   utmZones(3154, 3157, 7),
   utmZones(3158, 3160, 14),
+  utmZones(3761, 3761, 22),
+  utmZones(9709, 9709, 23),
+  utmZones(9713, 9713, 24),
   // GDA94 and GDA2020 (Australia), SIRGAS 2000 (Latin America), JGD2000 and JGD2011 (Japan).
   utmZones(28348, 28358, 48, 'south'),
   utmZones(7846, 7859, 46, 'south'),
   utmZones(31965, 31976, 11),
+  utmZones(6210, 6211, 23),
   utmZones(31977, 31985, 17, 'south'),
+  utmZones(5396, 5396, 26, 'south'),
   utmZones(3097, 3101, 51),
   utmZones(6688, 6692, 51),
   japanPlaneRectangular(2443),
@@ -219,6 +224,7 @@ const CONFORMAL_CONIC_GRIDS = new Map<number, ConicParameters>([
 ])
 
 const UNITED_STATES = cone([-96, 23], [29.5, 45.5])
+const BRITISH_COLUMBIA = cone([-126, 45], [50, 58.5], [1_000_000, 0])
 const CALIFORNIA = cone([-120, 0], [34, 40.5], [0, -4_000_000])
 const AUSTRALIA_ALBERS = cone([132, 0], [-18, -36])
 
@@ -231,7 +237,8 @@ const EQUAL_AREA_CONIC_GRIDS = new Map<number, ConicParameters>([
   [3310, CALIFORNIA],
   [6414, CALIFORNIA],
   [3338, cone([-154, 50], [55, 65])],
-  [3005, cone([-126, 45], [50, 58.5], [1_000_000, 0])],
+  [3005, BRITISH_COLUMBIA],
+  [3153, BRITISH_COLUMBIA],
   [3577, AUSTRALIA_ALBERS],
   [9473, AUSTRALIA_ALBERS],
 ])
