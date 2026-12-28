@@ -63,6 +63,29 @@ describe('projections', () => {
     },
   )
 
+  // PROJ 9.5.1 via pyproj Transformer.from_crs(4326, code, always_xy=True), in GeoTIFF easting/northing order.
+  it.each([
+    [2193, [174.7762, -41.2865], [1748735.5530603, 5427916.4788872]],
+    [3006, [18.0686, 59.3293], [674571.8664491, 6580743.0083309]],
+    [3067, [24.9384, 60.1699], [385611.3166849, 6672118.3802021]],
+    [2180, [21.0122, 52.2297], [637382.2044362, 486757.2094808]],
+  ] as Array<[number, [number, number], [number, number]]>)(
+    'projects to a national grid (EPSG:%i) within a millimetre of PROJ, and back',
+    (code, [longitude, latitude], [easting, northing]) => {
+      expect(isGeographicCode(code)).toBe(false)
+      const projection = projectionOfCode(code)!
+      const [x, y] = projection.forward([longitude, latitude])
+
+      expect(x).toBeCloseTo(easting, 3)
+      expect(y).toBeCloseTo(northing, 3)
+
+      const [longitudeBack, latitudeBack] = projection.inverse([easting, northing])
+
+      expect(longitudeBack).toBeCloseTo(longitude, 8)
+      expect(latitudeBack).toBeCloseTo(latitude, 8)
+    },
+  )
+
   it('leaves unknown codes to the app', () => {
     expect(projectionOfCode(2154)).toBeNull()
     expect(projectionOfCode(null)).toBeNull()

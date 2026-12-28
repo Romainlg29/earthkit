@@ -1,4 +1,4 @@
-import { transverseMercatorForward, transverseMercatorInverse } from './transverseMercator.js'
+import { transverseMercatorForward, transverseMercatorInverse, type TransverseMercatorParameters } from './transverseMercator.js'
 
 /**
  * Takes positions to and from a file's coordinate system, both as `[x, y]` pairs. A proj4 converter
@@ -32,6 +32,14 @@ const UTM_FAMILIES = [
   { first: 7846, last: 7859, zone: 46, south: true },
 ]
 
+/** National transverse Mercator grids on datums close to WGS 84, always in GeoTIFF easting/northing order. */
+const NATIONAL_GRIDS = new Map<number, TransverseMercatorParameters>([
+  [2193, { centralMeridianDegrees: 173, scale: 0.9996, falseEastingMeters: 1_600_000, falseNorthingMeters: 10_000_000 }],
+  [3006, { centralMeridianDegrees: 15, scale: 0.9996, falseEastingMeters: 500_000, falseNorthingMeters: 0 }],
+  [3067, { centralMeridianDegrees: 27, scale: 0.9996, falseEastingMeters: 500_000, falseNorthingMeters: 0 }],
+  [2180, { centralMeridianDegrees: 19, scale: 0.9993, falseEastingMeters: 500_000, falseNorthingMeters: -5_300_000 }],
+])
+
 const geographic: GeoTiffProjection = {
   forward: ([longitude, latitude]) => [longitude, latitude],
   inverse: ([longitude, latitude]) => [longitude, latitude],
@@ -42,19 +50,18 @@ const webMercator: GeoTiffProjection = {
   inverse: ([x, y]) => [(x / EARTH_RADIUS_METERS) * DEGREES, Math.atan(Math.sinh(y / EARTH_RADIUS_METERS)) * DEGREES],
 }
 
-const utm = (zone: number, south: boolean): GeoTiffProjection => {
-  const parameters = {
+const transverseMercator = (parameters: TransverseMercatorParameters): GeoTiffProjection => ({
+  forward: coordinates => transverseMercatorForward(coordinates, parameters),
+  inverse: coordinates => transverseMercatorInverse(coordinates, parameters),
+})
+
+const utm = (zone: number, south: boolean): GeoTiffProjection =>
+  transverseMercator({
     centralMeridianDegrees: zone * 6 - 183,
     scale: UTM_SCALE,
     falseEastingMeters: UTM_FALSE_EASTING_METERS,
     falseNorthingMeters: south ? UTM_SOUTH_FALSE_NORTHING_METERS : 0,
-  }
-
-  return {
-    forward: coordinates => transverseMercatorForward(coordinates, parameters),
-    inverse: coordinates => transverseMercatorInverse(coordinates, parameters),
-  }
-}
+  })
 
 /**
  * Whether the code's coordinates are longitudes and latitudes, which wrap around the Earth.
@@ -74,6 +81,10 @@ export const projectionOfCode = (code: number | null): GeoTiffProjection | null 
   if (GEOGRAPHIC_CODES.has(code)) return geographic
 
   if (WEB_MERCATOR_CODES.has(code)) return webMercator
+
+  const grid = NATIONAL_GRIDS.get(code)
+
+  if (grid !== undefined) return transverseMercator(grid)
 
   const family = UTM_FAMILIES.find(({ first, last }) => code >= first && code <= last)
 
