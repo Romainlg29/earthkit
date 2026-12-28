@@ -1,5 +1,11 @@
 # @earthkit/measure
 
+## 0.1.0-beta.8
+
+### Minor Changes
+
+- Pass `unitSystem: 'nautical'` to `formatLength` and `formatArea` to label distances in nautical miles and areas in square nautical miles. Smaller measurements use metres and square metres. ([#483](https://github.com/Romainlg29/earthkit/pull/483))
+
 ## 0.1.0-beta.7
 
 No changes: released with the other `@earthkit` packages.
