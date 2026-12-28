@@ -177,7 +177,7 @@ formatLength(1234.6, { significantDigits: 4 }) // '1.235 km'
 Metric uses metres below a kilometre, then kilometres; areas square metres, hectares from 1 ha, square kilometres
 from 1 km². Imperial uses feet then miles, and square feet, acres and square miles for areas. Nautical uses metres
 below 1852 m and square metres below 1852² m², then nautical miles (`nm`) and square nautical miles (`nm²`).
-Digits follow the locale (`Intl.NumberFormat`).
+Digits follow the locale, and so do the unit names `Intl.NumberFormat` knows: not `nm` nor the square units.
 
 ### Elevation profiles
 

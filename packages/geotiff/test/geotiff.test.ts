@@ -63,31 +63,46 @@ describe('projections', () => {
     },
   )
 
-  // PROJ 9.5.1 via pyproj Transformer.from_crs(4326, code, always_xy=True), in GeoTIFF easting/northing order.
-  it.each([
-    [2193, [174.7762, -41.2865], [1748735.5530603, 5427916.4788872]],
-    [3006, [18.0686, 59.3293], [674571.8664491, 6580743.0083309]],
-    [3067, [24.9384, 60.1699], [385611.3166849, 6672118.3802021]],
-    [2180, [21.0122, 52.2297], [637382.2044362, 486757.2094808]],
-  ] as Array<[number, [number, number], [number, number]]>)(
-    'projects to a national grid (EPSG:%i) within a millimetre of PROJ, and back',
-    (code, [longitude, latitude], [easting, northing]) => {
-      expect(isGeographicCode(code)).toBe(false)
+  // One position in each grid built in, by PROJ 9.8.1: `[code, longitude, latitude, easting, northing]`, easting first as GeoTIFF stores it.
+  it('projects to every grid built in within a millimetre of PROJ, and back', async () => {
+    const references = JSON.parse(await readFile(join(import.meta.dirname, 'fixtures', 'projected-positions.json'), 'utf8')) as Array<
+      [code: number, longitude: number, latitude: number, easting: number, northing: number]
+    >
+
+    for (const [code, longitude, latitude, easting, northing] of references) {
       const projection = projectionOfCode(code)!
-      const [x, y] = projection.forward([longitude, latitude])
+      const [x = 0, y = 0] = projection.forward([longitude, latitude])
+      const [longitudeBack = 0, latitudeBack = 0] = projection.inverse([easting, northing])
 
-      expect(x).toBeCloseTo(easting, 3)
-      expect(y).toBeCloseTo(northing, 3)
+      expect(isGeographicCode(code)).toBe(false)
+      expect(Math.hypot(x - easting, y - northing), `EPSG:${code}`).toBeLessThan(0.001)
+      expect(longitudeBack, `EPSG:${code}`).toBeCloseTo(longitude, 6)
+      expect(latitudeBack, `EPSG:${code}`).toBeCloseTo(latitude, 7)
+    }
+  })
 
-      const [longitudeBack, latitudeBack] = projection.inverse([easting, northing])
+  it.each([
+    [3413, 90],
+    [3031, -90],
+  ])('puts the pole at the origin of a polar grid (EPSG:%i), and back', (code, pole) => {
+    const projection = projectionOfCode(code)!
+    const [x = Number.NaN, y = Number.NaN] = projection.forward([20, pole])
 
-      expect(longitudeBack).toBeCloseTo(longitude, 8)
-      expect(latitudeBack).toBeCloseTo(latitude, 8)
-    },
-  )
+    expect(Math.hypot(x, y)).toBeLessThan(0.001)
+    expect(projection.inverse([0, 0])[1]).toBe(pole)
+    expect(projection.inverse([0.0001, 0])[1]).toBeCloseTo(pole, 6)
+  })
+
+  it('finds nowhere on Earth beside an unrolled cone, or past the disc of an equal-area plane', () => {
+    // Due north of the cone's tip, on the meridian opposite the grid's own.
+    expect(projectionOfCode(2154)!.inverse([700_000, 20_000_000])).toEqual([Number.NaN, Number.NaN])
+    expect(projectionOfCode(5070)!.inverse([0, 20_000_000])).toEqual([Number.NaN, Number.NaN])
+    expect(projectionOfCode(3035)!.inverse([20_000_000, 3_210_000])[1]).toBeNaN()
+  })
 
   it('leaves unknown codes to the app', () => {
-    expect(projectionOfCode(2154)).toBeNull()
+    // The British grid, on a datum some hundred metres from WGS 84.
+    expect(projectionOfCode(27700)).toBeNull()
     expect(projectionOfCode(null)).toBeNull()
   })
 })
@@ -211,16 +226,7 @@ describe('TilePlanner', () => {
   })
 
   it('covers the pole in the middle of a polar file, down to its pixels', () => {
-    // A plane touching the north pole, 1 km to a pixel: like EPSG:3413.
-    const polar: GeoTiffProjection = {
-      forward: ([longitude, latitude]) => {
-        const radius = 2 * 6_371_000 * Math.tan((Math.PI / 4) * (1 - latitude / 90))
-
-        return [radius * Math.sin((longitude * Math.PI) / 180), -radius * Math.cos((longitude * Math.PI) / 180)]
-      },
-      inverse: ([x, y]) => [(Math.atan2(x, -y) * 180) / Math.PI, 90 - (Math.atan(Math.hypot(x, y) / (2 * 6_371_000)) * 360) / Math.PI],
-    }
-    const planner = new TilePlanner({ width: 4000, height: 4000, code: null, transform: [1000, 0, -2e6, 0, -1000, 2e6] }, polar, false)
+    const planner = new TilePlanner({ width: 4000, height: 4000, code: 3413, transform: [1000, 0, -2e6, 0, -1000, 2e6] }, projectionOfCode(3413)!, false)
     const { bounds, levels } = planner.footprint()
 
     expect(bounds).toMatchObject({ westDegrees: -180, eastDegrees: 180, northDegrees: 90 })
@@ -268,9 +274,15 @@ describe('GeoTiffSource', () => {
 
   it('reports a file it cannot read once, without stopping the map', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const overlay = await start({ data: await load('custom-lambert.tif') })
+    const bytes = new Uint8Array(await (await load('custom-lambert.tif')).arrayBuffer())
+    const view = new DataView(bytes.buffer)
+    const lambert93 = bytes.findIndex((_byte, index) => index % 2 === 0 && view.getUint16(index, true) === 2154)
 
-    expect(log).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/EPSG:2154\) is not built in: pass `projection`/))
+    view.setUint16(lambert93, 27700, true)
+
+    const overlay = await start({ data: new Blob([bytes]) })
+
+    expect(log).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/EPSG:27700\) is not built in: pass `projection`/))
     expect(overlay.hasContent([0, 0, 1, 1])).toBe(false)
   })
 

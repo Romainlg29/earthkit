@@ -15,6 +15,7 @@ sources:
   - 'Romainlg29/earthkit:packages/geotiff/src/GeoTiffSource.ts'
   - 'Romainlg29/earthkit:packages/geotiff/src/GeoTiffReader.ts'
   - 'Romainlg29/earthkit:packages/geotiff/src/projections.ts'
+  - 'Romainlg29/earthkit:packages/geotiff/src/gridCodes.ts'
   - 'Romainlg29/earthkit:packages/geotiff/src/react/index.tsx'
   - 'Romainlg29/earthkit:apps/playground/src/examples/SourcesExample.tsx'
 requires:
@@ -64,18 +65,35 @@ export const NearInfrared = () => <GeoTiffSource url="https://example.com/scene.
 
 ### Coordinate systems
 
-WGS 84, ETRS89 and NAD83 degrees, Web Mercator and UTM (WGS 84, ETRS89, NAD83, GDA) are built in, as are the
-NZTM2000 (EPSG:2193), SWEREF 99 TM (3006), TM35FIN (3067) and Poland CS92 (2180) national grids. These transverse Mercator
-projections use the GeoTIFF easting/northing order and treat their datums as WGS 84 to within a metre or two.
-For another coordinate system, or where a datum transformation is needed, pass a proj4 converter:
+These are read with nothing to pass, by the file's EPSG code:
+
+| Coordinates | Codes |
+| --- | --- |
+| Degrees | WGS 84, ETRS89, NAD83, GDA, NZGD2000, SIRGAS 2000, CGCS2000, JGD, KGD2002, RGF93 |
+| Web Mercator and UTM | 3857; UTM on WGS 84, ETRS89, NAD83 (also 2011 and CSRS), GDA, SIRGAS 2000, JGD |
+| Europe | 3035 (LAEA), 3034 (LCC) |
+| France, Belgium, Ireland, Portugal | 2154, 9793, 9794, 3942 to 3950; 3812; 2157; 3763 |
+| Sweden, Finland, Norway, Iceland | 3006 to 3018; 3067, 3873 to 3885; 5105 to 5130; 3057, 5325, 8088 |
+| Poland, Estonia, Latvia, Lithuania, Slovenia, Croatia | 2180, 2176 to 2179; 3301; 3059; 3346; 3794; 3765 |
+| United States, Canada, Mexico | 5070, 5071, 5072, 6350, 3338, 3310, 6414; 3978, 3979, 3347, 3005, 3153; 6372 |
+| Japan, South Korea, China, Singapore | 2443 to 2461, 6669 to 6687; 5179, 5185 to 5188; 4491 to 4554; 3414 |
+| Australia, New Zealand | 3577, 9473, 3112, 7845; 2193 |
+| Arctic, Antarctic | 3413, 3995, 3996; 3031, 3976 |
+
+Their datums are taken for WGS 84, which holds within a couple of metres. For another system (the British, Dutch and Swiss grids lie on older
+datums, up to hundreds of metres off), or a finer datum shift, pass a proj4 converter:
 
 ```tsx no-check
 import proj4 from 'proj4'
 
-proj4.defs('EPSG:2154', '+proj=lcc +lat_0=46.5 +lon_0=3 +lat_1=49 +lat_2=44 +x_0=700000 +y_0=6600000 +ellps=GRS80 +units=m +no_defs')
-const lambert93 = proj4('EPSG:2154')
+proj4.defs(
+  'EPSG:27700',
+  '+proj=tmerc +lat_0=49 +lon_0=-2 +k=0.9996012717 +x_0=400000 +y_0=-100000 +ellps=airy ' +
+    '+towgs84=446.448,-125.157,542.06,0.15,0.247,0.842,-20.489 +units=m +no_defs',
+)
+const britishNationalGrid = proj4('EPSG:27700')
 
-const Cadastre = () => <GeoTiffSource url="https://example.com/lambert.tif" projection={lambert93} />
+const Survey = () => <GeoTiffSource url="https://example.com/survey.tif" projection={britishNationalGrid} />
 ```
 
 ### A file from the user
