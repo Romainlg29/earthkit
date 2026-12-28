@@ -227,7 +227,7 @@ Under `<Atmosphere>`, the clouds shade what its sun lights: terrain, the sea of 
 own lit models. The clouds register a sun shadow (`context.registerSunShadow`), drawn into the atmosphere's sun shadow map
 around the camera, and the atmosphere's light dims its direct sunlight by it. Turning the
 shadows on or off recompiles no lit shader. For each texel the shadow reads the clouds where the ray towards the sun leaves the
-layer, each heaped cloud standing apart as it is drawn (past a map texel of about a kilometre, seen from high up, a field of them shades the ground evenly by their cover), so shadows fall offset from their clouds by the sun's slant and drift with
+layer, each heaped cloud standing apart as it is drawn (past a map texel of about a kilometre, seen from high up, a field of them shades the ground evenly by their cover), so shadows fall offset from their clouds by the sun's slant, grow longer with the clouds' towers as the sun sinks, and drift with
 them in the wind. The sky's diffuse light stays, so shaded ground is dimmer, not black. Ground above `altitudeMeters`
 (a high mountain) is in the clear. A coverage map shades the same way.
 
@@ -258,7 +258,7 @@ one point, with the drawn clouds' coverage, wind and light, hazed by the air bet
 the camera eight steps through the layer leave the gaps between the volume's clouds clear (dozens of noise and texture reads: read the earth's map rather than calling it
 per pixel). Call it from a material drawn with the scene's camera. Rays into the ground see none.
 
-The shadow costs one texture read per lit pixel, plus the map's pass each frame (1024 × 512 cloud lookups). Turning
+The shadow costs one texture read per lit pixel, plus the map's pass each frame (1024 × 512 cloud lookups, a few times dearer under a low sun). Turning
 `<CloudShadows />` mounted and unmounted again (`shadows` on the plugin) is a uniform: it compiles nothing (clouds installed with it off register their shadow when it is first turned on). Without an atmosphere there are no shadows (nothing is sunlit).
 `<AtmosphereLightShafts />` inside `<Atmosphere>` lets the shadows fall on the haze too: shafts of light between the clouds at sunset, dimmer
 haze under an overcast, for twelve more shadow map reads per pixel (see the globe's `atmosphere-and-sun` skill).

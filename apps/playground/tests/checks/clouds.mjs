@@ -255,27 +255,37 @@ const shadowsOnGround = async (query, name) => {
   const cumulus = { cloudType: 'cumulus', altitudeMeters: 8000 }
 
   await ground.page.evaluate(() => window.earth.camera.jumpTo({ center: [-75, -3, 0], distanceMeters: 8000, headingDegrees: 0, pitchDegrees: -60 }))
-  await setShadows(false, 0.6, cumulus)
-  await ready(ground.page)
-  await meanLuminance('ground-cumulus-sunlit')
-  const cumulusSunlit = await ground.page.screenshot()
+  const shadedShare = async (label, coverage, changes) => {
+    await setShadows(false, coverage, changes)
+    await ready(ground.page)
+    await meanLuminance(`${label}-sunlit`)
+    const sunlitCumulus = await ground.page.screenshot()
 
-  await setShadows(true, 0.6, cumulus)
-  await meanLuminance('ground-cumulus')
-  const cumulusShadedShare = await analysePair(
-    ground.page,
-    cumulusSunlit,
-    await ground.page.screenshot(),
-    `
-    let shaded = 0, count = 0
-    for (let y = 200; y < 600; y += 2) for (let x = 0; x < 800; x += 2) { const i = (y * width + x) * 4 + 1; if (secondPixels[i] < firstPixels[i] * 0.85) shaded++; count++ }
-    return +(shaded / count).toFixed(3)
-  `,
-  )
+    await setShadows(true, coverage, changes)
+    await meanLuminance(label)
+
+    return analysePair(
+      ground.page,
+      sunlitCumulus,
+      await ground.page.screenshot(),
+      `
+      let shaded = 0, count = 0
+      for (let y = 200; y < 600; y += 2) for (let x = 0; x < 800; x += 2) { const i = (y * width + x) * 4 + 1; if (secondPixels[i] < firstPixels[i] * 0.85) shaded++; count++ }
+      return +(shaded / count).toFixed(3)
+    `,
+    )
+  }
+  const cumulusShadedShare = await shadedShare('ground-cumulus', 0.6, cumulus)
+
+  // The sun 14 degrees up, over tall cumulus close together: read at one height, they shaded 0.63 of the ground.
+  await ground.page.evaluate(() => {
+    window.earth.date = new Date('2026-06-21T22:00:00Z')
+  })
+  const lowSunShadedShare = await shadedShare('ground-cumulus-low-sun', 0.95, { ...cumulus, thicknessMeters: 2500 })
 
   await ground.page.close()
 
-  return { shadow: { sunlit, overcast, clearSunlit, clear, cumulusShadedShare }, errors: ground.errors }
+  return { shadow: { sunlit, overcast, clearSunlit, clear, cumulusShadedShare, lowSunShadedShare }, errors: ground.errors }
 }
 
 /**

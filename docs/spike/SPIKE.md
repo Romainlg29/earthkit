@@ -2552,15 +2552,21 @@ camera move (every frame in flight), so the sea's shader stays as it was. Only t
 The sun shadow map read the flat layer, so a cumulus field dropped one wide shadow that matched none of its clouds. For heaped clouds it
 now reads the cells (`cloudShadowTransmittance`), where the ray towards the sun meets the middle of the clouds' own height (a stratocumulus
 reaches two fifths of the layer: met at the layer's middle, a sun at 20° dropped its shadow over a kilometre away). It is dark from a third of
-the way into a cloud, and a tower's height does not lengthen it. It reads the cells once and three octaves of the clouds' noise in place of the
+the way into a cloud. Under a high sun it reads the cells once, with three octaves of the clouds' noise in place of the
 quality's four or six; only where a sheet turns into heaped clouds are both read.
 
+A low sun's ray travels for kilometres between the clouds' feet and their tops (10 km at 14° in a layer 2.5 km thick), and read at one height it
+let more light through than the towers do. From 1 km of travel, in full at 4 km, the ray is met at 8 heights, each in the clouds that still stand
+at that height, and the deepest counts. Two heights share a reading of the clouds' noise, and the local cover is read once. Against 20 heights with every
+reading of their own, the picture at 14° is off by 2 levels of 255 on average (4 heights: 7, with torn shadows; one: 7), and the same with the shared
+readings as without. The sun is followed down to 6°; lower, the shadows keep the way they had there.
+
 A texel over 0.9 km wide starts to blur the clouds, and one of 1.8 km holds none: there the shade is the clouds' average, their cover (less 0.035
-for the soft rims) of a full shadow. The map's far cascade is that coarse from about 5 km up, and the flat layer's core in its place left a
+for the soft rims) of a full shadow. A low sun's ray meets more than one cloud: 1 more for each 4 km it
+travels, 4.5 at most, taken as independent (fitted on the CPU to rays through the cells, for suns of 6° to 60° and covers of 0.1 to 0.65: within
+about 0.1). The map's far cascade is that coarse from about 5 km up, and the flat layer's core in its place left a
 square of separate shadows around the camera in a dark field. The mean light then stays within about 0.03 up to texels of 2 km (worked out,
-not measured on screen), and within 0.12 at 8 km, seen from over 10 km up, where the cover's own noise blurs. Small cumulus are met at the
-height of tall ones, so a sun at 20° still drops their shadows one to two kilometres off. Read at one height, a field near sunset
-lets more light through than its towers would, and no browser check covers that: light shafts are checked under stratus. Past the volume's reach (200 km) the view still draws the core in full,
+not measured on screen), and within 0.12 at 8 km, seen from over 10 km up, where the cover's own noise blurs. Light shafts are checked under stratus only. Past the volume's reach (200 km) the view still draws the core in full,
 over a lighter shadow. Placed storms, stratus and a layer without a volume keep the flat layer's shadow.
 
 ### Clouds: the far layer's domes
