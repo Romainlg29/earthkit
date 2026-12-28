@@ -2562,7 +2562,9 @@ shades are mixed, not the heights: heights still bunched together missed the low
 heights share a reading of the clouds' noise, and the local cover is read once. At 13°, evenly spaced, 8 heights were 2 levels of 255 off 20 heights
 with all their own readings (4 heights: 7, with torn shadows; one: 7), with or without the shared readings. Against 80 heights in a simulation on the
 CPU (suns of 6° to 75°, covers of 0.25 to 0.75), the mean shade is about 0.1 too light at most from 4 km of travel on, but up to 0.2 under a sun of 6° in a layer 2.5 km
-thick; before 4 km it stays with the one height's, up to 0.2 too light. The sun is followed down to 6°; lower, the shadows keep the way they had there.
+thick; before 4 km it stays with the one height's, up to 0.2 too light. The sun is followed down to 6°; lower, the shadows keep the way they had there. Drawing the
+map (only when it changed) went from about 0.7 to between 1.0 and 1.8 ms under a low sun on an M4, a sparse field costing the most, and did not
+change clearly under a high one (lowest of 240 redraws, beside other GPU work).
 
 A texel over 0.9 km wide starts to blur the clouds, and one of 1.8 km holds none: there the shade is the clouds' average, their cover (less 0.035
 for the soft rims) of a full shadow. A low sun's ray meets more than one cloud: 0.3 more for each kilometre it
