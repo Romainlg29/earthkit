@@ -267,7 +267,7 @@ haze under an overcast, for twelve more shadow map reads per pixel (see the glob
 
 Opaque objects fade into the clouds by their depth, and see-through ones on `TRANSLUCENT_LAYER` are drawn behind or in front of
 them, fading over about 300 m. An effect that must fade within metres inside a cloud (a jet's vapor, a nozzle's glow) is drawn after the
-clouds, in a render pass of the app's own (stage `radiance`, `order` over the clouds' -100), and multiplies its light by what they let through. Added to the
+clouds, in a render pass of the app's own (stage `radiance`, `order` over the clouds' -100), and multiplies its light by what they let through (those up to 50 km away). Added to the
 scene without depth instead, it is covered by the clouds behind it:
 
 ```ts

@@ -23,12 +23,14 @@ export const mostFarSteps = (nearStretchKilometers: number, maximumSteps: number
  * @internal
  */
 export const volumeSteps = (
-  { start, end }: CloudRaySpan,
+  { start, end, pixelPerKilometer }: CloudRaySpan,
   nearStretchKilometers: number,
   maximumSteps: number,
 ): Pick<VolumeMarch, 'farStepKilometers' | 'length' | 'nearShare' | 'shareStep' | 'steps'> => {
   const length = min(end.sub(start), nearStretchKilometers).toConst()
-  const nearSteps = clamp(ceil(length.div(VOLUME_SHORTEST_STEP_KILOMETERS)), Math.min(VOLUME_FEWEST_STEPS, maximumSteps), maximumSteps).toConst()
+  // Steps finer than half a pixel show nothing: a layer seen from high above it takes fewer.
+  const shortestStep = max(start.mul(pixelPerKilometer).mul(0.5), VOLUME_SHORTEST_STEP_KILOMETERS)
+  const nearSteps = clamp(ceil(length.div(shortestStep)), Math.min(VOLUME_FEWEST_STEPS, maximumSteps), maximumSteps).toConst()
   const farLength = end.sub(start).sub(length).toConst()
   const farSteps = ceil(farLength.div(farStepLength(maximumSteps))).toConst()
 

@@ -2588,9 +2588,11 @@ The volume ended 50 km out, and a cumulus field past it was the far layer's: one
 3 km cloud is some 15 pixels wide. Its steps alone, spread over a ray that long, left the clouds 30 km away ragged when looking level with the layer. So
 the first 50 km of a ray (`VOLUME_NEAR_STRETCH_KILOMETERS`) keep the quality's steps as they were, and even steps follow to the end
 (`volumeSteps`), up to three quarters as many: 3 km each at `high`, 2 at `ultra`, 5 at `low`, which leaves its farthest clouds a little ragged. Only
-rays nearly level with the layer are that long. The weather and the clouds' type, read at three points of a ray, would have been 100 km apart:
-they are read as the march goes, at most 25 km apart (`readAlongRay`), at the same three points on a ray of 50 km. The light is taken halfway along the near
-stretch, not the ray: the sun stands a degree lower every 111 km. Clouds between the camera and a point behind them (`createTransmittanceAlongRay`) still count
+rays nearly level with the layer are that long. The far steps never stride (`VOLUME_CLEAR_STRIDE`): in a simulation, strides of three passed over a
+fifth of 8 km clouds at `high`. A layer seen from high above, whose rays are short, takes no steps finer than half a pixel. The weather and the clouds' type, read at three points of a ray, would have been 100 km apart:
+they are read as the march goes, at most 25 km apart (`readAlongRay`), at about the same three points on a ray of 50 km. The light is taken halfway along the near
+stretch, not the ray: the sun stands a degree lower every 111 km, so the farthest clouds of a level view are lit by a sun up to 1.6° off (no seam seen at
+sunset). Clouds between the camera and a point behind them (`createTransmittanceAlongRay`) still count
 over the first 50 km alone: its few steps would miss them over more. Storms, whose rays are narrowed to them, keep their steps.
 
 ### Clouds: the cloud noise along a ray
@@ -2601,7 +2603,7 @@ finest octave's cells are a quarter of `cloudSizeMeters` (5 km), and steps run f
 to about 800 m at the far end of a 45 km one. So `cloudNoiseAlongRay` holds a stretch of the ray a sixth of such a cell
 long and mixes in a straight line between its two ends. A step past its far end moves it on by one read; a step further
 than that (a stride, or steps longer than the stretch, as with small clouds) or back before it reads the noise at the
-step itself. So a step never reads the noise twice, however small the clouds.
+step itself. So a step never reads the noise twice, however small the clouds. The steps past 50 km are all longer than the stretch: one read each.
 
 Simulated over random rays with the march's strides and steps back, for clouds of 20 km: 0.19 reads a step over 2 km,
 0.24 over 15 km, 0.63 over 45 km, and an error of 0.5 % of `COVERAGE_NOISE_SPREAD` at most (RMS). Clouds of 6 km read

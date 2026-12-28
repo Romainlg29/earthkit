@@ -339,7 +339,8 @@ export class CloudMarch {
             stride.assign(VOLUME_CLEAR_STRIDE)
           })
         })
-      advance.assign(max(min(stride, steps.sub(1).sub(index)), 1))
+      // No strides among the long steps past the near stretch: they would pass over whole clouds.
+      advance.assign(max(min(select(share.lessThan(1), stride, float(1)), steps.sub(1).sub(index)), 1))
       If(part.lessThan(1), () => {
         advance.assign(part)
         partsLeft.subAssign(1)
