@@ -32,8 +32,13 @@ interface StandIn {
   met: boolean
 }
 
-/** The most fading shaders kept compiled for one tiles renderer: past it, the oldest goes. */
+/** The most fading shaders kept compiled for one tiles renderer: tiles with others compile them as they fade. */
 const MAXIMUM_STAND_INS = 16
+/**
+ * The most stand-ins for materials that differ only in which nodes they hold: an app's `material` callback may make nodes
+ * for every tile, and their shaders then come out the same, which three compiles once.
+ */
+const MAXIMUM_STAND_INS_PER_KIND = 4
 
 /**
  * Compiles the shaders tiles fade with before any tile fades: a shader first met in a swap of level of detail would
@@ -43,7 +48,10 @@ const MAXIMUM_STAND_INS = 16
  * @internal
  */
 export class FadeWarmUps {
-  protected readonly standIns = new Map<string, StandIn>()
+  /** By the key of their shader; null for one that is left to compile as its tiles fade. */
+  protected readonly standIns = new Map<string, StandIn | null>()
+  /** How many keys of `standIns` differ only in their nodes. */
+  protected readonly kinds = new Map<string, number>()
   /** Tiles on screen with a shader that has no stand-in yet. */
   protected readonly queued = new Set<Tile>()
   /** Whether `update` has stand-ins to make. */
@@ -55,17 +63,19 @@ export class FadeWarmUps {
   get ready(): boolean {
     if (this.due) return false
 
-    for (const { mesh, met } of this.standIns.values()) if (!met || isCompiling(mesh.material as Material)) return false
+    for (const standIn of this.standIns.values()) {
+      if (standIn !== null && (!standIn.met || isCompiling(standIn.mesh.material as Material))) return false
+    }
 
     return true
   }
 
-  /** Follows a tile that shows. Returns whether every shader it fades with has a stand-in. */
+  /** Follows a tile that shows. Returns whether no shader it fades with misses its stand-in. */
   show(tile: Tile): boolean {
     let known = true
 
-    forEachFadingShader(tile, (key, _mesh, _material) => {
-      known &&= this.standIns.has(key)
+    forEachFadingShader(tile, shader => {
+      known &&= !this.needsStandIn(shader)
     })
 
     if (known) return true
@@ -76,8 +86,9 @@ export class FadeWarmUps {
     return false
   }
 
-  hide(tile: Tile): void {
-    this.queued.delete(tile)
+  /** Forgets a tile that hides. Returns whether no shader it fades with missed its stand-in. */
+  hide(tile: Tile): boolean {
+    return !this.queued.delete(tile)
   }
 
   /** Makes the stand-ins the tiles on screen miss, one per frame: three builds the shader's code in the frame that draws it first. */
@@ -102,39 +113,44 @@ export class FadeWarmUps {
   }
 
   dispose(): void {
-    for (const { mesh } of this.standIns.values()) disposeStandInMesh(mesh)
+    for (const standIn of this.standIns.values()) {
+      if (standIn === null) continue
+
+      for (const texture of texturesOf(standIn.mesh.material as Material)) texture.dispose()
+
+      disposeStandInMesh(standIn.mesh)
+    }
 
     this.standIns.clear()
+    this.kinds.clear()
     this.queued.clear()
     this.due = false
+  }
+
+  protected needsStandIn({ key, kind }: FadingShader): boolean {
+    return !this.standIns.has(key) && this.standIns.size < MAXIMUM_STAND_INS && (this.kinds.get(kind) ?? 0) < MAXIMUM_STAND_INS_PER_KIND
   }
 
   /** Makes at most one stand-in, and asks for another `update` then. Returns whether the tile needs none any more. */
   protected makeStandIns(tile: Tile): boolean {
     let complete = true
 
-    forEachFadingShader(tile, (key, mesh, material) => {
-      if (this.standIns.has(key)) return
+    forEachFadingShader(tile, shader => {
+      if (!this.needsStandIn(shader)) return
 
       complete = false
       // After the tiles' own shader, which the first picture waits for: the two would compete for the driver's compiler.
-      if (this.due || !whenFirstDrawn(material, this.requestUpdate)) return
+      if (this.due || !whenFirstDrawn(shader.material, this.requestUpdate)) return
 
-      this.addStandIn(key, mesh, material)
+      this.kinds.set(shader.kind, (this.kinds.get(shader.kind) ?? 0) + 1)
+      this.standIns.set(shader.key, readsOwnTexture(shader.material) ? null : this.createStandIn(shader))
       this.requestUpdate()
     })
 
     return complete
   }
 
-  protected addStandIn(key: string, tileMesh: Mesh, tileMaterial: NodeMaterial): void {
-    if (this.standIns.size >= MAXIMUM_STAND_INS) {
-      const [oldestKey, oldest] = this.standIns.entries().next().value!
-
-      disposeStandInMesh(oldest.mesh)
-      this.standIns.delete(oldestKey)
-    }
-
+  protected createStandIn({ mesh: tileMesh, material: tileMaterial }: FadingShader): StandIn {
     const material = cloneDrawnTileMaterial(tileMaterial, setFadingOutput)
 
     detachOverlayTextures(material)
@@ -149,8 +165,9 @@ export class FadeWarmUps {
       // Not a pass that draws the tiles with a material of its own.
       if (scene.overrideMaterial === null) standIn.met = true
     }
-    this.standIns.set(key, standIn)
     this.tiles.group.add(mesh)
+
+    return standIn
   }
 
   protected readonly requestUpdate = (): void => {
@@ -159,11 +176,21 @@ export class FadeWarmUps {
   }
 }
 
+/** A material of a tile's mesh, as the tile fades with it. */
+interface FadingShader {
+  /** What tells its shader and pipeline from others'. */
+  key: string
+  /** The same without which nodes the material holds. */
+  kind: string
+  mesh: Mesh
+  material: NodeMaterial
+}
+
 /**
- * Calls back for each material a tile fades with, with a key of its shader. Meshes only: lines, instanced meshes (three
- * builds their count into the shader) and skinned ones compile their fade when they first fade.
+ * Calls back for each material a tile fades with. Meshes only: lines, instanced meshes (three builds their count into the
+ * shader) and skinned ones compile their fade when they first fade.
  */
-const forEachFadingShader = (tile: Tile, callback: (key: string, mesh: Mesh, material: NodeMaterial) => void): void => {
+const forEachFadingShader = (tile: Tile, callback: (shader: FadingShader) => void): void => {
   const { engineData } = tile as { engineData?: { scene?: Object3D | null } }
 
   engineData?.scene?.traverse(object => {
@@ -171,9 +198,9 @@ const forEachFadingShader = (tile: Tile, callback: (key: string, mesh: Mesh, mat
 
     if (!mesh.isMesh || mesh.isInstancedMesh === true || mesh.isSkinnedMesh === true || mesh.isBatchedMesh === true) return
 
-    for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
-      if (isFadeMaterial(material)) callback(fadingShaderKey(mesh, material), mesh, material)
-    }
+    const { material } = mesh
+
+    if (!Array.isArray(material) && isFadeMaterial(material)) callback(fadingShaderOf(mesh, material))
   })
 }
 
@@ -182,14 +209,55 @@ const IGNORED_PROPERTY = /^(?:is[A-Z]|_)|^(?:visible|version|uuid|name|opacity|u
 /** Numbers whose value counts; of the others three's cache key reads only whether they are 0. */
 const EXACT_NUMBERS = new Set(['side', 'blending', 'combine', 'normalMapType', 'depthFunc', 'blendSrc', 'blendDst', 'blendEquation'])
 
-/** What tells the fading shaders and pipelines of two tile meshes apart, read without walking their nodes as three does. */
-const fadingShaderKey = ({ geometry, receiveShadow }: Mesh, material: NodeMaterial): string => {
-  let key = `${material.type},${getUnfadedOutputNode(material)?.id},${receiveShadow}`
+/** Reads what tells fading shaders and pipelines apart, without walking the material's nodes as three does. */
+const fadingShaderOf = (mesh: Mesh, material: NodeMaterial): FadingShader => {
+  const settings = material as unknown as Record<string, unknown>
+  let kind = `${material.type},${mesh.receiveShadow},${attributesKey(mesh.geometry)}`
+  let nodes = nodeKey(getUnfadedOutputNode(material))
 
-  for (const [property, value] of Object.entries(material)) if (!IGNORED_PROPERTY.test(property)) key += `,${settingKey(property, value)}`
+  const read = (property: string): void => {
+    if (IGNORED_PROPERTY.test(property)) return
 
-  return `${key}|${attributesKey(geometry)}`
+    const value = settings[property]
+
+    if (isNode(value)) {
+      kind += ',n'
+      nodes += nodeKey(value)
+    } else kind += `,${settingKey(property, value)}`
+  }
+
+  for (const property of Object.keys(material)) read(property)
+
+  for (const property of accessorsOf(material)) read(property)
+
+  return { key: `${kind}|${nodes}`, kind, mesh, material }
 }
+
+const accessorsByPrototype = new WeakMap<object, readonly string[]>()
+
+/** Settings three keeps behind accessors (`alphaTest`, `transmission`, `clearcoat`), which `Object.keys` leaves out. */
+const accessorsOf = (material: NodeMaterial): readonly string[] => {
+  const own = Object.getPrototypeOf(material) as object
+  const known = accessorsByPrototype.get(own)
+
+  if (known !== undefined) return known
+
+  const names = new Set<string>()
+
+  for (let prototype = own; prototype !== Object.prototype; prototype = Object.getPrototypeOf(prototype) as object) {
+    for (const [name, { get }] of Object.entries(Object.getOwnPropertyDescriptors(prototype))) if (get !== undefined) names.add(name)
+  }
+
+  const accessors = [...names]
+
+  accessorsByPrototype.set(own, accessors)
+
+  return accessors
+}
+
+const isNode = (value: unknown): value is Node => (value as Partial<Node> | null | undefined)?.isNode === true
+
+const nodeKey = (node: Node | null): string => (node === null ? '-' : `n${node.id}.${node.version}`)
 
 const settingKey = (property: string, value: unknown): string => {
   if (typeof value === 'number') return EXACT_NUMBERS.has(property) ? String(value) : value === 0 ? '0' : '1'
@@ -197,8 +265,6 @@ const settingKey = (property: string, value: unknown): string => {
   if (typeof value === 'function') return 'f'
 
   if (typeof value !== 'object' || value === null) return String(value)
-
-  if ((value as Partial<Node>).isNode === true) return `n${(value as Node).id}.${(value as Node).version}`
 
   if (!isTexture(value)) return 'o'
 
@@ -218,6 +284,24 @@ const attributeLayout = (attribute: BufferAttribute | InterleavedBufferAttribute
 }
 
 const isTexture = (value: unknown): value is Texture => (value as Partial<Texture> | null)?.isTexture === true
+
+const texturesOf = (material: Material): Texture[] => Object.values(material).filter(value => isTexture(value))
+
+/** Whether a material's nodes sample a texture that goes with its tile: a stand-in would sample it after it is freed. */
+const readsOwnTexture = (material: NodeMaterial): boolean => {
+  const textures = new Set<unknown>(texturesOf(material))
+  let found = false
+
+  if (textures.size === 0) return false
+
+  const look = (node: Node): void => {
+    found ||= textures.has((node as { value?: unknown }).value)
+  }
+
+  for (const value of Object.values(material)) if (isNode(value)) value.traverse(look)
+
+  return found
+}
 
 /** Puts a one-pixel texture in place of each of the tile's, which go with the tile: the shader depends only on their settings. */
 const detachTextures = (material: NodeMaterial): void => {

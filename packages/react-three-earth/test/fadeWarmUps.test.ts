@@ -1,5 +1,6 @@
 import type { Tile, TilesRenderer } from '3d-tiles-renderer'
 import { BoxGeometry, EventDispatcher, Group, InstancedMesh, Mesh, Scene, Texture, type Material, type Object3D } from 'three'
+import { color, texture } from 'three/tsl'
 import { MeshStandardNodeMaterial, type NodeMaterial, type WebGPURenderer } from 'three/webgpu'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -245,7 +246,74 @@ describe('the stand-ins of fading shaders', () => {
   })
 })
 
+describe('the stand-ins of an app materials', () => {
+  it('tells an alpha-masked material from an opaque one', async () => {
+    const { load, show, update, standIns } = await warmedUp()
+
+    show(load(box(createMaterial({ alphaTest: 0.5 }))), true)
+    update()
+    expect(standIns()).toHaveLength(2)
+  })
+
+  it('fades tiles whose materials each have nodes of their own', async () => {
+    const { tiles, plugin, load, show, update, standIns, renderer } = await warmedUp()
+
+    for (let index = 0; index < 10; index++) {
+      show(load(box(createMaterial({ colorNode: color(0xffffff) as never }))), true)
+      update()
+      update()
+      renderer.draw(tiles.group)
+      await renderer.finish()
+    }
+
+    // One for the plain material, four for those with nodes.
+    expect(standIns()).toHaveLength(5)
+    expect(plugin.fadingTiles).toBeGreaterThan(0)
+  })
+
+  it('comes to rest with a tile of more shaders than it keeps', async () => {
+    const { tiles, load, show, update, standIns } = await warmedUp()
+    const model = new Group()
+    const render = vi.fn()
+
+    for (let index = 0; index < 24; index++) {
+      const settings = { transparent: index % 2 > 0, depthWrite: index % 4 > 1, fog: index % 8 > 3, flatShading: index % 16 > 7, wireframe: index > 15 }
+
+      model.add(box(createMaterial(settings)))
+    }
+
+    show(load(model), true)
+    for (let frame = 0; frame < 30; frame++) update()
+
+    tiles.addEventListener('needs-render', render)
+    update()
+    expect(standIns()).toHaveLength(16)
+    expect(render).not.toHaveBeenCalled()
+  })
+
+  it('makes none for a material whose nodes sample a texture of its tile', async () => {
+    const { load, show, update, standIns } = await warmedUp()
+    const map = new Texture()
+
+    show(load(box(createMaterial({ map, colorNode: texture(map).mul(0.5) as never }))), true)
+    update()
+    update()
+    expect(standIns()).toHaveLength(1)
+  })
+})
+
 describe('the fade of tiles, changes and exceptions', () => {
+  it('hides a tile at once while its own shader still compiles', () => {
+    const { plugin, load, show, update } = setUp()
+    const coarse = load(box())
+
+    createRenderer()
+    show(coarse, true)
+    update()
+    expect(show(coarse, false)).toBe(false)
+    expect(plugin.fadingTiles).toBe(0)
+  })
+
   it('starts over when the tiles shaders change', async () => {
     const { plugin, show, coarse, renderer, standIns, update } = await warmedUp()
     const [old] = standIns()

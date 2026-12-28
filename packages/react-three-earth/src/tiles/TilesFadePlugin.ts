@@ -65,9 +65,7 @@ export class TilesFadePlugin extends TilesFadePluginBase {
 
     if (warmUps === null) return inherited.setTileVisible.call(this, tile, visible)
 
-    const known = visible ? warmUps.show(tile) : true
-
-    if (!visible) warmUps.hide(tile)
+    const known = visible ? warmUps.show(tile) : warmUps.hide(tile)
 
     if (known && warmUps.ready) return inherited.setTileVisible.call(this, tile, visible)
 

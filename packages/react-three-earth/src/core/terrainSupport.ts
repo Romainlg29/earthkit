@@ -15,10 +15,8 @@ export const TERRAIN_LAYER = 29
 
 /**
  * Rebuilds the terrain materials of a tile's meshes for the terrain's current shadings (cached: cheap when unchanged).
- *
- * @internal
  */
-export const recomposeScene = (scene: Object3D): void => {
+const recomposeScene = (scene: Object3D): void => {
   scene.traverse(object => {
     const { material } = object as { material?: Material | Material[] }
 

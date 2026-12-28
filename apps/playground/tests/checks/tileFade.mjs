@@ -114,7 +114,12 @@ export const tilesetFirstSwap = async () => {
 
   await drawFrames(page, FADE_MILLISECONDS * 2)
   const tileset = await readFades(page, first)
+  // Only the tileset draws points: their own shader, then the fading one.
+  const pointPipelinesBefore = await page.evaluate(
+    first => window.__pipelines.slice(0, first).filter(({ synchronous, label }) => !synchronous && label.includes('PointsNodeMaterial')).length,
+    first,
+  )
 
   await page.close()
-  results.push({ check: 'first tile swap, tileset', ...tileset, errors })
+  results.push({ check: 'first tile swap, tileset', ...tileset, pointPipelinesBefore, errors })
 }

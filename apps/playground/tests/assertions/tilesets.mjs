@@ -39,7 +39,8 @@ const tilesets = result => [
 
 const firstSwap = result => [
   ['tiles faded', result.fadingTiles > 0],
-  ['their fading shaders were compiled before: no tile pipeline created synchronously', result.synchronousPipelines.length === 0],
+  ['the points had both their shaders compiled in the background before', result.pointPipelinesBefore === 2],
+  ['no tile pipeline created synchronously as they fade', result.synchronousPipelines.length === 0],
 ]
 
 /** check name → assertions on its result, each [description, passes]. */
