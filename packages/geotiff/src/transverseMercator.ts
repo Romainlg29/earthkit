@@ -1,13 +1,12 @@
 // The transverse Mercator projection (UTM and national grids) by Krüger's series to the fourth order: under a millimetre within a zone.
-const SEMI_MAJOR_AXIS_METERS = 6378137
-const FLATTENING = 1 / 298.257223563
+import { conformalTangent, DEGREES, degreesEastOf, FLATTENING, geodeticTangent, SEMI_MAJOR_AXIS_METERS } from './ellipsoid.js'
+
 const THIRD_FLATTENING = FLATTENING / (2 - FLATTENING)
 const N1 = THIRD_FLATTENING
 const N2 = N1 * N1
 const N3 = N2 * N1
 const N4 = N3 * N1
 const RECTIFYING_RADIUS_METERS = (SEMI_MAJOR_AXIS_METERS / (1 + N1)) * (1 + N2 / 4 + N4 / 64)
-const ECCENTRICITY = Math.sqrt(FLATTENING * (2 - FLATTENING))
 const FORWARD_SERIES = [
   N1 / 2 - (2 / 3) * N2 + (5 / 16) * N3 + (41 / 180) * N4,
   (13 / 48) * N2 - (3 / 5) * N3 + (557 / 1440) * N4,
@@ -22,8 +21,6 @@ const INVERSE_SERIES = [
 ]
 /** Past this many degrees from the central meridian the series drifts, and the plane folds. */
 const MAXIMUM_LONGITUDE_OFFSET_DEGREES = 45
-const DEGREES = 180 / Math.PI
-const LATITUDE_ITERATIONS = 6
 
 /** The meridian the plane is centred on, its scale there, and what is added to its coordinates. */
 export interface TransverseMercatorParameters {
@@ -33,20 +30,13 @@ export interface TransverseMercatorParameters {
   falseNorthingMeters: number
 }
 
-/** Tangent of the conformal latitude, from the tangent of the geodetic one. */
-const conformalTangent = (tangent: number): number => {
-  const sigma = Math.sinh(ECCENTRICITY * Math.atanh((ECCENTRICITY * tangent) / Math.hypot(1, tangent)))
-
-  return tangent * Math.hypot(1, sigma) - sigma * Math.hypot(1, tangent)
-}
-
 /**
  * `[longitudeDegrees, latitudeDegrees]` to metres on the plane; NaN too far from the central meridian.
  *
  * @internal
  */
 export const transverseMercatorForward = ([longitude, latitude]: [number, number], parameters: TransverseMercatorParameters): [number, number] => {
-  const offsetDegrees = ((((longitude - parameters.centralMeridianDegrees + 180) % 360) + 360) % 360) - 180
+  const offsetDegrees = degreesEastOf(longitude, parameters.centralMeridianDegrees)
 
   if (Math.abs(offsetDegrees) > MAXIMUM_LONGITUDE_OFFSET_DEGREES) return [Number.NaN, Number.NaN]
 
@@ -89,17 +79,7 @@ export const transverseMercatorInverse = ([easting, northing]: [number, number],
   }
 
   const conformal = Math.sin(northAngle) / Math.hypot(Math.sinh(eastAngle), Math.cos(northAngle))
-  let tangent = conformal
-
-  // Newton's method on the conformal latitude (Karney 2011), which settles in two or three steps.
-  for (let iteration = 0; iteration < LATITUDE_ITERATIONS; iteration++) {
-    const estimate = conformalTangent(tangent)
-    const squared = ECCENTRICITY * ECCENTRICITY
-
-    tangent += (((conformal - estimate) / Math.hypot(1, estimate)) * (1 + (1 - squared) * tangent * tangent)) / ((1 - squared) * Math.hypot(1, tangent))
-  }
-
   const longitude = parameters.centralMeridianDegrees + Math.atan2(Math.sinh(eastAngle), Math.cos(northAngle)) * DEGREES
 
-  return [longitude, Math.atan(tangent) * DEGREES]
+  return [longitude, Math.atan(geodeticTangent(conformal)) * DEGREES]
 }
