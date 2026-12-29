@@ -222,6 +222,7 @@ export const SECTIONS: Section[] = [
     },
     { folder: 'controls', title: 'Controls' },
     { folder: 'postprocessing', title: 'Postprocessing', react: 'tsx' },
+    { folder: 'stars', title: 'Stars', react: 'tsx' },
   ].map(({ folder, title, react = 'ts', extra = [] }: { folder: string; title: string; react?: string; extra?: Section['entryPoints'] }): Section => ({
     section: folder,
     repositoryPath: `packages/${folder}`,

@@ -1,0 +1,26 @@
+---
+title: Overview
+description: 'The real night sky.'
+---
+
+The real stars in the atmosphere's night sky, in place of its procedural ones: the 9 096 stars of the Yale Bright Star Catalogue, each at its apparent place for the map's date (proper motion, precession, nutation, the Earth's rotation and aberration, within 0.1″ of ERFA), at its magnitude and in its colour, lifted by refraction and dimmed by the air. See it in the [playground](https://romainlg29.github.io/earthkit/playground/?example=stars).
+
+## Installation
+
+```sh
+pnpm add @earthkit/stars
+```
+
+It needs `@earthkit/globe` and the same three.js and React Three Fiber versions: see [Installation](../globe/start/installation.mdx). The app serves the catalogue file, `stars.bin.gz` (170 kB), with its bundle: `starCatalogueUrl` points at it.
+
+## Entry points
+
+| Import | What it holds |
+| --- | --- |
+| `@earthkit/stars` | The `Stars` plugin, the catalogue and the astrometry, for vanilla three.js and React alike. |
+| `@earthkit/stars/react` | `<Stars>` and `useStarCatalogue`. |
+
+## Next
+
+- [The real stars](./guides/show-stars.md): the setup and the patterns, from the skill an agent reads.
+- [Reference](./reference/core.md): every export.

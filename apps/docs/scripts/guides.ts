@@ -62,6 +62,7 @@ const SECTIONS: Section[] = [
   { packageFolder: 'weather', section: 'weather', packageName: '@earthkit/weather', order: ['weather', 'grow-storms', 'place-fronts'] },
   { packageFolder: 'controls', section: 'controls', packageName: '@earthkit/controls', order: ['custom-camera-controller'] },
   { packageFolder: 'postprocessing', section: 'postprocessing', packageName: '@earthkit/postprocessing', order: ['add-screen-effects'] },
+  { packageFolder: 'stars', section: 'stars', packageName: '@earthkit/stars', order: ['show-stars'] },
   { packageFolder: 'baked-atmosphere', section: 'baked-atmosphere', packageName: '@earthkit/baked-atmosphere', order: ['use-baked-atmosphere'] },
 ]
 

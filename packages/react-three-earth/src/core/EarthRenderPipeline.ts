@@ -174,12 +174,17 @@ export class EarthRenderPipeline {
 
   protected stopWatchingAtmosphere: (() => void) | null = null
 
-  /** Rebuilds when the atmosphere's `aerialPerspectiveVolume` or `lightShafts` change: they are read when the passes are built. */
+  /** Rebuilds when the atmosphere's `aerialPerspectiveVolume`, `lightShafts` or `starField` change: they are read when the passes are built. */
   protected watchAtmosphere(): void {
     this.stopWatchingAtmosphere?.()
     this.stopWatchingAtmosphere =
       this._atmosphere?.store.subscribe((state, previous) => {
-        if (state.aerialPerspectiveVolume !== previous.aerialPerspectiveVolume || state.lightShafts !== previous.lightShafts) this.invalidate()
+        const rebuild =
+          state.aerialPerspectiveVolume !== previous.aerialPerspectiveVolume ||
+          state.lightShafts !== previous.lightShafts ||
+          state.starFieldRevision !== previous.starFieldRevision
+
+        if (rebuild) this.invalidate()
       }) ?? null
   }
 

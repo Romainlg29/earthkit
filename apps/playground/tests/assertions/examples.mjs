@@ -1,5 +1,15 @@
 // The gallery examples, imagery layers added at runtime and the afterburner plume.
 
+/** The real stars (`?example=stars`): drawn where the plugin places them. */
+const starExpectations = result => [
+  ['the catalogue draws the sky in place of the procedural stars', result.inspection?.stars === 9096],
+  ['Sirius, Betelgeuse, Rigel and Bellatrix are on screen', result.pixels?.every(pixel => pixel !== null) === true],
+  [
+    'each is a bright spot where the plugin places it, on a dark sky',
+    result.spots?.every(spot => spot !== null && spot.peak > 60 && spot.peak > 4 * spot.around + 20) === true,
+  ],
+]
+
 /** check name → assertions on its result, each [description, passes]. */
 export const EXPECTATIONS = {
   // Gallery examples (`?example=<name>`, src/examples/) on the fixtures.
@@ -21,6 +31,9 @@ export const EXPECTATIONS = {
     ['the panel shows them', /fps/.test(result.panel) && /Draw calls/.test(result.panel)],
   ],
   'gallery example, city': result => [['buildings stand in 3D', result.buildings > 10]],
+  'stars example, webgpu': result => starExpectations(result),
+  'stars example, webgl2': result => starExpectations(result),
+
   'gallery example, labels': result => [
     ['names in Arabic, Hebrew, Hindi and Thai show', ['القاهرة', 'תל אביב', 'नई दिल्ली', 'ถนนสุขุมวิท'].every(name => result.labels.includes(name))],
     ['the vertical button stands Japanese names in columns', result.verticalLabel !== null && result.verticalLabel.height > result.verticalLabel.width],
