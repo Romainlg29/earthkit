@@ -93,6 +93,25 @@ const repeat = (milliseconds: number, windows: number): number[] => Array.from({
 const [half, finerThird, third, , , , sixth] = CLOUD_ULTRA_RESOLUTION_SCALES
 const [phoneThird, phoneFiner, phoneQuarter, , phoneSixth] = CLOUD_LOW_RESOLUTION_SCALES
 
+/** Of 600 windows where a seeded `share` of frames drop whatever the resolution, those of the last 300 at the finest. */
+const windowsAtFinest = (share: number, seed: number): number => {
+  const { clouds, internals } = nearClouds()
+  let state = seed
+  let finest = 0
+
+  for (let window = 0; window < 600; window++) {
+    for (let frame = 0; frame < CLOUD_FRAME_SAMPLES; frame++) {
+      state = (state * 1_103_515_245 + 12_345) % 2_147_483_648
+      internals.shading.volumeReach.advance(1 / 60)
+      internals.measureFrame(state / 2_147_483_648 < share ? 1 / 30 : 1 / 60)
+    }
+
+    if (window >= 300 && clouds.resolutionScale === half) finest++
+  }
+
+  return finest
+}
+
 describe('quality: auto, slow frames', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
@@ -172,6 +191,18 @@ describe('quality: auto, frames that keep dropping', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
+  })
+
+  it('stays at its finest resolution where other work drops a share of frames at every resolution', () => {
+    stubPointer(false)
+    vi.spyOn(console, 'info').mockImplementation(() => {})
+
+    for (const share of [0.18, 0.2, 0.28]) {
+      for (let seed = 1; seed <= 6; seed++) {
+        // After the first descent and climb (frames alone cannot tell other work from the clouds' own cost), one dip at most.
+        expect(windowsAtFinest(share, seed * 7919), `${share} of frames dropped, seed ${seed}`).toBeGreaterThanOrEqual(270)
+      }
+    }
   })
 
   it('steps down where a third of the frames take twice as long, though their median is quick', () => {

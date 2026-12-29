@@ -67,7 +67,7 @@ export const cloudQualityMessage = (step: CloudQualityStep, quality: CloudQualit
 }
 
 /** A change gains something when its frame time (`typicalFrameTime`) is under this share of the other's. */
-const GAIN_SHARE = 0.9
+const GAIN_SHARE = 0.85
 /** Windows in a row that are not slow before a frame time that lowering the resolution did not shorten is forgotten. */
 const QUICK_WINDOWS_UNCAPPED = 3
 /** A lone slow window steps down only past this frame time: under it, noise from other work can tip one window over the line. */
@@ -118,7 +118,7 @@ export class AdaptiveCloudQuality {
    * 0 for none: windows as slow do not step down again, until a window is not slow.
    */
   protected cappedSeconds = 0
-  /** Windows in a row that were not slow: `QUICK_WINDOWS_UNCAPPED` of them clear `cappedSeconds`. */
+  /** Quick windows in a row: `QUICK_WINDOWS_UNCAPPED` of them clear `cappedSeconds`. */
   protected quickWindows = 0
   /** Slow windows in a row, up to this one. */
   protected slowWindows = 0
@@ -166,10 +166,9 @@ export class AdaptiveCloudQuality {
 
     if (this.scaleIndex > this.climbTo) return this.climb(frameSeconds)
 
-    // Only quick windows count: one between quick and slow neither clears the memory of steps that gained nothing nor keeps it.
     this.slowWindows = slow ? this.slowWindows + 1 : 0
-    if (slow) this.quickWindows = 0
-    else if (frameSeconds <= CLOUD_FAST_FRAME_SECONDS) this.quickWindows++
+    // Quick windows in a row: noise around the line makes one quick now and then, rarely three.
+    this.quickWindows = frameSeconds <= CLOUD_FAST_FRAME_SECONDS ? this.quickWindows + 1 : 0
 
     if (this.quickWindows >= QUICK_WINDOWS_UNCAPPED) {
       this.cappedSeconds = 0
@@ -247,8 +246,14 @@ export class AdaptiveCloudQuality {
   /** Climbs back towards the finest resolution as fast as the lowest, from now on a step a window, and steps down no more at that frame time. */
   protected settle(frameSeconds: number): CloudQualityStep {
     this.climbTo = this.finestAsFast()
-    // The frame time with the volume: without it, it may be a little shorter and still count as no gain.
-    this.cappedSeconds = Math.max(frameSeconds, this.slowFrameSeconds[this.scaleIndex]!)
+    // The slowest window of the steps that gained nothing (with the volume, too), so one window's noise does not walk it down.
+    this.cappedSeconds = frameSeconds
+    for (let index = this.climbTo; index <= this.scaleIndex; index++) {
+      const seconds = this.slowFrameSeconds[index]!
+
+      if (seconds > this.cappedSeconds) this.cappedSeconds = seconds
+    }
+
     this.slowFrameSeconds.fill(Number.NaN)
     delay(this.descentRetry, this.windows)
     if (this.scaleIndex > this.climbTo) this.scaleIndex--
@@ -302,10 +307,15 @@ export class AdaptiveCloudQuality {
     const tried = this.trying
 
     this.trying = null
-    if (!slow) {
+    // No slower than the frames that lowering the resolution did not shorten: the slowness is not the clouds'.
+    if (!slow || (tried === 'finer' && frameSeconds <= this.cappedSeconds / GAIN_SHARE)) {
       const passed = tried === 'volume' ? this.volumeRetry : this.finerRetry[this.scaleIndex]!
 
       passed.failures = Math.max(passed.failures - 1, 0)
+      // Back where frames were slow, and fine now: frames as slow again did not come from this resolution.
+      const left = this.slowFrameSeconds[this.scaleIndex]!
+
+      if (tried === 'finer' && left > this.cappedSeconds) this.cappedSeconds = left
 
       return null
     }

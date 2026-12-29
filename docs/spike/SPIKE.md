@@ -2711,6 +2711,10 @@ A window was judged by its median: on the Iris Xe at 59 Hz the clouds settled at
 frames took over 30 ms. A 75th percentile was tried and hunted: at 60 Hz it is 16.7 or 33.3 ms, so a share of drops near a quarter flipped it at random.
 A window is judged by its mean past the slowest twentieth (`typicalFrameTime`): slow from about a fifth of frames dropped,
 quick under about a tenth, neither in between.
+Simulated with a seeded share of frames dropped at every resolution (other work on the device), 600 windows: at 15% it never
+moves, at 18–35% it descends once, climbs back and stays at its finest (`test/quality.test.ts`). That took a lone slow
+window to step down only past 40 fps, quick windows to count only in a row, and a try back up that passes to remember its
+step's slow frame time, which no longer steps down.
 Left open: seen from under the layer, the far layer reads as a flatter, greyer overcast than the volume it replaces, so the
 end of a fade still shows; the far layer's cover near the camera should match the volume's.
 Where lowering the resolution gained nothing (a display capped at 30 per second), the clouds climb back a step a window and
