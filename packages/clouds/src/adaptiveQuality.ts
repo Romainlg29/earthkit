@@ -66,6 +66,8 @@ export const cloudQualityMessage = (step: CloudQualityStep, quality: CloudQualit
 
 /** A change gains something when its median frame time is under this share of the other's. */
 const GAIN_SHARE = 0.9
+/** Windows in a row that are not slow before a frame time that lowering the resolution did not shorten is forgotten. */
+const QUICK_WINDOWS_UNCAPPED = 3
 /** The longest wait before trying again what proved too slow, in windows of `CLOUD_FRAME_SAMPLES` frames. */
 const LONGEST_RETRY_WINDOWS = CLOUD_RETRY_WINDOWS * 32
 
@@ -107,12 +109,16 @@ export class AdaptiveCloudQuality {
    * 0 for none: windows as slow do not step down again, until a window is not slow.
    */
   protected cappedSeconds = 0
+  /** Windows in a row that were not slow: `QUICK_WINDOWS_UNCAPPED` of them clear `cappedSeconds`. */
+  protected quickWindows = 0
   /** The windows measured so far. */
   protected windows = 0
   /** Per resolution, the window before which no quick window steps up to it again, and how often it proved slow. */
   protected readonly finerRetry: Retry[]
   /** The same for the volume's return, once given up. */
   protected readonly volumeRetry: Retry = { at: 0, failures: 0 }
+  /** The same for stepping down, once a descent gained nothing. */
+  protected readonly descentRetry: Retry = { at: 0, failures: 0 }
 
   /** `automatic`: whether `'auto'` picked the quality; one the app asked for keeps its resolution and its volume. */
   constructor(quality: CloudQuality, automatic: boolean) {
@@ -147,13 +153,19 @@ export class AdaptiveCloudQuality {
 
     if (this.scaleIndex > this.climbTo) return this.climb(median)
 
-    if (!slow) this.cappedSeconds = 0
+    this.quickWindows = slow ? 0 : this.quickWindows + 1
+    if (this.quickWindows >= QUICK_WINDOWS_UNCAPPED) this.cappedSeconds = 0
 
-    if (slow && !this.withoutVolume && !(median <= this.cappedSeconds / GAIN_SHARE)) return this.stepDown(median)
+    if (slow && this.mayStepDown(median)) return this.stepDown(median)
 
     this.medians.length = 0
 
     return median <= CLOUD_FAST_FRAME_SECONDS ? this.tryFiner(median) : null
+  }
+
+  /** Whether a slow window steps down: not without the volume, nor soon after a descent that gained nothing, nor at its frame time. */
+  protected mayStepDown(median: number): boolean {
+    return !this.withoutVolume && this.windows >= this.descentRetry.at && !(median <= this.cappedSeconds / GAIN_SHARE)
   }
 
   /** One step lower, or the round without the volume at the lowest, or settles where lower gained nothing. */
@@ -162,7 +174,9 @@ export class AdaptiveCloudQuality {
     if (this.scaleIndex < this.scales.length - 1) {
       // Left as too slow: no quick window comes back to it soon, or a scene that costs more one way than the other would
       // switch back and forth.
-      delay(this.finerRetry[this.scaleIndex]!, this.windows)
+      const left = this.finerRetry[this.scaleIndex]!
+
+      left.at = Math.max(left.at, this.windows + CLOUD_RETRY_WINDOWS)
       this.scaleIndex++
       this.climbTo = this.scaleIndex
     } else if (median <= this.giveUpSeconds) return this.settleOnFinest(median)
@@ -198,6 +212,7 @@ export class AdaptiveCloudQuality {
   protected settleOnFinest(median: number): CloudQualityStep | null {
     if (this.finestAsFast() === this.scaleIndex) {
       this.medians.length = 0
+      this.descentRetry.failures = 0
 
       return null
     }
@@ -208,8 +223,10 @@ export class AdaptiveCloudQuality {
   /** Climbs back towards the finest resolution as fast as the lowest, from now on a step a window, and steps down no more at that frame time. */
   protected settle(median: number): CloudQualityStep {
     this.climbTo = this.finestAsFast()
-    this.cappedSeconds = median
+    // The frame time with the volume: without it, it may be a little shorter and still count as no gain.
+    this.cappedSeconds = Math.max(median, this.medians.at(-1)!)
     this.medians.length = 0
+    delay(this.descentRetry, this.windows)
     if (this.scaleIndex > this.climbTo) this.scaleIndex--
 
     return this.step(median)
@@ -241,6 +258,9 @@ export class AdaptiveCloudQuality {
       return { ...this.step(median), finer: true }
     }
 
+    // Without the volume, no finer than a step above the lowest: its try drops back there.
+    if (this.withoutVolume && this.scaleIndex < this.scales.length - 1) return null
+
     if (this.scaleIndex === 0 || this.windows < this.finerRetry[this.scaleIndex - 1]!.at) return null
 
     this.scaleIndex--
@@ -255,7 +275,13 @@ export class AdaptiveCloudQuality {
     const tried = this.trying
 
     this.trying = null
-    if (!slow) return null
+    if (!slow) {
+      const passed = tried === 'volume' ? this.volumeRetry : this.finerRetry[this.scaleIndex]!
+
+      passed.failures = Math.max(passed.failures - 1, 0)
+
+      return null
+    }
 
     if (tried === 'volume') {
       delay(this.volumeRetry, this.windows)

@@ -136,8 +136,11 @@ describe('quality: auto, slow frames', () => {
   it('does not step down again at a frame time that stepping down did not shorten, until frames change', () => {
     expect(after('desktop', repeat(33.3, 40))).toBe(half)
     expect(after('phone', repeat(33.3, 40))).toBe(phoneThird)
-    expect(after('desktop', [...repeat(33.3, 12), 50])).toBe(finerThird)
-    expect(after('desktop', [...repeat(33.3, 12), 19, 33.3])).toBe(finerThird)
+    // Not at once after a descent that gained nothing, nor after a single quick window.
+    expect(after('desktop', [...repeat(33.3, 12), 50])).toBe(half)
+    expect(after('desktop', [...repeat(33.3, 14), 50])).toBe(finerThird)
+    expect(after('desktop', [...repeat(33.3, 12), 16.7, ...repeat(33.3, 12)])).toBe(half)
+    expect(after('desktop', [...repeat(33.3, 12), 19, 19, 19, 33.3])).toBe(finerThird)
   })
 
   it('asks for the frames of the round without the volume while nothing moves, and no more', () => {
@@ -174,8 +177,13 @@ describe('quality: auto, quick frames', () => {
     const failed = [28, ...repeat(16, CLOUD_RETRY_WINDOWS), 28]
 
     expect(after('phone', failed)).toBe(phoneFiner)
-    expect(after('phone', [...failed, ...repeat(16, CLOUD_RETRY_WINDOWS * 2 - 1)])).toBe(phoneFiner)
-    expect(after('phone', [...failed, ...repeat(16, CLOUD_RETRY_WINDOWS * 2)])).toBe(phoneThird)
+    expect(after('phone', [...failed, ...repeat(16, CLOUD_RETRY_WINDOWS - 1)])).toBe(phoneFiner)
+    expect(after('phone', [...failed, ...repeat(16, CLOUD_RETRY_WINDOWS)])).toBe(phoneThird)
+
+    const failedTwice = [...failed, ...repeat(16, CLOUD_RETRY_WINDOWS), 28]
+
+    expect(after('phone', [...failedTwice, ...repeat(16, CLOUD_RETRY_WINDOWS * 2 - 1)])).toBe(phoneFiner)
+    expect(after('phone', [...failedTwice, ...repeat(16, CLOUD_RETRY_WINDOWS * 2)])).toBe(phoneThird)
   })
 
   it('tries the volume again at the lowest resolution once frames have been quick for a while', () => {
