@@ -1486,9 +1486,12 @@ whole globe from orbit). Beyond, no shadow. A shadow registered or removed chang
 compiled in the background while the map keeps its last content.
 
 It is drawn again when what it holds changed (`DrawnValues`): a shadow's `revision` (the clouds': 2 m of drift, a
-setting, the fade to the flat map), the sun by 1e-4 rad (held until then, so the snapped centres stand still), a texel of
-camera movement in either cascade, or their extents; 30 frames after the last draw at the latest. A shadow without a
-`revision` is drawn every frame. With a 10 m/s wind that is about 5 draws a second instead of 60.
+setting, the fade to the flat map), the sun by 1e-4 rad (held until then, so the snapped centres stand still), camera
+movement of a sixteenth of a cascade's half width (`RECENTRE_SHARE`: the readers use the placement drawn, so the camera only
+sits a little off centre), or their extents; 30 frames after the last draw at the latest. A shadow without a `revision` is
+drawn every frame. With a 10 m/s wind that is about 5 draws a second instead of 60. Following each texel instead (31 m in
+the near cascade at the least) drew it on most frames of a pan; on SwiftShader, at 60 simulated frames a second, panning
+at 55 m a frame, 0.19 draws a frame became 0.04, and each draw cost half a frame there.
 
 ### Object shadows
 
@@ -1520,7 +1523,11 @@ that point. A reflection elsewhere reads it where its mirror ray meets the lowes
 height, along its own direction. Rays that look below the point's horizon read the horizon. A layer registered or
 removed changes no shader but the map's own pass, compiled in the background while the map keeps its last content. It is
 drawn again like the sun shadow map: a layer's `revision`, the sun, the ground point by 0.5 % of the layer's height, or
-the light and the air (`AtmosphereContext.followLight`).
+the light and the air (`AtmosphereContext.followLight`); and only in a frame that draws a reader. Each read
+(`SkyLayerMap.radiance`) is a node that, before the frame's first object drawn with it, draws the map if `update` found it
+stale, from within the render as the object shadows are; a material whose roughness is a number at or above the mirror's
+range (`mayReflectSky`) does not count, as its shader skips the read. Drawn on every frame of a pan before (the ground
+point moves by more than 50 m), it was 18 % of the GPU time of a cloudy view with nothing glossy on SwiftShader.
 
 ## Atmosphere and @aeronautic effects
 
