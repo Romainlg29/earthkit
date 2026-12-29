@@ -179,8 +179,14 @@ describe('quality: auto, frames that keep dropping', () => {
     vi.spyOn(console, 'info').mockImplementation(() => {})
     const { clouds, internals } = nearClouds()
 
-    for (let frame = 0; frame < CLOUD_FRAME_SAMPLES; frame++) internals.measureFrame(frame % 3 === 0 ? 1 / 30 : 1 / 60)
+    const dropping = () => {
+      for (let frame = 0; frame < CLOUD_FRAME_SAMPLES; frame++) internals.measureFrame(frame % 3 === 0 ? 1 / 30 : 1 / 60)
+    }
 
+    // A lone window just over the line may be other work on the device: it waits for a second.
+    dropping()
+    expect(clouds.resolutionScale).toBe(phoneThird)
+    dropping()
     expect(clouds.resolutionScale).toBe(phoneFiner)
   })
 })

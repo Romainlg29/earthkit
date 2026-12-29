@@ -70,6 +70,8 @@ export const cloudQualityMessage = (step: CloudQualityStep, quality: CloudQualit
 const GAIN_SHARE = 0.9
 /** Windows in a row that are not slow before a frame time that lowering the resolution did not shorten is forgotten. */
 const QUICK_WINDOWS_UNCAPPED = 3
+/** A lone slow window steps down only past this frame time: under it, noise from other work can tip one window over the line. */
+const CLEARLY_SLOW_FRAME_SECONDS = 1 / 40
 /** The longest wait before trying again what proved too slow, in windows of `CLOUD_FRAME_SAMPLES` frames. */
 const LONGEST_RETRY_WINDOWS = CLOUD_RETRY_WINDOWS * 32
 
@@ -118,6 +120,8 @@ export class AdaptiveCloudQuality {
   protected cappedSeconds = 0
   /** Windows in a row that were not slow: `QUICK_WINDOWS_UNCAPPED` of them clear `cappedSeconds`. */
   protected quickWindows = 0
+  /** Slow windows in a row, up to this one. */
+  protected slowWindows = 0
   /** The windows measured so far. */
   protected windows = 0
   /** Per resolution, the window before which no quick window steps up to it again, and how often it proved slow. */
@@ -163,6 +167,7 @@ export class AdaptiveCloudQuality {
     if (this.scaleIndex > this.climbTo) return this.climb(frameSeconds)
 
     // Only quick windows count: one between quick and slow neither clears the memory of steps that gained nothing nor keeps it.
+    this.slowWindows = slow ? this.slowWindows + 1 : 0
     if (slow) this.quickWindows = 0
     else if (frameSeconds <= CLOUD_FAST_FRAME_SECONDS) this.quickWindows++
 
@@ -178,6 +183,8 @@ export class AdaptiveCloudQuality {
 
   /** Whether a slow window steps down: not without the volume, nor soon after a descent that gained nothing, nor at its frame time. */
   protected mayStepDown(frameSeconds: number): boolean {
+    if (this.slowWindows < 2 && frameSeconds <= CLEARLY_SLOW_FRAME_SECONDS) return false
+
     return !this.withoutVolume && this.windows >= this.descentRetry.at && !(frameSeconds <= this.cappedSeconds / GAIN_SHARE)
   }
 

@@ -424,7 +424,7 @@ the clouds draw as they do far away). The worker starts with `new Worker(new URL
 to generate it on the main thread, a row at a time. If the worker fails to load, the clouds warn and fall back to the main thread.
 
 With `'auto'`, the clouds measure frames for as long as they show (once compiled, the volume within reach), in windows of
-`CLOUD_FRAME_SAMPLES` (90), each judged by its mean frame time past the slowest twentieth (`typicalFrameTime`), so dropped frames count and a hitch does not.
+`CLOUD_FRAME_SAMPLES` (90), each judged by its mean frame time past the slowest twentieth (`typicalFrameTime`), so dropped frames count and a hitch does not; a lone slow window under 40 per second waits for a second before stepping down, since other work on the device can cause it.
 A window slower than `CLOUD_SLOWEST_FRAME_SECONDS` (50 per second) steps down through
 `CLOUD_ULTRA_RESOLUTION_SCALES` (`CLOUD_LOW_RESOLUTION_SCALES` at `'high'` and on phones), to a sixth of the screen's width and
 height; under 0.3 they are rebuilt from 16 frames of offsets, so they stay sharp. Still slow at the lowest, at 25 per second or
