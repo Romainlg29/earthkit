@@ -134,7 +134,11 @@ const trace = ({ x, y, angle, height, slope, chord }: Ray): { found: boolean } =
 
     const growth = (nearLayerRequiredStrength(readHeight + 1e-4, top, 1) - nearLayerRequiredStrength(readHeight, top, 1)) / 1e-4
 
-    distance += nearLayerStepKilometers(margin, along, growth / thicknessKilometers, reach * thicknessKilometers)
+    distance += nearLayerStepKilometers(margin, along, {
+      distanceKilometers: distance,
+      growthPerKilometer: growth / thicknessKilometers,
+      reachKilometers: reach * thicknessKilometers,
+    })
   }
 
   return { found: false }
@@ -208,7 +212,7 @@ const stripes = (startHeight: number, elevationDegrees: number): { marched: numb
 
 describe("the near layer's reads", () => {
   it('find most of the cover a march through the same cells finds, from below and from above', () => {
-    // 99, 99 and 96 % from below; 93, 93 and 87 % from above.
+    // 99, 99 and 97 % from below; 93, 92 and 89 % from above.
     for (const [elevationDegrees, belowLeast, aboveLeast] of [
       [60, 0.95, 0.9],
       [30, 0.95, 0.88],
@@ -225,14 +229,15 @@ describe("the near layer's reads", () => {
 
   it('read near the camera on grazing rays and inside the layer, and leave the clouds past the last read to the far layer', { timeout: 30_000 }, () => {
     // Against a march over the whole chord (up to 100 km), where the far layer draws only past 70 % of the look (140 km): the clouds the
-    // reads find within their few kilometres. From above at 3°, the heads are 10 to 25 km out.
+    // reads find within their 10 to 20 km. 94, 95, 88, 88, 94, 96 and 69 %; level near the heads, the clouds missed are 8 to 18 km out.
     for (const [startHeight, elevationDegrees, least] of [
-      [0, 2, 0.8],
-      [0, 5, 0.83],
-      [1, -3, 0.4],
-      [0.3, 0, 0.75],
-      [0.3, 3, 0.8],
-      [0.3, -3, 0.83],
+      [0, 2, 0.88],
+      [0, 5, 0.9],
+      [1, -3, 0.83],
+      [0.3, 0, 0.84],
+      [0.3, 3, 0.89],
+      [0.3, -3, 0.91],
+      [0.6, 0, 0.64],
     ] as const) {
       const { marched, read } = cover(startHeight, elevationDegrees)
 
@@ -255,6 +260,16 @@ describe("the near layer's reads", () => {
       // Under 0.3 % but from above at 12°, 2.9 %, where the steps reach the heads far out and skip their thin parts.
       expect(holes / marched).toBeLessThan(0.035)
     }
+  })
+})
+
+describe('nearLayerStepKilometers', () => {
+  it('steps at least a share of the way already read, so level rays reach the clouds farther out', () => {
+    const step = { growthPerKilometer: 0, reachKilometers: 1.5 }
+
+    expect(nearLayerStepKilometers(-0.1, 0, { ...step, distanceKilometers: 0 })).toBeCloseTo(0.24, 5)
+    expect(nearLayerStepKilometers(-0.1, 0, { ...step, distanceKilometers: 10 })).toBeCloseTo(1.5, 5)
+    expect(nearLayerStepKilometers(-2, 0, { ...step, distanceKilometers: 10 })).toBeCloseTo(2.4, 5)
   })
 })
 

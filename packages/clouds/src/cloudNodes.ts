@@ -806,4 +806,6 @@ export interface CloudHit {
   normal: Node<'vec3'>
   /** 1 where the near layer found the volume's clouds (`nearLayerThen`): their bases are lit as the volume's. Only where it is built. */
   volumeLook?: Node<'float'>
+  /** The share of the sun's light that reaches the near layer's surface through its own cloud (1 elsewhere). Only where it is built. */
+  sunShade?: Node<'float'>
 }

@@ -2779,16 +2779,25 @@ margin alone, cores showed the ground), and its light is read at the cell where 
 where the read that met it changes. A normal from the strength's slope (between reads and one more read towards the sun) made hard light and dark patches on
 the bases that flickered on 0.5 % of the pixels (the volume: 0.08 %): it changes from pixel to pixel with where the reads fall. 4cdedc0f, with
 four reads, cost 1.6 ms looking up and 1.1 ms inside on the Iris Xe at 'low' (the volume at half that resolution 3.3 and 2.3 ms), flickered
-on 0.01 % of the pixels, but ran out of reads on level rays: inside the layer 0.9 % cover against 6.9 %. Now eight reads at most, all
-stepping; a steep ray leaves the clouds after a few, a level one uses them all (the first version read up to five). On the CPU over the real cells
+on 0.01 % of the pixels, but ran out of reads on level rays: inside the layer 0.9 % cover against 6.9 %. 973234b3, with eight reads, cost
+the same (1.6 and 1.1 ms; 1.2 ms level inside), flickered on 0.04 % (the volume 0.07 %) and brought most of the clouds back (7.2 % inside
+against 6.9 %, 24 % at 2.9 km against 44 %), but lit them flat: the deviation of the light at 3.7 km .003 against the volume's .169, the darkest
+tenth at 8 km .257 against .032, warm off-white where the volume's shaded sides are bluish. So now each hit reads the cells twice towards
+the sun (0.3 and 0.9 km) and takes the sun's light through how deep that way runs inside the cloud (`sunShadeAt`, 4 per kilometre inside):
+a head's far side and the shaded flanks keep the sky's light alone. One more read where the margins cross places the hit and its cell
+(`crossInto`), so the light of a tall cloud does not step where the read that met it changes (the plates and seams). Ten reads at most,
+each step at least 0.15 of the way read (`nearLayerStepKilometers`): level rays read 10 to 20 km out rather than 9; a larger share skipped
+small clouds (holes from above at 12°: 3.8 % at 0.2, 5.3 % at 0.3). A steep ray leaves the clouds after a few reads, a level one uses them
+all; a hit costs three more texture reads. On the CPU over the real cells
 (`test/nearLayer.test.ts`, a cumulus field's cells without billows, against a 50 m march through the whole chord, up to 100 km): from
-below 99, 99 and 96 % of the cover at 60°, 30° and 10° (the fixed reads: 94, 89, 78; four steps: 98, 97, 84), from above 93, 93 and 87 %
-(92, 87, 74; 93, 84, 70); from the ground at 2° and 5°, 87 and 89 % (four steps: 73, 75), from above at 3° 47 % (29), inside the layer level,
-rising and falling at 3°, 81, 87 and 90 % (63, 69, 77). Over views 20° tall, the pixels inside an outline the reads leave clear are under
+below 99, 99 and 97 % of the cover at 60°, 30° and 10° (the fixed reads: 94, 89, 78; four steps: 98, 97, 84; eight: 99, 99, 96), from
+above 93, 92 and 89 % (92, 87, 74; 93, 84, 70; 93, 93, 87); from the ground at 2° and 5°, 94 and 95 % (four steps: 73, 75; eight: 87, 89),
+from above at 3° 88 % (29; 47), inside the layer level, rising and falling at 3°, 88, 94 and 96 % (63, 69, 77; 81, 87, 90), level near the
+heads 69 % (eight: 59; the clouds missed are 8 to 18 km out). Over views 20° tall, the pixels inside an outline the reads leave clear are under
 0.3 % of the cloudy ones from the ground and inside the layer, 2.9 % from above at 12°, where the steps reach far heads;
 in a prototype of the fixed reads over similar views they were 3 % inside the layer and 9 % from above at 12°. It hands over to the
 far layer across the volume's own fade band, so far away nothing changes. The other qualities' shader is unchanged.
-Left open: how this version looks against the volume and what it costs are not measured on a GPU yet. Billows, the detail noise and the
+Left open: the self-shadow, the crossing read and the ten reads are not measured on a GPU yet. Billows, the detail noise and the
 light through a cell are left out; a cloud a step goes past is lost, and grazing rays are clear between the last read and 70 % of the
 look; at a read just past
 the volume's end the whole column is counted, also the part the volume drew. `createTransmittanceAlongRay` still follows the volume's

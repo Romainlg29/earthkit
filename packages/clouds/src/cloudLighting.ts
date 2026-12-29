@@ -63,6 +63,8 @@ export interface CloudLightInputs {
   visibility: Node<'float'>
   /** 1 to light its base as the volume lights one (`CloudHit.volumeLook`); left out, as the far layer's. */
   volumeLook?: Node<'float'>
+  /** The share of the sun's light that reaches the surface through the cloud itself (`CloudHit.sunShade`); left out, all of it. */
+  sunShade?: Node<'float'>
 }
 
 /**
@@ -86,7 +88,7 @@ export class CloudLighting {
    */
   light(
     atmosphere: Atmosphere | null,
-    { point, up, normal = up, direction, opticalDepth, viewOpticalDepth, alpha, fromAbove, visibility, volumeLook }: CloudLightInputs,
+    { point, up, normal = up, direction, opticalDepth, viewOpticalDepth, alpha, fromAbove, visibility, volumeLook, sunShade }: CloudLightInputs,
   ): Node<'vec3'> {
     const transmitted = diffuseTransmittance(opticalDepth).toConst()
 
@@ -99,8 +101,10 @@ export class CloudLighting {
     const { sun, sky, moon } = atmosphere.getSunAndSkyIlluminanceNode(point, up, { overcast: false })
     const sunCosine = dot(up, this.shading.sunDirection).toConst()
     const moonDirection = atmosphere.context.nightSky.moonDirection
+    // Where the cloud shades itself, the sky's bluish light is what is left.
+    const sunLight = sunShade === undefined ? sun : sun.mul(sunShade)
     // The Moon lights the tops as a faint sun from its own direction (0 by day), so night clouds stand out against the moonlit sky.
-    const irradiance = sun
+    const irradiance = sunLight
       .mul(lightOnTop(sunCosine))
       .add(moon.mul(lightOnTop(dot(up, moonDirection))))
       .add(sky)
@@ -108,7 +112,7 @@ export class CloudLighting {
     const topIrradiance =
       normal === up
         ? irradiance
-        : sun
+        : sunLight
             .mul(lightOnTop(dot(normal, this.shading.sunDirection)))
             .add(moon.mul(lightOnTop(dot(normal, moonDirection))))
             .add(sky)

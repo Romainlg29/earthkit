@@ -191,7 +191,7 @@ export class CloudPass {
       viewOpticalDepth: float(0).toVar(),
       fromAbove: float(0).toVar(),
       normal: vec3(0).toVar(),
-      ...(this.shading.drawsNearLayer ? { volumeLook: float(0).toVar() } : {}),
+      ...(this.shading.drawsNearLayer ? { volumeLook: float(0).toVar(), sunShade: float(1).toVar() } : {}),
     }
     // How many pixels the layer's thickness spans where it must be stepped through; 0 where one sample does.
     const marchPixels = float(0).toVar()
