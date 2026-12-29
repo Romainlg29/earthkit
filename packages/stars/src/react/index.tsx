@@ -6,7 +6,7 @@ import { ALL_STARS_MAGNITUDE, Stars as StarsPlugin, type StarsOptions } from '..
 
 /** The props of `<Stars>`: a `StarsOptions` and a `ref` to the `Stars` plugin. */
 export interface StarsProps extends Omit<StarsOptions, 'catalogue'> {
-  /** The stars to draw (`useStarCatalogue(starCatalogueUrl)`): nothing is drawn while null. A new one makes a new plugin. */
+  /** The stars to draw (`useStarCatalogue(url)`): nothing is drawn while null. A new one makes a new plugin. */
   catalogue: StarCatalogue | null
   ref?: Ref<StarsPlugin>
 }
@@ -18,11 +18,10 @@ export interface StarsProps extends Omit<StarsOptions, 'catalogue'> {
  * @example
  * ```tsx
  * import { Atmosphere, AtmosphereStars, Earth, RenderPipeline } from '@earthkit/globe/react'
- * import { starCatalogueUrl } from '@earthkit/stars'
  * import { Stars, useStarCatalogue } from '@earthkit/stars/react'
  *
  * export const NightSky = () => {
- *   const catalogue = useStarCatalogue(starCatalogueUrl)
+ *   const catalogue = useStarCatalogue('/stars.bin.gz')
  *
  *   return (
  *     <Earth>
@@ -68,10 +67,9 @@ const InstalledStars = ({
  *
  * @example
  * ```tsx
- * import { starCatalogueUrl } from '@earthkit/stars'
  * import { Stars, useStarCatalogue } from '@earthkit/stars/react'
  *
- * export const CatalogueStars = () => <Stars catalogue={useStarCatalogue(starCatalogueUrl)} />
+ * export const CatalogueStars = () => <Stars catalogue={useStarCatalogue('/stars.bin.gz')} />
  * ```
  */
 export const useStarCatalogue = (url: string | URL): StarCatalogue | null => {

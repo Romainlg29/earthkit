@@ -32,7 +32,7 @@ export const ALL_STARS_MAGNITUDE = 100
 
 /** Options of `Stars`. */
 export interface StarsOptions {
-  /** The stars to draw (`loadStarCatalogue(starCatalogueUrl)` for the shipped Bright Star Catalogue). Read once. */
+  /** The stars to draw (`loadStarCatalogue(url)` for a file the app serves, or `StarCatalogue.fromStars`). Read once. */
   catalogue: StarCatalogue
   /** The faintest star drawn, V magnitude: 6.5 is the naked eye's limit at a dark site. Changeable at run time. Default: every star of the catalogue. */
   faintestMagnitude?: number
@@ -54,11 +54,11 @@ const velocityScratch = /*#__PURE__*/ new Vector3()
  * @example
  * ```ts
  * import type { Earth } from '@earthkit/globe'
- * import { loadStarCatalogue, starCatalogueUrl, Stars } from '@earthkit/stars'
+ * import { loadStarCatalogue, Stars } from '@earthkit/stars'
  *
  * declare const earth: Earth
  *
- * const stars = new Stars({ catalogue: await loadStarCatalogue(starCatalogueUrl), faintestMagnitude: 6.5 })
+ * const stars = new Stars({ catalogue: await loadStarCatalogue('/stars.bin.gz'), faintestMagnitude: 6.5 })
  *
  * earth.addPlugin(stars)
  * ```

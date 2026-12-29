@@ -142,7 +142,7 @@ export class StarCatalogue {
 
     if (buffer.byteLength < HEADER_BYTES || view.getUint32(0, true) !== MAGIC) {
       throw new Error(
-        'StarCatalogue.parse: this is not a star catalogue file. Pass the bytes of stars.bin.gz from @earthkit/stars, decompressed (loadStarCatalogue does it).',
+        'StarCatalogue.parse: this is not a star catalogue file. Pass the bytes of a file written by earthkit-stars-catalogue, decompressed (loadStarCatalogue does it).',
       )
     }
 
@@ -150,7 +150,7 @@ export class StarCatalogue {
 
     if (version !== FORMAT_VERSION) {
       throw new Error(
-        `StarCatalogue.parse: the file is in format ${version}, this @earthkit/stars reads ${FORMAT_VERSION}. Use the stars.bin.gz of the same version.`,
+        `StarCatalogue.parse: the file is in format ${version}, this @earthkit/stars reads ${FORMAT_VERSION}. Write the file again with the earthkit-stars-catalogue of this version.`,
       )
     }
 
@@ -298,14 +298,14 @@ export interface LoadStarCatalogueOptions {
 }
 
 /**
- * Downloads and reads a star catalogue: the one this package ships (`starCatalogueUrl`, about 170 kB) or one of the app's
- * own in the same format (`scripts/build-catalogue.mjs`), gzipped or not (a server that sends it with `Content-Encoding: gzip` works too).
+ * Downloads and reads a star catalogue file the app serves, written by the package's `earthkit-stars-catalogue` command
+ * (about 170 kB for the Bright Star Catalogue), gzipped or not (a server that sends it with `Content-Encoding: gzip` works too).
  *
  * @example
  * ```ts
- * import { loadStarCatalogue, starCatalogueUrl } from '@earthkit/stars'
+ * import { loadStarCatalogue } from '@earthkit/stars'
  *
- * const catalogue = await loadStarCatalogue(starCatalogueUrl)
+ * const catalogue = await loadStarCatalogue('/stars.bin.gz')
  * ```
  */
 export const loadStarCatalogue = async (url: string | URL, { signal }: LoadStarCatalogueOptions = {}): Promise<StarCatalogue> => {
@@ -321,17 +321,3 @@ export const loadStarCatalogue = async (url: string | URL, { signal }: LoadStarC
 
   return StarCatalogue.parse(inflated)
 }
-
-/**
- * The URL of the star catalogue this package ships, `stars.bin.gz` at the package's root (about 170 kB): the 9 096 stars of
- * the Yale Bright Star Catalogue, 5th edition (Hoffleit & Warren 1991), every star to visual magnitude 6.5, at J2000.0.
- * The app's bundler resolves it (see the `show-stars` skill).
- *
- * @example
- * ```ts
- * import { loadStarCatalogue, starCatalogueUrl } from '@earthkit/stars'
- *
- * const catalogue = await loadStarCatalogue(starCatalogueUrl)
- * ```
- */
-export const starCatalogueUrl: URL = new URL('../stars.bin.gz', import.meta.url)

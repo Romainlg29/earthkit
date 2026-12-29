@@ -2,7 +2,7 @@
 
 /** The real stars (`?example=stars`): drawn where the plugin places them. */
 const starExpectations = result => [
-  ['the catalogue draws the sky in place of the procedural stars', result.inspection?.stars === 9096],
+  ['the catalogue draws the sky in place of the procedural stars', result.inspection?.stars === 93],
   ['Sirius, Betelgeuse, Rigel and Bellatrix are on screen', result.pixels?.every(pixel => pixel !== null) === true],
   [
     'each is a bright spot where the plugin places it, on a dark sky',

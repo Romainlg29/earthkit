@@ -1,10 +1,11 @@
-// Writes stars.bin.gz, the catalogue `starCatalogueUrl` points at, from the Yale Bright Star Catalogue, 5th edition
-// (Hoffleit & Warren 1991, CDS V/50: https://cdsarc.cds.unistra.fr/ftp/cats/V/50/catalog.gz, or a VizieR mirror).
-// Usage: node scripts/build-catalogue.mjs path/to/catalog.gz [output]. The format: StarCatalogue.parse in src/StarCatalogue.ts.
+#!/usr/bin/env node
+// Writes a star catalogue file for loadStarCatalogue from the Yale Bright Star Catalogue, 5th edition (CDS V/50 catalog.gz),
+// which the app obtains under its own terms: the package ships no star data. Usage: earthkit-stars-catalogue catalog.gz [stars.bin.gz].
+// The format: StarCatalogue.parse in src/StarCatalogue.ts.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { gunzipSync, gzipSync } from 'node:zlib'
 
-const [input, output = new URL('../stars.bin.gz', import.meta.url)] = process.argv.slice(2)
+const [input, output = 'stars.bin.gz'] = process.argv.slice(2)
 
 if (input === undefined) {
   console.error('Give the path of the Bright Star Catalogue (catalog or catalog.gz from CDS V/50).')

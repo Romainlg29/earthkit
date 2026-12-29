@@ -1,7 +1,7 @@
 {
   "name": "@earthkit/stars",
   "version": "0.1.0-beta.8",
-  "description": "The real night sky for @earthkit/globe: the Yale Bright Star Catalogue's 9 096 stars at their apparent places of date, with their brightness and colours, dimmed by the air",
+  "description": "The real night sky for @earthkit/globe: a star catalogue's stars at their apparent places of date, with their brightness and colours, dimmed by the air",
   "keywords": [
     "earthkit",
     "three",
@@ -23,7 +23,7 @@
   "sideEffects": false,
   "files": [
     "dist",
-    "stars.bin.gz",
+    "scripts/build-catalogue.mjs",
     "skills",
     "README.md",
     "CHANGELOG.md",
@@ -38,8 +38,10 @@
       "types": "./dist/react.d.ts",
       "default": "./dist/react.js"
     },
-    "./stars.bin.gz": "./stars.bin.gz",
     "./package.json": "./package.json"
+  },
+  "bin": {
+    "earthkit-stars-catalogue": "./scripts/build-catalogue.mjs"
   },
   "publishConfig": {
     "access": "public"

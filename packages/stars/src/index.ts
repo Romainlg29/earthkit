@@ -12,6 +12,7 @@ export {
   type CelestialToTerrestrialOptions,
   type Nutation,
 } from './astrometry.js'
-export { loadStarCatalogue, starCatalogueUrl, StarCatalogue, type LoadStarCatalogueOptions, type StarCatalogueData, type StarEntry } from './StarCatalogue.js'
+export { loadStarCatalogue, StarCatalogue, type LoadStarCatalogueOptions, type StarCatalogueData, type StarEntry } from './StarCatalogue.js'
+export { createRandomStarCatalogue, type RandomStarCatalogueOptions } from './randomStars.js'
 export { DEFAULT_COLOR_INDEX, getTemperatureFromColorIndex, writeStarColor } from './starColor.js'
 export { ALL_STARS_MAGNITUDE, Stars, type StarsOptions } from './Stars.js'
