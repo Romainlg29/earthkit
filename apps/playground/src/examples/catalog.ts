@@ -24,6 +24,7 @@ export const catalog: CatalogGroup[] = [
       { title: 'Falling crates', example: 'physics', hint: 'physics' },
       { title: 'Clouds', example: 'clouds' },
       { title: 'Weather', example: 'weather' },
+      { title: 'Stars', example: 'stars', hint: 'night sky' },
       { title: 'Fast loading', example: 'loading', hint: 'sky' },
       { title: 'Trees and rocks', example: 'scatter' },
       { title: 'Grass and meadows', example: 'grass' },

@@ -346,6 +346,7 @@
         "packages/analysis/src/**",
         "packages/geotiff/src/**",
         "packages/postprocessing/src/**",
+        "packages/stars/src/**",
         "packages/baked-atmosphere/src/**",
         "packages/draw/src/**",
         "packages/measure/src/**",

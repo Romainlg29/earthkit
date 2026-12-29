@@ -255,11 +255,11 @@ export class Clouds implements EarthPlugin {
     return CLOUD_VOLUME_RANGE_METERS
   }
 
-  /** Turns the volume on once its noise is ready, unless the layer is a flat sheet or cirrus, or `'auto'` gave it up. */
-  protected followVolumeRange(): void {
+  /** Turns the volume on once its noise is ready, unless flat, cirrus or given up by `'auto'`; `fade` over seconds, as `'auto'` steps. */
+  protected followVolumeRange(fade = false): void {
     const volumetric = !this.adaptive.withoutVolume && this.volumeNoiseReady && this.hasVolume
 
-    this.shading.volumeRangeKilometers.value = volumetric ? this.volumeRangeMeters / 1000 : 0
+    this.shading.volumeReach.follow(volumetric ? this.volumeRangeMeters / 1000 : 0, fade ? this.volumeRangeMeters / 1000 : 0)
   }
 
   /**
@@ -491,7 +491,7 @@ export class Clouds implements EarthPlugin {
 
     this.followOvercast(this.stateValue.overcast ? atmosphere : null)
     this.probes.update(renderer, atmosphere, this.revision.value, this.morphVisibility)
-    this.settleFrames = Math.max(this.settleFrames, this.flashes.update() * SETTLE_FRAMES)
+    this.settleFrames = Math.max(this.settleFrames, Math.max(this.flashes.update(), this.shading.volumeReach.advance(deltaSeconds)) * SETTLE_FRAMES)
 
     const showing = this.morphVisibility > 0 && this.lastVisibility > 0 && this.shading.coverage.value > 0
 
@@ -536,7 +536,8 @@ export class Clouds implements EarthPlugin {
    * first view has loaded. A display capping frames at 30 per second counts as slow, but keeps the volume (a phone, after a round without it).
    */
   protected measureFrame(deltaSeconds: number): void {
-    if (this.shading.volumeRangeKilometers.value === 0 && !(this.adaptive.withoutVolume && this.hasVolume)) return
+    // Nor while the volume's reach fades: those frames still pay for most of it.
+    if (this.shading.volumeReach.fading || (this.shading.volumeReach.targetKilometers === 0 && !(this.adaptive.withoutVolume && this.hasVolume))) return
 
     if (!this.withinVolumeReach) return
 
@@ -549,7 +550,7 @@ export class Clouds implements EarthPlugin {
     if (step === null) return
 
     console.info(cloudQualityMessage(step, this.qualityValue))
-    this.followVolumeRange()
+    this.followVolumeRange(true)
     this.pass.followResolutionScale()
     this.requestSettledFrames()
   }

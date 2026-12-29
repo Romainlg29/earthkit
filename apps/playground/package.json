@@ -26,6 +26,7 @@
     "@earthkit/globe": "workspace:*",
     "@earthkit/measure": "workspace:*",
     "@earthkit/postprocessing": "workspace:*",
+    "@earthkit/stars": "workspace:*",
     "@earthkit/scatter": "workspace:*",
     "@earthkit/terrain-style": "workspace:*",
     "@earthkit/tracks": "workspace:*",

@@ -96,6 +96,8 @@ export interface AtmosphereFeatures {
   ready: boolean
   /** The stars are drawn (`starIntensity` above 0). */
   stars: boolean
+  /** Counts the changes of `context.nightSky.starField` (a plugin's stars): a render pipeline builds the sky's shader again when it changes. */
+  starFieldRevision: number
   /** The height fog is on (`heightFog.enabled`). */
   heightFog: boolean
   /** Models and buildings cast shadows (`objectShadows.enabled`). */

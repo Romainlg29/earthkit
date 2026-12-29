@@ -1464,6 +1464,38 @@ A low-precision solar ephemeris, accurate to about 0.01° between 1950 and 2050:
 
 Nutation, polar motion and the difference between UT1, UTC and TT are ignored: each is below 0.005°.
 
+### Star positions
+
+`@earthkit/stars` turns a catalogue's places (ICRS, J2000.0) into the directions the sky draws, after the IERS Conventions
+(2010) and SOFA, checked against ERFA in its tests:
+
+- Proper motion: to first order, in the shader (each record holds its motion in radians a year, the uniform the years
+  since the catalogue's epoch), so a new date uploads nothing. The second-order terms reach a milliarcsecond only for
+  the fastest few stars over a century. The cells are binned at the catalogue's epoch, so a star stays in them while it has
+  moved less than the 0.2° margin: 102 years for the Bright Star Catalogue's fastest (HR 4550, 7.06″ a year), so 1898 to
+  2102; the plugin warns once past that. A sky for another century needs a catalogue at an epoch nearer it.
+- Annual aberration: first order, from the Earth's velocity, the numerical derivative of the sun's orbit (Meeus ch. 25)
+  turned into the GCRS. Within 0.05″ of ERFA's barycentric velocity. In the shader the view ray is aberrated backwards,
+  so the catalogue's places are looked up directly.
+- Celestial to terrestrial: IAU 2006 precession (Fukushima-Williams angles, frame bias included), IAU 2000B nutation (77
+  terms), the CIO-based chain with s = −XY/2 and the Earth rotation angle from UT1 (`ut1MinusUtcSeconds`). Within 0.01″
+  of ERFA's `c2t06a` from 1985 to 2049. TT − UTC is fixed at 69.184 s, which only moves precession and nutation.
+- Left out: polar motion (under 0.5″), diurnal aberration (0.3″), parallax (under 0.8″), the sun's light deflection.
+  Refraction and extinction are the atmosphere's, as for the sun.
+
+The lookup: an equi-angular cube of 6 × 128² cells (0.7°). Each cell lists the stars within 0.2° of it, found by sampling
+the 16-sided polygon round the circle of that radius about each star, so a pixel reads its own cell only: about 0.1 star on average, 9 at most for
+the Bright Star Catalogue (about 23 000 records for 9 096 stars). A star is a Gaussian of 0.6 pixel's width, capped at a third of
+the margin, its integral the star's light: 10^(-0.4 (V − V_sun)) of the sun's, times the eye's dark adaptation. Colour:
+B − V to temperature (Ballesteros 2012), the Planckian locus (Kim et al. 2002) to linear sRGB, over the sun's.
+
+No catalogue ships. ESA's (Hipparcos, Tycho-2, Gaia) are CC BY-NC 3.0 IGO, with commercial use on ESA's written
+authorisation; the Yale Bright Star Catalogue's ReadMe states no licence, and Debian's record of the ADC's terms allows
+copies with credit but not changed ones. So `earthkit-stars-catalogue` writes the file from a copy the app obtains,
+`fromStars` takes the app's own, and `createRandomStarCatalogue` makes a made-up sky: counts per magnitude as the real
+sky's (log10 N grows 0.5 a magnitude, 9 000 to 6.5), denser within a quarter of the sine of galactic latitude, and B − V
+from two Gaussians (hot stars near 0, giants near 1.1). The playground's example carries the 93 stars to magnitude 2.5, well-known almanac values rather than a copy of a catalogue.
+
 ### Airglow
 
 `NightSky.getAirglowRadiance` is the zenith brightness times the length of the ray inside the emitting shell over the
@@ -2696,6 +2728,29 @@ look like 400 even ones. The history is clamped to the 3 by 3 pixels around, not
 `'high'` used to draw the height field alone and `'low'` a sheet, so a phone's clouds were cut-outs and a second layer at
 `'high'` vanished as the camera reached it. The volume's cost follows pixels times steps, so the lower qualities draw it in 64 and
 40 steps at a third of the width and height (a ninth of the pixels) instead of 96 at half. `'auto'` ends a slow volume by its range, a uniform, so nothing compiles again.
+
+### Clouds: a resolution that follows the GPU
+
+Measured on an Intel Iris Xe (a laptop's integrated GPU, our stand-in for a low-end device) at 1600 × 900, `'low'`, master at
+9eaa39c: the clouds cost 9 to 14 ms a frame over 5 to 7 ms for the rest. The pass that marches them is 8.2 ms of it, 1.6 ms
+without the volume; the rebuild at full resolution about 0.9 ms. Only the resolution moved the march much: 4.8 ms at a
+quarter of the screen's width and height (from a third), 2.7 ms at a sixth. 24 volume steps instead of 40 saved 1 ms;
+three cloud octaves instead of four, one sun step instead of three, and the shadows off saved nothing measurable.
+
+So `'auto'` steps the resolution in small steps down to a sixth, measures for as long as the clouds show, and steps back up
+when a window of frames is under 55 per second's time, retrying a step that proved slow after 20 windows, then 40, 80 and so on
+(a window is 1.5 s at 60 per second, 1.8 s at 50), and judging a try on 30 frames. On the Iris Xe at 59 Hz a try of 0.42 from 1/3
+ran at 35 ms a frame: frames held at the display's 17.8 ms look quick whatever the GPU has left, so a try is the only test. The rebuild needs more offsets as a ray covers more pixels: under 0.3 of the screen it
+cycles 16 Halton (2, 3) offsets and keeps 1 - 1/18 of its history, about as many frames, with the march's start moving by
+(8 + 0.618) / 16 of a step a frame, so each offset's return starts 0.618 further on. Giving the volume up shrinks its reach
+(`CloudVolumeReach`) by the same share each second, from 200 km to 0.5 km over 4 s (a linear shrink left the clouds within
+15 km, those that show, to the last 0.3 s), which brings the band where it fades into the far layer in from 140 km to the camera, rather than
+switching it off between two frames; frames are not measured while it fades, as they still pay for most of the volume.
+Left open: seen from under the layer, the far layer reads as a flatter, greyer overcast than the volume it replaces, so the
+end of a fade still shows; the far layer's cover near the camera should match the volume's.
+Where lowering the resolution gained nothing (a display capped at 30 per second), the clouds climb back a step a window and
+do not step down again at that frame time until a window is quick. Leaving a resolution as too slow, or a try of it that proves
+slow, delays the next try of it, so a scene that costs more one way than the other does not switch back and forth.
 
 ### Clouds: the volume's shape
 

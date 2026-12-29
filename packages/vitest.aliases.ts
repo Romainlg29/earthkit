@@ -35,6 +35,7 @@ const ENTRIES: Record<string, Record<string, string>> = {
   },
   clouds: { '@earthkit/clouds': 'index.ts', '@earthkit/clouds/react': 'react/index.tsx' },
   postprocessing: { '@earthkit/postprocessing': 'index.ts', '@earthkit/postprocessing/react': 'react/index.tsx' },
+  stars: { '@earthkit/stars': 'index.ts', '@earthkit/stars/react': 'react/index.tsx' },
 }
 
 /**

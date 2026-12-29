@@ -4,9 +4,6 @@ import { bool, dot, exp, float, Fn, int, getScreenPosition, If, max, min, mix, s
 import { Node, NodeMaterial, NodeUpdateType, QuadMesh, RendererUtils, type NodeBuilder, type NodeFrame, type TextureNode } from 'three/webgpu'
 import { fractional } from './cloudNodes.js'
 
-/** The share of the history kept each frame where it is valid: about the last ten frames count. */
-const CLOUD_HISTORY_WEIGHT = 0.9
-
 /** This frame's low-resolution rays by a pixel: where on the screen they are read, and one's size. */
 export interface CloudRaysRead {
   readonly aligned: Node<'vec2'>
@@ -25,6 +22,8 @@ export interface CloudRebuildDistances {
   readonly reprojectionDistance: CloudReprojectionDistance
   /** Where the scene is, which keeps an object's silhouette free of a fringe; null when its depth cannot be sampled. */
   readonly sceneDistance: CloudSceneDistance | null
+  /** The share of the history kept each frame where it is valid (`cloudHistoryWeight`), read each frame. */
+  readonly historyWeight: () => number
 }
 
 /**
@@ -92,6 +91,7 @@ export class CloudTemporalNode extends Node {
   protected readonly frameOffset: Node<'vec2'>
   protected readonly reprojectionDistance: CloudReprojectionDistance
   protected readonly sceneDistance: CloudSceneDistance | null
+  protected readonly keptShare: () => number
   protected readonly targets: [RenderTarget, RenderTarget]
   /** The target written last: the output. */
   protected current = 0
@@ -115,13 +115,19 @@ export class CloudTemporalNode extends Node {
   protected rendererState: ReturnType<typeof RendererUtils.saveRendererState> = {} as ReturnType<typeof RendererUtils.saveRendererState>
   protected lastFrame = -1
 
-  constructor(lowResolution: TextureNode, camera: Camera, frameOffset: Node<'vec2'>, { reprojectionDistance, sceneDistance }: CloudRebuildDistances) {
+  constructor(
+    lowResolution: TextureNode,
+    camera: Camera,
+    frameOffset: Node<'vec2'>,
+    { reprojectionDistance, sceneDistance, historyWeight }: CloudRebuildDistances,
+  ) {
     super('vec4')
     this.lowResolution = lowResolution
     this.camera = camera
     this.frameOffset = frameOffset
     this.reprojectionDistance = reprojectionDistance
     this.sceneDistance = sceneDistance
+    this.keptShare = historyWeight
     this.screenCamera = createScreenCameraNodes(camera)
     const createTarget = (): RenderTarget => {
       const target = new RenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false })
@@ -297,7 +303,7 @@ export class CloudTemporalNode extends Node {
     this.cameraMotionKilometers.value.subVectors(position, this.previousPositionMeters).divideScalar(1000)
     this.previousViewRotation.value.setFromMatrix4(this.previousMatrixWorldInverse)
     this.previousProjection.value.copy(this.previousProjectionMatrix)
-    this.historyWeight.value = valid ? CLOUD_HISTORY_WEIGHT : 0
+    this.historyWeight.value = valid ? this.keptShare() : 0
 
     const write = 1 - this.current
 
@@ -330,32 +336,50 @@ export class CloudTemporalNode extends Node {
 }
 
 /**
- * Internal: the low-resolution rays' offset within their pixel for a frame, from -0.5 to 0.5: Halton (2, 3), eight frames long.
+ * Internal: how many frames of offset rays the clouds are rebuilt from at `resolutionScale`: 8, or 16 under
+ * `MANY_FRAMES_BELOW_SCALE`, where a low-resolution pixel covers more of the screen's and takes more offsets to fill.
+ *
+ * @example
+ * // no-check
+ * // Usage sketch: const frames = cloudRebuildFrames(clouds.resolutionScale)
+ */
+export const cloudRebuildFrames = (resolutionScale: number): number => (resolutionScale < MANY_FRAMES_BELOW_SCALE ? 16 : 8)
+
+/** Under this resolution scale the clouds are rebuilt from 16 frames of offsets. */
+const MANY_FRAMES_BELOW_SCALE = 0.3
+
+/**
+ * Internal: the share of the history kept each frame, for a rebuild from `frames` frames of offsets: about that many count.
+ *
+ * @example
+ * // no-check
+ * // Usage sketch: const weight = cloudHistoryWeight(8)
+ */
+export const cloudHistoryWeight = (frames: number): number => 1 - 1 / (frames + 2)
+
+/**
+ * Internal: the low-resolution rays' offset within their pixel for a frame, from -0.5 to 0.5: Halton (2, 3), `frames` long.
  *
  * @example
  * // no-check
  * // Usage sketch: const offset = cloudFrameOffset(frameNumber)
  */
-export const cloudFrameOffset = (frame: number, target = new Vector2()): Vector2 => {
-  const index = (frame % 8) + 1
+export const cloudFrameOffset = (frame: number, target = new Vector2(), frames = 8): Vector2 => {
+  const index = (frame % frames) + 1
 
   return target.set(halton(index, 2) - 0.5, halton(index, 3) - 0.5)
 }
 
 /**
- * How much further into a step the march starts each frame. The rays' offset comes back every eight frames: over those
- * it must move on by the golden ratio's share, or each offset would keep about the same start and draw a grid of dots.
- */
-const JITTER_FRAME_STEP = (4 + 0.618034) / 8
-
-/**
- * Internal: how far into a step the clouds' march starts in a frame, from 0 to 1, on top of each pixel's own share.
+ * Internal: how far into a step the clouds' march starts in a frame, from 0 to 1, on top of each pixel's own share. The rays'
+ * offset comes back every `frames` frames: over those it must move on by the golden ratio's share, or each offset would keep
+ * about the same start and draw a grid of dots.
  *
  * @example
  * // no-check
  * // Usage sketch: const start = cloudFrameJitter(frameNumber)
  */
-export const cloudFrameJitter = (frame: number): number => fractional((frame % 1024) * JITTER_FRAME_STEP)
+export const cloudFrameJitter = (frame: number, frames = 8): number => fractional((frame % 1024) * ((frames / 2 + 0.618034) / frames))
 
 const halton = (index: number, base: number): number => {
   let result = 0

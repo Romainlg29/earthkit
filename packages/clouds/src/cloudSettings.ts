@@ -288,21 +288,34 @@ export const detectCloudQuality = (): CloudQuality => {
  */
 export const CLOUD_SLOWEST_FRAME_SECONDS = 1 / 50
 /**
- * The resolution scales `quality: 'auto'` tries at ultra, in turn while frames near the clouds stay too slow. At the last
- * one the volume costs a quarter of the first, so it is kept up to `CLOUD_GIVE_UP_FRAME_SECONDS`.
+ * The resolution scales `quality: 'auto'` steps through at ultra, down while frames near the clouds stay too slow and back up
+ * while they are quick. At the last one the volume costs a ninth of the first, so it is kept up to `CLOUD_GIVE_UP_FRAME_SECONDS`.
  */
-export const CLOUD_ULTRA_RESOLUTION_SCALES: readonly number[] = [0.5, 1 / 3, 0.25]
+export const CLOUD_ULTRA_RESOLUTION_SCALES: readonly number[] = [0.5, 0.42, 1 / 3, 0.29, 0.25, 0.2, 1 / 6]
 /**
- * The resolution scales `quality: 'auto'` tries at `'high'` and on phones (`'low'`), likewise. Phones give the volume up
+ * The resolution scales `quality: 'auto'` steps through at `'high'` and on phones (`'low'`), likewise. Phones give the volume up
  * for frames still over `CLOUD_SLOWEST_FRAME_SECONDS` at the last one, if they are shorter without it.
  */
-export const CLOUD_LOW_RESOLUTION_SCALES: readonly number[] = [1 / 3, 0.25]
+export const CLOUD_LOW_RESOLUTION_SCALES: readonly number[] = [1 / 3, 0.29, 0.25, 0.2, 1 / 6]
 /**
  * The median frame time, seconds, above which `quality: 'auto'` gives ultra's volume up once it is at the lowest
  * of `CLOUD_ULTRA_RESOLUTION_SCALES`: 25 frames per second. Only then does it draw a few seconds without the volume to compare.
  */
 export const CLOUD_GIVE_UP_FRAME_SECONDS = 1 / 25
-/** How many frames near the clouds `quality: 'auto'` measures before deciding whether they are too slow. */
+/**
+ * With `quality: 'auto'`, the median frame time, seconds, under which the clouds try one resolution finer (or their volume
+ * again): 55 frames per second, so a display at 60 counts.
+ */
+export const CLOUD_FAST_FRAME_SECONDS = 1 / 55
+/**
+ * How many windows of `CLOUD_FRAME_SAMPLES` frames `quality: 'auto'` waits before trying a finer step again after leaving it as
+ * too slow (about 30 seconds at 60 frames per second), twice as long after each try that proved slow. Frame times step by the
+ * display's refresh, so a quick window cannot tell how much the GPU has to spare: a try is the only way to know.
+ */
+export const CLOUD_RETRY_WINDOWS = 20
+/** How many frames `quality: 'auto'` judges a try of a finer step on: fewer than a window, as a slow try shows. */
+export const CLOUD_TRY_SAMPLES = 30
+/** How many frames near the clouds `quality: 'auto'` measures before each decision: too slow, quick, or neither. */
 export const CLOUD_FRAME_SAMPLES = 90
 /**
  * Longer gaps between frames, seconds, are pauses (a hidden tab), not frame times.

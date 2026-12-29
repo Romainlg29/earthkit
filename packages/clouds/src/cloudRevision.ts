@@ -46,7 +46,8 @@ export class CloudRevision {
     const moved = !(travelledMeters - this.travelledMeters < REDRAW_DRIFT_METERS)
     const faded = !(Math.abs(visibility - this.visibility) < REDRAW_FADE) || (visibility === 0) !== (this.visibility === 0)
 
-    const switched = map !== this.map || mapWeight !== this.mapWeight || volumeRange !== this.volumeRange
+    // The volume's reach counts by whether there is one: as it fades, the shadows and the sky layer need no redraw each frame.
+    const switched = map !== this.map || mapWeight !== this.mapWeight || volumeRange > 0 !== this.volumeRange > 0
 
     if (!moved && !faded && !switched && state === this.state) return
 

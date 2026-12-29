@@ -16,6 +16,7 @@
     "clouds",
     "scatter",
     "weather",
+    "stars",
     "postprocessing",
     "controls",
     "baked-atmosphere"
