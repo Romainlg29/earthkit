@@ -52,7 +52,7 @@ atmospheric scattering (2017). It provides three things:
   a constant of 0.6 or more (`float(1)`, as on the default terrain and buildings) leaves it out of its shader entirely,
   which keeps the clouds' lookup out too; a `roughness` property or computed node keeps it, as it may change. With a sky layer installed
   (`earth.skyLayers`: `@earthkit/clouds`), the mirrored sky shows it too, as `sky * a + rgb`: one read of the sky
-  layer map (`atmosphere.context.skyLayerMap`, drawn each frame) per glossy pixel, skipped for rays into the ground,
+  layer map (`atmosphere.context.skyLayerMap`, drawn when it changed, in frames that draw a glossy surface) per glossy pixel, skipped for rays into the ground,
 - a post-processing node that draws the sky and sun and hazes distant geometry (aerial perspective). With
   `<AtmosphereAerialPerspectiveVolume />` (a child of `<Atmosphere>`; off by default), geometry within
   256 km reads its haze from a 32 × 32 × 32 volume refilled once per frame (Hillaire 2020) instead of the full model per
@@ -143,7 +143,7 @@ drawn as a dark-adapted eye sees them (far brighter than their physical light, w
 exposure) and fade out as the sky behind them brightens. They are procedural by default; pass a star map to draw a
 real sky instead: an equirectangular texture in right ascension and declination, loaded by the app, in the NASA SVS
 star map orientation (right ascension 0 at the centre, increasing to the left, north at the top). The stars and the airglow are
-drawn while `<AtmosphereStars />` is mounted; without it the night sky shows only the Moon. For the real stars at their places of date, `@earthkit/stars` (`show-stars` skill) sets a star field (`nightSky.starField`) in place of the procedural stars or the star map.
+drawn while `<AtmosphereStars />` is mounted; without it the night sky shows only the Moon. For the real stars at their places of date, `@earthkit/stars` (`show-stars` skill) sets a star field (`nightSky.starField`) in place of the procedural stars or the star map. For the Moon to a few arcseconds, turned by its libration with a map of its surface and lit by earthshine, `@earthkit/moon` (`show-moon` skill) sets `nightSky.moonEphemeris` and `nightSky.moonSurface`.
 
 ```tsx
 import { Atmosphere, AtmosphereStars } from '@earthkit/globe/react'

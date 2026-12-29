@@ -1,8 +1,9 @@
-import { PerspectiveCamera, Vector3 } from 'three'
-import { float, vec4 } from 'three/tsl'
-import type { Renderer } from 'three/webgpu'
+import { PerspectiveCamera, Vector3, type Color } from 'three'
+import { float, vec3, vec4 } from 'three/tsl'
+import { MeshStandardNodeMaterial, type Node, type NodeFrame, type Renderer } from 'three/webgpu'
 import { describe, expect, it, vi } from 'vitest'
 
+import { mayReflectSky } from '../src/atmosphere/AtmosphereLight.js'
 import { AtmosphereContext, AtmosphereParameters } from '../src/atmosphere/index.js'
 import { DrawnValues } from '../src/atmosphere/DrawnValues.js'
 import { SkyLayerMap } from '../src/atmosphere/SkyLayerMap.js'
@@ -22,6 +23,18 @@ const countingRenderer = () => {
     getActiveMipmapLevel: () => 0,
     setRenderTarget: () => {},
     render,
+    // What `RendererUtils.resetRendererState` saves and puts back around the sky layer map's draw from within a render.
+    getRenderObjectFunction: () => null,
+    setRenderObjectFunction: () => {},
+    getPixelRatio: () => 1,
+    setPixelRatio: () => {},
+    getMRT: () => null,
+    setMRT: () => {},
+    getClearColor: (target: Color) => target.set(0),
+    getClearAlpha: () => 1,
+    setClearColor: () => {},
+    getScissorTest: () => false,
+    setScissorTest: () => {},
   }
 
   return { renderer: renderer as unknown as Renderer, render }
@@ -43,7 +56,10 @@ const camera = new PerspectiveCamera()
 
 /** Updates a map for a frame and gives how many times it drew. */
 const drawCounter = <Registry>(
-  map: { update(renderer: Renderer, camera: PerspectiveCamera, registry: Registry, view: AtmosphereMapView): void },
+  map: {
+    update(renderer: Renderer, camera: PerspectiveCamera, registry: Registry, view: AtmosphereMapView): void
+    drawForReader?(renderer: Renderer): boolean
+  },
   registry: Registry,
   view: AtmosphereMapView,
 ) => {
@@ -52,6 +68,8 @@ const drawCounter = <Registry>(
   return (): number => {
     render.mockClear()
     map.update(renderer, camera, registry, view)
+    // The sky layer map draws for the first object read with it in the frame.
+    map.drawForReader?.(renderer)
 
     return render.mock.calls.length
   }
@@ -116,12 +134,14 @@ describe('SunShadowMap', () => {
     expect(draws()).toBe(0)
     view.sunDirection.applyAxisAngle(new Vector3(0, 0, 1), 6e-5)
     expect(draws()).toBe(1)
-    // Within a texel of the near cascade (31 m), then past it.
+    // Within a sixteenth of the near cascade (8 km either way: 500 m), though past its texels (31 m), then past it.
     view.cameraPositionMeters.z += 0.5
     draws()
-    view.cameraPositionMeters.z += 0.5
-    expect(draws()).toBe(0)
     view.cameraPositionMeters.z += 40
+    expect(draws()).toBe(0)
+    view.cameraPositionMeters.z += 300
+    expect(draws()).toBe(0)
+    view.cameraPositionMeters.z += 400
     expect(draws()).toBe(1)
     // A wider cascade.
     view.altitudeKilometers = 10
@@ -170,6 +190,58 @@ describe('SkyLayerMap', () => {
     view.sunDirection.applyAxisAngle(new Vector3(0, 0, 1), 2e-4)
     expect(draws()).toBe(1)
     expect(draws()).toBe(0)
+  })
+})
+
+describe('SkyLayerMap, drawn for its readers', () => {
+  const layers = () => {
+    const registry = new SkyLayerRegistry()
+
+    registry.register({ name: 'veil', radiance: () => vec4(0.1, 0.1, 0.1, 0.5) })
+
+    return registry
+  }
+
+  it('draws only when a reader asks, once a frame, and only with the renderer `update` was given', () => {
+    const map = new SkyLayerMap(RADII_METERS)
+    const { renderer, render } = countingRenderer()
+    const other = countingRenderer()
+
+    map.update(renderer, camera, layers(), viewAt(0.1))
+    expect(render).not.toHaveBeenCalled()
+    expect(map.drawForReader(other.renderer)).toBe(false)
+    expect(other.render).not.toHaveBeenCalled()
+    expect(map.drawForReader(renderer)).toBe(true)
+    expect(map.drawForReader(renderer)).toBe(true)
+    expect(render).toHaveBeenCalledTimes(1)
+    map.dispose()
+  })
+
+  it('draws for a reader whose material reflects the sky, not for a matte one', () => {
+    const map = new SkyLayerMap(RADII_METERS)
+    const { renderer, render } = countingRenderer()
+    const read = map.radiance(vec3(6380, 0, 0) as unknown as Node<'vec3'>, vec3(1, 0, 0) as unknown as Node<'vec3'>, mayReflectSky) as unknown as {
+      updateBefore(frame: NodeFrame): boolean
+    }
+
+    map.update(renderer, camera, layers(), viewAt(0.1))
+    expect(read.updateBefore({ renderer, material: new MeshStandardNodeMaterial({ roughness: 1 }) } as unknown as NodeFrame)).toBe(false)
+    expect(render).not.toHaveBeenCalled()
+    expect(read.updateBefore({ renderer, material: new MeshStandardNodeMaterial({ roughness: 0.1 }) } as unknown as NodeFrame)).toBe(true)
+    expect(render).toHaveBeenCalledTimes(1)
+    map.dispose()
+  })
+})
+
+describe('mayReflectSky', () => {
+  it('counts a material that may be glossy when drawn: a roughness node, a map, or a number below the range', () => {
+    const withNode = new MeshStandardNodeMaterial({ roughness: 1 })
+
+    withNode.roughnessNode = float(1) as never
+    expect(mayReflectSky(new MeshStandardNodeMaterial({ roughness: 1 }))).toBe(false)
+    expect(mayReflectSky(new MeshStandardNodeMaterial({ roughness: 0.3 }))).toBe(true)
+    expect(mayReflectSky(withNode)).toBe(true)
+    expect(mayReflectSky(null)).toBe(true)
   })
 })
 

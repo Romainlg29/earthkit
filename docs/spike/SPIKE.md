@@ -1496,6 +1496,30 @@ copies with credit but not changed ones. So `earthkit-stars-catalogue` writes th
 sky's (log10 N grows 0.5 a magnitude, 9 000 to 6.5), denser within a quarter of the sine of galactic latitude, and B − V
 from two Gaussians (hot stars near 0, giants near 1.1). The playground's example carries the 93 stars to magnitude 2.5, well-known almanac values rather than a copy of a catalogue.
 
+### The real Moon (`@earthkit/moon`)
+
+The atmosphere's own Moon is placed to about 0.3° and is a grey Lommel-Seeliger sphere. `@earthkit/moon` sets two slots
+of the night sky: `moonEphemeris` (where the Moon is, in ECEF kilometres) and `moonSurface` (its reflectance as a TSL node
+of the normal, the sun and view directions and the pixel's footprint on the disk). A new surface bumps `nightSky.revision`,
+which rebuilds the sky's shader in the background; the ephemeris is read on the CPU only.
+
+- TT − UTC is fixed at 69.184 s (2017 on), and the Moon moves 0.55″ a second, so earlier dates drift: about 6″ in
+  1992, 13″ in 1975, 22″ in 1950.
+- Position: ERFA's `moon98` (Meeus ch. 47 with Simon et al. 1994's arguments, BSD-3), 2.9″ RMS and 18.3″ at worst against
+  ELP/MPP02 from 1950 to 2100. Matches pyerfa to 0.01″ and 1 m, and Meeus' example 47.a. Its mean ecliptic of date is
+  turned to the GCRS with the Fukushima-Williams angles (Rz(−γ) Rx(−φ) Rz(ψ)), then to ECEF by `@earthkit/stars`'
+  celestial-to-terrestrial matrix (within 0.05″ of `c2t06a`). The night sky's parallax from the camera stays as it was.
+- Orientation: the IAU WGCCRE 2015 rotation model (pole and prime meridian with the E1 to E13 terms), giving Meeus' example
+  53.a's libration within 0.05°. The shader gets one matrix, ECEF to the Moon's body frame (orientation × C2Tᵀ), and
+  turns the disk's normal by it to read the map.
+- Surface: Lommel-Seeliger, the albedo from the app's equirectangular map, divided by the map's mean (its last mip level, not area-weighted: a few percent),
+  so the full Moon keeps its geometric albedo whatever the map's exposure. The mip level comes from the pixel's footprint,
+  given explicitly, because the lookup sits in a branch where derivatives are undefined. Without a map, fractal noise.
+- Earthshine: the Earth as a Lambert sphere of geometric albedo 0.37 seen from the Moon at its phase, times
+  (R_Earth / distance)²: about 1e-4 of sunlight at new Moon, 0 at full. Computed on the CPU each frame from the sun's direction.
+
+No map ships: NASA's CGI Moon Kit (LRO camera mosaic) states no licence on its page.
+
 ### Airglow
 
 `NightSky.getAirglowRadiance` is the zenith brightness times the length of the ray inside the emitting shell over the
@@ -1518,9 +1542,12 @@ whole globe from orbit). Beyond, no shadow. A shadow registered or removed chang
 compiled in the background while the map keeps its last content.
 
 It is drawn again when what it holds changed (`DrawnValues`): a shadow's `revision` (the clouds': 2 m of drift, a
-setting, the fade to the flat map), the sun by 1e-4 rad (held until then, so the snapped centres stand still), a texel of
-camera movement in either cascade, or their extents; 30 frames after the last draw at the latest. A shadow without a
-`revision` is drawn every frame. With a 10 m/s wind that is about 5 draws a second instead of 60.
+setting, the fade to the flat map), the sun by 1e-4 rad (held until then, so the snapped centres stand still), camera
+movement of a sixteenth of a cascade's half width (`RECENTRE_SHARE`: the readers use the placement drawn, so the camera only
+sits a little off centre), or their extents; 30 frames after the last draw at the latest. A shadow without a `revision` is
+drawn every frame. With a 10 m/s wind that is about 5 draws a second instead of 60. Following each texel instead (31 m in
+the near cascade at the least) drew it on most frames of a pan; on SwiftShader, at 60 simulated frames a second, panning
+at 55 m a frame, 0.19 draws a frame became 0.04, and each draw cost half a frame there.
 
 ### Object shadows
 
@@ -1552,7 +1579,11 @@ that point. A reflection elsewhere reads it where its mirror ray meets the lowes
 height, along its own direction. Rays that look below the point's horizon read the horizon. A layer registered or
 removed changes no shader but the map's own pass, compiled in the background while the map keeps its last content. It is
 drawn again like the sun shadow map: a layer's `revision`, the sun, the ground point by 0.5 % of the layer's height, or
-the light and the air (`AtmosphereContext.followLight`).
+the light and the air (`AtmosphereContext.followLight`); and only in a frame that draws a reader. Each read
+(`SkyLayerMap.radiance`) is a node that, before the frame's first object drawn with it, draws the map if `update` found it
+stale, from within the render as the object shadows are; a material whose roughness is a number at or above the mirror's
+range (`mayReflectSky`) does not count, as its shader skips the read. Drawn on every frame of a pan before (the ground
+point moves by more than 50 m), it was 18 % of the GPU time of a cloudy view with nothing glossy on SwiftShader.
 
 ## Atmosphere and @aeronautic effects
 

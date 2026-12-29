@@ -27,7 +27,8 @@
     "skills",
     "README.md",
     "CHANGELOG.md",
-    "LICENSE"
+    "LICENSE",
+    "LICENSE-ERFA"
   ],
   "exports": {
     ".": {

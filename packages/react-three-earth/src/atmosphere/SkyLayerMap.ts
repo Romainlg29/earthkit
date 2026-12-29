@@ -1,8 +1,8 @@
-import { HalfFloatType, RenderTarget, RGBAFormat, Vector3, type Camera } from 'three'
+import { HalfFloatType, RenderTarget, RGBAFormat, Vector3, type Camera, type Material } from 'three'
 import { abs, dot, float, Fn, max, normalize, select, sqrt, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl'
-import type { Node, NodeMaterial, QuadMesh, Renderer, UniformNode } from 'three/webgpu'
+import { Node, NodeUpdateType, RendererUtils, type NodeFrame, type NodeMaterial, type QuadMesh, type Renderer, type UniformNode } from 'three/webgpu'
 
-import { compileInBackground } from '../core/backgroundCompilation.js'
+import { backgroundDrawsSkipped, compileInBackground } from '../core/backgroundCompilation.js'
 import type { SkyLayerRegistry } from '../plugins/skyLayers.js'
 import type { AtmosphereMapView } from './SunShadowMap.js'
 import { LENGTH_UNIT_METERS } from './AtmosphereModel.js'
@@ -31,7 +31,8 @@ const scratchReference = /*#__PURE__*/ new Vector3()
  * The sky layers (`earth.skyLayers`: clouds) as seen from the ground under the camera, in every direction, as a texture
  * that the sky's reflections sample (a sea's), so that a layer registered or removed changes no shader but this map's own
  * pass. Reflections read it where their mirror ray meets the lowest layer, so the clouds mirror where they stand. Call
- * `update` every frame: it draws when a layer, its light or the camera's ground changed. Layout: SPIKE.md, "Sky layer map".
+ * `update` every frame: the map is drawn when a layer, its light or the camera's ground changed, and only in a frame that
+ * draws something reading it (`radiance`). Layout: SPIKE.md, "Sky layer map".
  *
  * @example
  * ```ts
@@ -48,8 +49,10 @@ const scratchReference = /*#__PURE__*/ new Vector3()
  * // Made once: its fields follow the camera (set `altitudeKilometers` as the camera moves) and the sun that lights the layers.
  * const view: AtmosphereMapView = { cameraPositionMeters: camera.position, sunDirection: new Vector3(0, 0, 1), altitudeKilometers: 0.1 }
  *
- * // Each frame: draws the layers the plugins registered, as seen from the ground under the camera, when they changed.
+ * // Each frame: follows the layers the plugins registered, as seen from the ground under the camera. Materials that read
+ * // `radiance` draw the map when it changed; an app that samples `map.target` itself draws it after `update`.
  * map.update(renderer, camera, earth.skyLayers, view)
+ * map.drawForReader(renderer)
  * map.dispose()
  * ```
  */
@@ -83,6 +86,14 @@ export class SkyLayerMap {
   protected built = false
   /** What the map's content was drawn from. */
   protected readonly drawnFrom = new DrawnValues()
+  /** Whether this frame's `update` found the map stale: it is drawn when the first reader is (`drawForReader`). */
+  protected staleThisFrame = false
+  /** What this frame's `update` was given, for the draw a reader asks for. */
+  protected frameRenderer: Renderer | null = null
+  protected frameCamera: Camera | null = null
+  protected frameLayerKilometers: number | null = null
+  /** The renderer's state around a draw from within a render (`drawForReader`): the outer render's filters stay out of it. */
+  protected readonly rendererState = {} as RendererUtils.RendererState
 
   /** @param ellipsoidRadiiMeters The ellipsoid's semi-axes (x, y, z). */
   constructor(ellipsoidRadiiMeters: Vector3) {
@@ -97,15 +108,17 @@ export class SkyLayerMap {
   }
 
   /**
-   * Draws the registered layers, with the scene's `camera`, as seen from the ground under the camera in `view`, unless the
-   * map already holds them (`SkyLayerDefinition.revision`). Rebuilds the pass, in the background, after the registry
-   * changed. Call once per frame, before the scene renders.
+   * Follows the registered layers, with the scene's `camera`, as seen from the ground under the camera in `view`. The map
+   * is drawn again, unless it already holds them (`SkyLayerDefinition.revision`), when something that reads it is drawn
+   * this frame: before it, from within the render. Rebuilds the pass, in the background, after the registry changed. Call
+   * once per frame, before the scene renders.
    *
    * @hot
    */
   update(renderer: Renderer, camera: Camera, registry: SkyLayerRegistry | null, view: AtmosphereMapView): void {
     const { cameraPositionMeters, altitudeKilometers } = view
 
+    this.staleThisFrame = false
     if (registry === null || registry.size === 0) {
       this.active.value = 0
       this.drawnFrom.invalidate()
@@ -118,26 +131,58 @@ export class SkyLayerMap {
     this.place(cameraPositionMeters, altitudeKilometers)
     const layerKilometers = registry.altitudeKilometers()
 
-    if (!this.needsDrawing(registry, view, layerKilometers)) return
+    this.staleThisFrame = this.needsDrawing(registry, view, layerKilometers)
+    this.frameRenderer = renderer
+    this.frameCamera = camera
+    this.frameLayerKilometers = layerKilometers
+  }
 
-    drawMap(renderer, this.target, this.quad, camera)
+  /**
+   * Draws the map now if this frame's `update` found it stale and `renderer` is the one it was given: called by the first
+   * reader drawn after each `update` (`radiance`), or by an app that samples `target` itself. True once nothing is left
+   * to draw until the next `update`, including while the pass compiles (the map then keeps its last content).
+   *
+   * @hot
+   */
+  drawForReader(renderer: Renderer | null): boolean {
+    if (!this.staleThisFrame) return true
+
+    const camera = this.frameCamera
+
+    if (renderer !== this.frameRenderer || renderer === null || camera === null) return false
+
+    this.staleThisFrame = false
+    const skipped = backgroundDrawsSkipped()
+    // Called from within a render: its object filter, MRT or opaque-only setting would leave the quad out.
+    const state = RendererUtils.resetRendererState(renderer, this.rendererState)
+
+    try {
+      drawMap(renderer, this.target, this.quad, camera)
+    } finally {
+      RendererUtils.restoreRendererState(renderer, state)
+    }
 
     // Shown once the pass for the current layers has drawn; a change keeps the last ones shown, as they were, until then.
-    if (this.built) {
-      this.east.value.copy(this.passEast.value)
-      this.north.value.copy(this.passNorth.value)
-      this.up.value.copy(this.passUp.value)
-      this.origin.value.copy(this.passOrigin.value)
-      this.parallax.value = layerKilometers === null ? 0 : 1
-      if (layerKilometers !== null) {
-        const radii = this.radiiKilometers
+    // A draw skipped while the quad's pipeline compiles for this render's context leaves the map stale.
+    if (!this.built || backgroundDrawsSkipped() !== skipped) return true
 
-        this.inverseLayerRadii.value.set(1 / (radii.x + layerKilometers), 1 / (radii.y + layerKilometers), 1 / (radii.z + layerKilometers))
-      }
+    const layerKilometers = this.frameLayerKilometers
 
-      this.active.value = 1
-      this.drawnFrom.drawn()
+    this.east.value.copy(this.passEast.value)
+    this.north.value.copy(this.passNorth.value)
+    this.up.value.copy(this.passUp.value)
+    this.origin.value.copy(this.passOrigin.value)
+    this.parallax.value = layerKilometers === null ? 0 : 1
+    if (layerKilometers !== null) {
+      const radii = this.radiiKilometers
+
+      this.inverseLayerRadii.value.set(1 / (radii.x + layerKilometers), 1 / (radii.y + layerKilometers), 1 / (radii.z + layerKilometers))
     }
+
+    this.active.value = 1
+    this.drawnFrom.drawn()
+
+    return true
   }
 
   /** Whether the layers, their light or the ground point differ from what the map holds. @hot */
@@ -163,10 +208,11 @@ export class SkyLayerMap {
   /**
    * The layers seen from `positionKilometers` (ECEF) along `direction` (unit, ECEF axes): premultiplied light (rgb) and
    * transmittance (a), to compose over the sky as `sky * a + rgb`. Read it only while `active` is 1. Samples without
-   * derivatives, so it may be read in non-uniform control flow.
+   * derivatives, so it may be read in non-uniform control flow. Drawing a material that reads it has the map drawn first,
+   * when stale; `readsFor` leaves out the materials whose reading is skipped at run time (a rough surface).
    */
-  radiance(positionKilometers: Node<'vec3'>, direction: Node<'vec3'>): Node<'vec4'> {
-    return Fn(() => {
+  radiance(positionKilometers: Node<'vec3'>, direction: Node<'vec3'>, readsFor?: (material: Material | null) => boolean): Node<'vec4'> {
+    const sample = Fn(() => {
       // Where the ray leaves the ellipsoid at the layer's height (scaled to a unit sphere: the far root, from beneath it),
       // seen from the ground point. Without a height, the ray's own direction.
       const scaledOrigin = positionKilometers.mul(this.inverseLayerRadii).toConst()
@@ -187,6 +233,8 @@ export class SkyLayerMap {
 
       return texture(this.target.texture, hemiOctahedralCoordinate(local)).level(float(0))
     })() as unknown as Node<'vec4'>
+
+    return new SkyLayerMapReadNode(this, sample, readsFor) as unknown as Node<'vec4'>
   }
 
   dispose(): void {
@@ -249,4 +297,31 @@ const hemiOctahedralDirection = (coordinate: Node<'vec2'>): Node<'vec3'> => {
   const z = float(1).sub(abs(folded.x)).sub(abs(folded.y))
 
   return vec3(folded, max(z, LOWEST_ELEVATION_SINE)) as unknown as Node<'vec3'>
+}
+
+/**
+ * A read of the sky layer map: `sample`, and before each render's first object drawn with it (whose material `readsFor`
+ * accepts), the map drawn if stale (`SkyLayerMap.drawForReader`).
+ */
+class SkyLayerMapReadNode extends Node {
+  constructor(
+    readonly map: SkyLayerMap,
+    readonly sample: Node<'vec4'>,
+    readonly readsFor: ((material: Material | null) => boolean) | undefined,
+  ) {
+    super('vec4')
+    // Per render, not per frame: three counts frames in its own animation loop, and an app may update and render several times in one.
+    this.updateBeforeType = NodeUpdateType.RENDER
+  }
+
+  override setup(): Node {
+    return this.sample as unknown as Node
+  }
+
+  /** False when this object neither drew the map nor needed to (a matte material, another renderer): the next one drawn with it asks again. @hot */
+  override updateBefore(frame: NodeFrame): boolean {
+    if (this.readsFor !== undefined && !this.readsFor(frame.material as Material | null)) return false
+
+    return this.map.drawForReader(frame.renderer as Renderer | null)
+  }
 }

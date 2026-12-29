@@ -53,6 +53,12 @@ instead.
   reads the terrain around each tracked body into patches of heights in a local frame (x east, y north, z up) and reads
   them again as tiles or terrain edits change; the engine sits behind `GroundPhysics` (`src/rapier.ts` for Rapier, whose
   module the app passes in). Ships its skill in `packages/physics/skills/`.
+- `packages/stars`: `@earthkit/stars`, the real stars as a plugin on the public API: a catalogue's stars at their apparent
+  places of date (`src/astrometry.ts`: precession, nutation, the Earth's rotation, aberration) set as the night sky's
+  `starField`. Ships no star data (`scripts/build-catalogue.mjs` writes a file from one the app obtains). Ships its skill.
+- `packages/moon`: `@earthkit/moon`, the real Moon as a plugin on the public API: ERFA's `moon98` (`src/moonEphemeris.ts`)
+  and the IAU rotation model (`src/moonOrientation.ts`) set as the night sky's `moonEphemeris` and `moonSurface`, with the
+  app's map and earthshine. Ships no map. Ships its skill in `packages/moon/skills/`.
 - `packages/clouds`: `@earthkit/clouds`, a global cloud layer as a plugin on the public API (a `radiance` render pass that
   meets a shell over the ellipsoid per pixel): procedural coverage from fractal noise by default, lit and hazed by the
   atmosphere. Ships its skill in `packages/clouds/skills/`.

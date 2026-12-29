@@ -202,4 +202,4 @@ applyAberration(polaris, getEarthVelocity(date, new Vector3())).applyMatrix3(get
 
 - The night sky shows the real constellations, turning through the night, at `earth.date`.
 - `earth.inspect().plugins['@earthkit/stars']` lists the stars drawn.
-- `atmosphere.store.getState().starFieldRevision` changed once when the plugin was installed (the sky's shader rebuilt).
+- `atmosphere.store.getState().nightSkyRevision` changed once when the plugin was installed (the sky's shader rebuilt).

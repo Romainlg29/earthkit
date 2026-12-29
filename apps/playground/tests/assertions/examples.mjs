@@ -10,6 +10,12 @@ const starExpectations = result => [
   ],
 ]
 
+const moonExpectations = result => [
+  ['the plugin places the Moon on screen, a disk over 50 pixels wide', result.placed !== null && result.placed.radius > 25],
+  ['the full Moon is bright where the plugin places it, the sky dark around it', result.centre > 300 && result.outside < 40],
+  ['the Moon is 357,500 km away at perigee', Math.abs((result.inspection?.distanceKilometers ?? 0) - 357_529) < 5],
+]
+
 /** check name → assertions on its result, each [description, passes]. */
 export const EXPECTATIONS = {
   // Gallery examples (`?example=<name>`, src/examples/) on the fixtures.
@@ -33,6 +39,8 @@ export const EXPECTATIONS = {
   'gallery example, city': result => [['buildings stand in 3D', result.buildings > 10]],
   'stars example, webgpu': result => starExpectations(result),
   'stars example, webgl2': result => starExpectations(result),
+  'moon example, webgpu': result => moonExpectations(result),
+  'moon example, webgl2': result => moonExpectations(result),
 
   'gallery example, labels': result => [
     ['names in Arabic, Hebrew, Hindi and Thai show', ['القاهرة', 'תל אביב', 'नई दिल्ली', 'ถนนสุขุมวิท'].every(name => result.labels.includes(name))],

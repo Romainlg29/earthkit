@@ -225,6 +225,9 @@ importers:
       '@earthkit/measure':
         specifier: workspace:*
         version: link:../../packages/measure
+      '@earthkit/moon':
+        specifier: workspace:*
+        version: link:../../packages/moon
       '@earthkit/physics':
         specifier: workspace:*
         version: link:../../packages/physics
@@ -683,6 +686,39 @@ importers:
       '@types/react-dom':
         specifier: ^19.3.0
         version: 19.3.0(@types/react@19.3.0)
+      '@types/three':
+        specifier: ^0.187.0
+        version: 0.187.0
+      react:
+        specifier: ~19.3.1
+        version: 19.3.1
+      three:
+        specifier: 0.187.0
+        version: 0.187.0
+      tsdown:
+        specifier: ^0.23.7
+        version: 0.23.7(oxc-resolver@11.25.0)(tsrs@7.1.0)(typescript@7.0.2)
+      vitest:
+        specifier: ^5.1.1
+        version: 5.1.1(@types/node@26.6.6)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
+  packages/moon:
+    devDependencies:
+      '@earthkit/globe':
+        specifier: workspace:*
+        version: link:../react-three-earth
+      '@earthkit/stars':
+        specifier: workspace:*
+        version: link:../stars
+      '@react-three/fiber':
+        specifier: 10.0.0-alpha.6
+        version: 10.0.0-alpha.6(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0)
+      '@types/node':
+        specifier: ^26.6.6
+        version: 26.6.6
+      '@types/react':
+        specifier: ^19.3.0
+        version: 19.3.0
       '@types/three':
         specifier: ^0.187.0
         version: 0.187.0

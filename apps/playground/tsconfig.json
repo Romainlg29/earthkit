@@ -63,7 +63,9 @@
       "@earthkit/baked-atmosphere": ["../../packages/baked-atmosphere/src/index.ts"],
       "@earthkit/postprocessing/react": ["../../packages/postprocessing/src/react/index.tsx"],
       "@earthkit/stars": ["../../packages/stars/src/index.ts"],
-      "@earthkit/stars/react": ["../../packages/stars/src/react/index.tsx"]
+      "@earthkit/stars/react": ["../../packages/stars/src/react/index.tsx"],
+      "@earthkit/moon": ["../../packages/moon/src/index.ts"],
+      "@earthkit/moon/react": ["../../packages/moon/src/react/index.tsx"]
     }
   },
   "include": [

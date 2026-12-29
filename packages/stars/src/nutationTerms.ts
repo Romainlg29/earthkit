@@ -2,7 +2,7 @@
  * The IAU 2000B nutation series (McCarthy & Luzum 2003): 77 luni-solar terms, about 1 milliarcsecond from IAU 2000A
  * between 1995 and 2050. Each row: the multiples of the Delaunay arguments l, l', F, D, Ω, then the longitude's sine,
  * t × sine and cosine coefficients and the obliquity's cosine, t × cosine and sine coefficients, in 0.1 microarcseconds.
- * Values from ERFA's `nut00b.c` (BSD-3-Clause, derived from the IAU's SOFA).
+ * Values from ERFA's `nut00b.c` (BSD-3-Clause, derived from the IAU's SOFA; its notice is in LICENSE-ERFA).
  */
 export const NUTATION_2000B_TERMS: Float64Array = /*#__PURE__*/ new Float64Array([
   0, 0, 0, 0, 1, -172064161, -174666, 33386, 92052331, 9086, 15377, 0, 0, 2, -2, 2, -13170906, -1675, -13696, 5730336, -3015, -4587, 0, 0, 2, 0, 2, -2276413,
