@@ -376,3 +376,53 @@ return {
   await page.close()
   results.push({ check: `stars example, ${label}`, pixels, ...brightness, inspection, errors })
 }
+
+/**
+ * The real Moon (`?example=moon&telescope`): a full Moon high over the fixture hills on Christmas 2026, through a 1.5°
+ * field of view. The disk must be bright where the plugin places it and the sky dark a disk's width away; on WebGL2 too.
+ */
+export const moonExample = async (query = '', label = 'webgpu') => {
+  const { page, errors } = await open(`/?fixtures&example=moon&details=0&telescope&date=2026-12-25T07:00:00Z${query}`)
+
+  await page.waitForFunction(
+    () => window.earth?.atmosphere?.store.getState().ready === true && window.earth.atmosphere.context.nightSky.moonSurface !== null,
+    null,
+    { timeout: 120_000 },
+  )
+  // The sky's shader builds again with the Moon's surface in it, in the background.
+  await page.waitForTimeout(10_000)
+  const placed = await page.evaluate(() => {
+    const earth = window.earth
+    const moon = [...earth.plugins].find(plugin => plugin.name === '@earthkit/moon')
+    const camera = earth.lastCamera
+    const point = moon.position.clone().multiplyScalar(1000).project(camera)
+    const radians = Math.asin(1737.4 / moon.position.length())
+    const pixels = (Math.tan(radians) / Math.tan((camera.fov * Math.PI) / 360)) * (innerHeight / 2)
+
+    return point.z > 1 ? null : { x: Math.round((point.x * 0.5 + 0.5) * innerWidth), y: Math.round((-point.y * 0.5 + 0.5) * innerHeight), radius: pixels }
+  })
+  const png = await page.screenshot()
+
+  writeFileSync(new URL(`example-moon-${label}.png`, OUT), png)
+  const brightness = await analyse(
+    page,
+    png,
+    `
+const placed = ${JSON.stringify(placed)}
+if (placed === null) return { centre: null, outside: null }
+const luminance = (x, y) => { const i = (y * width + x) * 4; return px[i] + px[i + 1] + px[i + 2] }
+let centre = 0, outside = 0
+// The mean over the inner half of the disk, against a ring at twice its radius.
+for (let angle = 0; angle < 32; angle++) {
+  const c = Math.cos(angle * Math.PI / 16), s = Math.sin(angle * Math.PI / 16)
+  centre += luminance(Math.round(placed.x + 0.4 * placed.radius * c), Math.round(placed.y + 0.4 * placed.radius * s)) / 32
+  outside += luminance(Math.round(placed.x + 2 * placed.radius * c), Math.round(placed.y + 2 * placed.radius * s)) / 32
+}
+return { centre, outside }
+`,
+  )
+  const inspection = await page.evaluate(() => window.earth.inspect().plugins['@earthkit/moon']?.details ?? null)
+
+  await page.close()
+  results.push({ check: `moon example, ${label}`, placed, ...brightness, inspection, errors })
+}

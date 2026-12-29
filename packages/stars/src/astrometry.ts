@@ -217,18 +217,33 @@ const precessionScratch: RowMatrix = /*#__PURE__*/ new Float64Array(9)
 const intermediateScratch: RowMatrix = /*#__PURE__*/ new Float64Array(9)
 const nutationScratch: Nutation = { longitudeRadians: 0, obliquityRadians: 0 }
 
-/** Fills `matrix` with the bias, precession and nutation (GCRS to the true equator and equinox of date). */
-const fillPrecessionNutation = (centuries: number, matrix: RowMatrix): RowMatrix => {
-  // Fukushima-Williams angles of the IAU 2006 precession, frame bias included (SOFA's pfw06).
-  const gamma =
+/** The Fukushima-Williams angles of the IAU 2006 precession, frame bias included (SOFA's pfw06), radians. */
+interface PrecessionAngles {
+  gamma: number
+  phi: number
+  psi: number
+}
+
+const anglesScratch: PrecessionAngles = { gamma: 0, phi: 0, psi: 0 }
+
+/** @hot */
+const fillPrecessionAngles = (centuries: number, target: PrecessionAngles): PrecessionAngles => {
+  target.gamma =
     (-0.052928 + (10.556378 + (0.4932044 + (-0.00031238 + (-0.000002788 + 0.000000026 * centuries) * centuries) * centuries) * centuries) * centuries) *
     ARCSECONDS_TO_RADIANS
-  const phi =
+  target.phi =
     (84_381.412819 + (-46.811016 + (0.0511268 + (0.00053289 + (-0.00000044 - 0.0000000176 * centuries) * centuries) * centuries) * centuries) * centuries) *
     ARCSECONDS_TO_RADIANS
-  const psi =
+  target.psi =
     (-0.041775 + (5038.481484 + (1.5584175 + (-0.00018522 + (-0.000026452 - 0.0000000148 * centuries) * centuries) * centuries) * centuries) * centuries) *
     ARCSECONDS_TO_RADIANS
+
+  return target
+}
+
+/** Fills `matrix` with the bias, precession and nutation (GCRS to the true equator and equinox of date). */
+const fillPrecessionNutation = (centuries: number, matrix: RowMatrix): RowMatrix => {
+  const { gamma, phi, psi } = fillPrecessionAngles(centuries, anglesScratch)
   const nutation = getNutation(centuries, nutationScratch)
 
   setIdentity(matrix)
@@ -238,6 +253,35 @@ const fillPrecessionNutation = (centuries: number, matrix: RowMatrix): RowMatrix
   rotateX(-(getMeanObliquity(centuries) + nutation.obliquityRadians), matrix)
 
   return matrix
+}
+
+const eclipticScratch: RowMatrix = /*#__PURE__*/ new Float64Array(9)
+
+/**
+ * The rotation from the mean ecliptic and equinox of date (the frame of lunar and planetary theories such as Meeus') to
+ * the celestial reference frame (GCRS): IAU 2006 precession and frame bias, without nutation. Writes into `target`.
+ *
+ * @example
+ * ```ts
+ * import { getMeanEclipticToCelestialMatrix } from '@earthkit/stars'
+ * import { Matrix3, Vector3 } from 'three'
+ *
+ * // A body at ecliptic longitude 90°, latitude 0, of date, in the GCRS.
+ * const direction = new Vector3(0, 1, 0).applyMatrix3(getMeanEclipticToCelestialMatrix(new Date(), new Matrix3()))
+ * ```
+ *
+ * @hot
+ */
+export const getMeanEclipticToCelestialMatrix = (date: Date, target: Matrix3): Matrix3 => {
+  const { gamma, phi, psi } = fillPrecessionAngles(getTerrestrialDaysSinceJ2000(date) / DAYS_PER_JULIAN_CENTURY, anglesScratch)
+
+  // SOFA's moon98: Rz(−γ) Rx(−φ) Rz(ψ), from the ecliptic of date back to the GCRS.
+  setIdentity(eclipticScratch)
+  rotateZ(psi, eclipticScratch)
+  rotateX(-phi, eclipticScratch)
+  rotateZ(-gamma, eclipticScratch)
+
+  return toMatrix3(eclipticScratch, target)
 }
 
 /**

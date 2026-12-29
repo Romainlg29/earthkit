@@ -1496,6 +1496,28 @@ copies with credit but not changed ones. So `earthkit-stars-catalogue` writes th
 sky's (log10 N grows 0.5 a magnitude, 9 000 to 6.5), denser within a quarter of the sine of galactic latitude, and B − V
 from two Gaussians (hot stars near 0, giants near 1.1). The playground's example carries the 93 stars to magnitude 2.5, well-known almanac values rather than a copy of a catalogue.
 
+### The real Moon (`@earthkit/moon`)
+
+The atmosphere's own Moon is placed to about 0.3° and is a grey Lommel-Seeliger sphere. `@earthkit/moon` sets two slots
+of the night sky: `moonEphemeris` (where the Moon is, in ECEF kilometres) and `moonSurface` (its reflectance as a TSL node
+of the normal, the sun and view directions and the pixel's footprint on the disk). Both bump `nightSky.revision`, which
+rebuilds the sky's shader in the background.
+
+- Position: ERFA's `moon98` (Meeus ch. 47 with Simon et al. 1994's arguments, BSD-3), 2.9″ RMS and 18.3″ at worst against
+  ELP/MPP02 from 1950 to 2100. Matches pyerfa to 0.01″ and 1 m, and Meeus' example 47.a. Its mean ecliptic of date is
+  turned to the GCRS with the Fukushima-Williams angles (Rz(−γ) Rx(−φ) Rz(ψ)), then to ECEF by `@earthkit/stars`'
+  celestial-to-terrestrial matrix (within 0.05″ of `c2t06a`). The night sky's parallax from the camera stays as it was.
+- Orientation: the IAU WGCCRE 2015 rotation model (pole and prime meridian with the E1 to E13 terms), giving Meeus' example
+  53.a's libration within 0.05°. The shader gets one matrix, ECEF to the Moon's body frame (orientation × C2Tᵀ), and
+  turns the disk's normal by it to read the map.
+- Surface: Lommel-Seeliger, the albedo from the app's equirectangular map, divided by the map's mean (its last mip level),
+  so the full Moon keeps its geometric albedo whatever the map's exposure. The mip level comes from the pixel's footprint,
+  given explicitly, because the lookup sits in a branch where derivatives are undefined. Without a map, fractal noise.
+- Earthshine: the Earth as a Lambert sphere of geometric albedo 0.37 seen from the Moon at its phase, times
+  (R_Earth / distance)²: about 1e-4 of sunlight at new Moon, 0 at full. Computed on the CPU each frame from the sun's direction.
+
+No map ships: NASA's CGI Moon Kit (LRO camera mosaic) states no licence on its page.
+
 ### Airglow
 
 `NightSky.getAirglowRadiance` is the zenith brightness times the length of the ray inside the emitting shell over the

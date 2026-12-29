@@ -39,6 +39,7 @@ import { TerrainEditsExample } from './examples/TerrainEditsExample'
 import { TerrainExample } from './examples/TerrainExample'
 import { SourcesExample } from './examples/SourcesExample'
 import { TracksExample } from './examples/TracksExample'
+import { MoonExample } from './examples/MoonExample'
 import { StarsExample } from './examples/StarsExample'
 import { WorldLabelsExample } from './examples/WorldLabelsExample'
 import { MapDemo } from './MapDemo'
@@ -93,6 +94,7 @@ const examples = {
   rivers: RiversExample,
   night: NightExample,
   stars: StarsExample,
+  moon: MoonExample,
   weather: WeatherExample,
   performance: PerformanceExample,
   loading: LoadingExample,

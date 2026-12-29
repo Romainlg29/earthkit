@@ -7,6 +7,7 @@ import {
   afterburnerExample,
   embeddedExample,
   starsExample,
+  moonExample,
 } from './examplesTools.mjs'
 
 import { physicsExample } from './examplesPhysics.mjs'
@@ -22,4 +23,6 @@ export const LIST_GALLERY = [
   ['examples/embedded', embeddedExample],
   ['examples/stars', () => starsExample()],
   ['examples/stars-webgl2', () => starsExample('&webgl', 'webgl2')],
+  ['examples/moon', () => moonExample()],
+  ['examples/moon-webgl2', () => moonExample('&webgl', 'webgl2')],
 ]

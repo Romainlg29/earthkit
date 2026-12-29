@@ -82,7 +82,7 @@ describe('Atmosphere.store, render pipeline rebuilds', () => {
 
     atmosphere.context.nightSky.starField = field
     expect(invalidate).toHaveBeenCalledTimes(1)
-    expect(atmosphere.store.getState().starFieldRevision).toBe(1)
+    expect(atmosphere.store.getState().nightSkyRevision).toBe(1)
     atmosphere.context.nightSky.starField = field
     expect(invalidate).toHaveBeenCalledTimes(1)
     atmosphere.context.nightSky.starField = null

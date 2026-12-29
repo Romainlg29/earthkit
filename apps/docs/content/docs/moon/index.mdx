@@ -1,0 +1,26 @@
+---
+title: Overview
+description: 'The real Moon.'
+---
+
+The real Moon in the atmosphere's sky, in place of its plain one: at its place for the map's date to a few arcseconds (ERFA's `moon98`, IAU 2006 precession, IAU 2000B nutation and the Earth rotation angle, seen from the camera), turned by its libration, with a map of its surface and earthshine on its night side. See it in the [playground](https://romainlg29.github.io/earthkit/playground/?example=moon&telescope).
+
+## Installation
+
+```sh
+pnpm add @earthkit/moon @earthkit/stars
+```
+
+It needs `@earthkit/globe` and the same three.js and React Three Fiber versions: see [Installation](../globe/start/installation.mdx). No map ships: the app serves an equirectangular map of the Moon it may use (NASA's CGI Moon Kit, for one, under its terms) and passes it with `useMoonMap`; without one the Moon has a made-up surface.
+
+## Entry points
+
+| Import | What it holds |
+| --- | --- |
+| `@earthkit/moon` | The `Moon` plugin, the ephemeris and the orientation, for vanilla three.js and React alike. |
+| `@earthkit/moon/react` | `<Moon>` and `useMoonMap`. |
+
+## Next
+
+- [The real Moon](./guides/show-moon.md): the setup and the patterns, from the skill an agent reads.
+- [Reference](./reference/core.md): every export.

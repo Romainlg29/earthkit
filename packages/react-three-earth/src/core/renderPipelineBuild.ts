@@ -112,7 +112,7 @@ export class PipelineBuild {
     if (atmosphere === null) return input
 
     // The options it reads when built: one changed since builds it again.
-    const variant = `${atmosphere.aerialPerspectiveVolume}:${atmosphere.lightShafts}:${atmosphere.store.getState().starFieldRevision}`
+    const variant = `${atmosphere.aerialPerspectiveVolume}:${atmosphere.lightShafts}:${atmosphere.store.getState().nightSkyRevision}`
     const built = this.reuse(AERIAL_PERSPECTIVE_STEP, input, variant)
 
     if (built !== null) return built.output

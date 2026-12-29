@@ -143,7 +143,7 @@ drawn as a dark-adapted eye sees them (far brighter than their physical light, w
 exposure) and fade out as the sky behind them brightens. They are procedural by default; pass a star map to draw a
 real sky instead: an equirectangular texture in right ascension and declination, loaded by the app, in the NASA SVS
 star map orientation (right ascension 0 at the centre, increasing to the left, north at the top). The stars and the airglow are
-drawn while `<AtmosphereStars />` is mounted; without it the night sky shows only the Moon. For the real stars at their places of date, `@earthkit/stars` (`show-stars` skill) sets a star field (`nightSky.starField`) in place of the procedural stars or the star map.
+drawn while `<AtmosphereStars />` is mounted; without it the night sky shows only the Moon. For the real stars at their places of date, `@earthkit/stars` (`show-stars` skill) sets a star field (`nightSky.starField`) in place of the procedural stars or the star map. For the Moon to a few arcseconds, turned by its libration with a map of its surface and lit by earthshine, `@earthkit/moon` (`show-moon` skill) sets `nightSky.moonEphemeris` and `nightSky.moonSurface`.
 
 ```tsx
 import { Atmosphere, AtmosphereStars } from '@earthkit/globe/react'
