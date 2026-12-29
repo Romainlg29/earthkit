@@ -157,8 +157,20 @@ export class CloudShading {
 
   /** How far from the camera the clouds are volumetric, kilometres: 0 until the noise is ready, and for a flat sheet. */
   readonly volumeRangeKilometers = uniform(0)
-  /** Sets `volumeRangeKilometers`, at once or faded as `'auto'` steps. */
-  readonly volumeReach = new CloudVolumeReach(this.volumeRangeKilometers)
+  /**
+   * How far from the camera the clouds keep the volume's look, kilometres: never less than `volumeRangeKilometers`, and its full reach
+   * once its noise is ready, also while `'auto'` draws without it (the near layer, `findNearLayer`, shows its clouds then).
+   */
+  readonly volumeLookKilometers = uniform(0)
+
+  /** Sets `volumeRangeKilometers`, at once or faded as `'auto'` steps, and `volumeLookKilometers`. */
+  readonly volumeReach = new CloudVolumeReach(this.volumeRangeKilometers, this.volumeLookKilometers)
+
+  /**
+   * Whether the near layer stands in for the volume when `'auto'` gives it up, read when a shader is built: only with `'auto'` (`Clouds` sets
+   * it), and never for a field of placed storms, which keeps its own far layer.
+   */
+  drawsNearLayer = true
 
   /** The extinction of the densest cloud in the volume, per kilometre: its optical depth through the layer's thickness. */
   readonly volumeExtinction = uniform(1)
@@ -317,11 +329,11 @@ export class CloudShading {
   }
 
   /**
-   * How much the far layer counts at `distanceKilometers` from the camera: 0 within the volume,
-   * rising to 1 over its last `CLOUD_VOLUME_FADE_SHARE`; the volume counts the rest.
+   * How much the far layer counts at `distanceKilometers` from the camera: 0 within the volume's look (`volumeLookKilometers`),
+   * rising to 1 over its last `CLOUD_VOLUME_FADE_SHARE`; the volume, or the near layer that stands in for it, counts the rest.
    */
   farWeight(distanceKilometers: Node<'float'>): Node<'float'> {
-    const range = this.volumeRangeKilometers
+    const range = this.volumeLookKilometers
     const share = saturate(distanceKilometers.sub(range.mul(1 - CLOUD_VOLUME_FADE_SHARE)).div(range.mul(CLOUD_VOLUME_FADE_SHARE).add(1e-3)))
 
     return share.mul(share).mul(float(3).sub(share.mul(2))) as unknown as Node<'float'>

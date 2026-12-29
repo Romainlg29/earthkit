@@ -802,6 +802,10 @@ export interface CloudHit {
   viewOpticalDepth: Node<'float'>
   /** 1 lit as a cloud's top, 0 as its base. */
   fromAbove: Node<'float'>
-  /** The cloud top's normal, ECEF: tilted by the height field where the steps through the thickness found it, else up. */
+  /** The cloud's normal, ECEF: tilted by the height field where the steps through the thickness found it, its surface's where the near layer did, else up. */
   normal: Node<'vec3'>
+  /** 1 where the near layer found the volume's clouds (`nearLayerThen`): their bases are lit as the volume's. Only where it is built. */
+  volumeLook?: Node<'float'>
+  /** The share of the sun's light that reaches the near layer's surface through its own cloud (1 elsewhere). Only where it is built. */
+  sunShade?: Node<'float'>
 }

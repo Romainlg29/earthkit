@@ -31,6 +31,7 @@ sources:
   - 'Romainlg29/earthkit:packages/clouds/src/cloudNoiseAlongRay.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/volumeSteps.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudPass.ts'
+  - 'Romainlg29/earthkit:packages/clouds/src/cloudNearLayer.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudPassTypes.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudDistances.ts'
   - 'Romainlg29/earthkit:packages/clouds/src/cloudTransmittance.ts'
@@ -289,7 +290,7 @@ Multiply colour and opacity for premultiplied light. Each call reads the clouds 
 march. The ray is the rendered pixel's, so per vertex pass its direction too:
 `varying(through(positionView.length(), positionWorld.sub(cameraPosition).normalize()))`. The 6 reads suit an effect within a few hundred
 metres; farther, raise `{ steps }` so that the distance over `steps` stays under the size of a cloud. It is 1 where the clouds draw
-without their volume. With two layers, multiply both.
+without their volume, also while `'auto'` has given it up: an effect then sees clear air through the clouds that still draw. With two layers, multiply both.
 
 ### The cloud around a point
 
@@ -324,7 +325,7 @@ export function CloudAround({ aircraft }: { aircraft: RefObject<Object3D | null>
 ```
 
 `reading` is updated in place, a frame or two late: clear air (0, 1 and black) until `isReady`, above and well away from the clouds, and where
-no volume is drawn (cirrus, a flat sheet, `'auto'` without it, the flat map). `sunTransmittance` counts the clouds over a point under them
+the clouds are flat (cirrus, a flat sheet, the flat map). `sunTransmittance` counts the clouds over a point under them
 too, and dims a little in the gaps between them. `radiance` (linear RGB, the atmosphere's units) leaves the sun's beam out and fades to 0 at a cloud's edge: keep the brighter of
 it and the skylight over π. With two layers, probe each: add the extinctions, multiply the sun's shares. Each probe
 draws two pixels a frame, so share one among effects that are close together.
@@ -430,7 +431,8 @@ A window slower than `CLOUD_SLOWEST_FRAME_SECONDS` (50 per second) steps down th
 height; under 0.3 they are rebuilt from 16 frames of offsets, so they stay sharp. Still slow at the lowest, at 25 per second or
 more (`CLOUD_GIVE_UP_FRAME_SECONDS`) they keep the finest resolution that was as fast; under 25 (50 on phones) they draw 90
 frames without the volume, its reach shrinking by the same share each second for four seconds. No shorter (a capped display, a busy main thread): it comes
-back; shorter: `clouds.inspect().volume` reads `'off'`. A window under `CLOUD_FAST_FRAME_SECONDS` (55 per second) tries one
+back; shorter: `clouds.inspect().volume` reads `'off'`, and the volume's own cells, read from cloud to cloud along each ray without a march,
+stand in for it near the camera at about half its cost, with its shadows and reflections; from a plane, level rays are clear past 10 to 25 km. A window under `CLOUD_FAST_FRAME_SECONDS` (55 per second) tries one
 resolution finer, or the volume again, judged on `CLOUD_TRY_SAMPLES` (30) frames; a resolution left as slow waits
 `CLOUD_RETRY_WINDOWS` windows (about 30 s), twice as long after each failed try: a display's refresh hides spare GPU time. No step compiles anything; each is logged with its frame time.
 
@@ -448,9 +450,9 @@ const finest = new Clouds({ quality: 'ultra' })
 
 ### Close to the layer and the flat map
 
-A flat layer (`thicknessMeters` under 100, or no volume left, above) reads as a sheet up close, so it fades out as the camera comes within about a kilometre of
+A flat layer (`thicknessMeters` under 100) reads as a sheet up close, so it fades out as the camera comes within about a kilometre of
 the layer (`CLOUD_FADE_END_METERS` to `CLOUD_FADE_START_METERS`), above or below it, and is hidden inside it. Volumes
-and cirrus stay, to fly through. All fade out on the way to the flat map (`earth.setView('2d')`).
+(and, under `'auto'`, the cells that stand in for one) and cirrus stay, to fly through. All fade out on the way to the flat map (`earth.setView('2d')`).
 
 ## Common Mistakes
 

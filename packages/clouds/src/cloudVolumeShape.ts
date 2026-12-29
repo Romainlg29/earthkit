@@ -107,6 +107,18 @@ export const heapedStrength = (
 }
 
 /**
+ * How high a heaped cell's top stands, as a share of the thickness, `inside` it (its saturated strength) under the clouds' `top`:
+ * from its edge's (`STRATOCUMULUS_LOWEST_TOP` to `CUMULUS_LOWEST_TOP` with `cumulus`) up to `top` in its core, between a cone and a dome.
+ *
+ * @internal
+ */
+export const heapedCellTop = (inside: Node<'float'>, top: Node<'float'>, cumulus: Node<'float'>): Node<'float'> => {
+  const rising = inside.mul(float(3).sub(inside)).mul(0.5)
+
+  return top.mul(mix(mix(float(STRATOCUMULUS_LOWEST_TOP), float(CUMULUS_LOWEST_TOP), cumulus), float(1), rising)).toConst() as unknown as Node<'float'>
+}
+
+/**
  * Heaped clouds' density: how deep inside a single cloud the point is, against `HEAPED_EDGE_KILOMETERS`. A cell read where the column
  * meets the base says where a cloud stands and how far inside it the column is; the cloud rises with that to a rounded head, and billows push
  * its surface in and out, more towards the head. Stratocumulus' cells are broad and flat-topped, cumulus' tower. Why: docs/spike/SPIKE.md, "Clouds: the volume's shape".
@@ -125,9 +137,7 @@ export const heapedDensity = (
   // Outside the clouds (most of what a ray crosses in a cumulus field) the billows, which reach a little past them, are not read.
   If(strength.greaterThan(-HEAPED_BILLOW_REACH).and(coverage.greaterThan(0)), () => {
     const inside = saturate(strength).toConst()
-    // Between a cone and a dome.
-    const rising = inside.mul(float(3).sub(inside)).mul(0.5)
-    const cellTop = top.mul(mix(mix(float(STRATOCUMULUS_LOWEST_TOP), float(CUMULUS_LOWEST_TOP), cumulus), float(1), rising)).toConst()
+    const cellTop = heapedCellTop(inside, top, cumulus)
     const cellBase = top.mul(VOLUME_BASE_LIFT).mul(float(1).sub(inside))
     const lumps = texture3D(textures.shape, noisePoint.div(HEAPED_BILLOW_TILE_KILOMETERS).add(evolving).add(0.19)).level(float(0)).r
     // Billows finer than the pixel or the step would only shimmer: they fade to the noise's mean, which keeps the cover.

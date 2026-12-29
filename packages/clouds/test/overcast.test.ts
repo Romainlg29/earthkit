@@ -118,7 +118,7 @@ describe('the drawn share of the clouds', () => {
     clouds.setSettings({ ...clouds.settings, altitudeMeters: 200 })
     update()
     expect(atmosphere.drawnCloudShare).toBeCloseTo(0, 6)
-    ;(clouds as unknown as { shading: { volumeRangeKilometers: { value: number } } }).shading.volumeRangeKilometers.value = 50
+    ;(clouds as unknown as { shading: { volumeLookKilometers: { value: number } } }).shading.volumeLookKilometers.value = 50
     update()
     expect(atmosphere.drawnCloudShare).toBeCloseTo(1, 6)
   })
