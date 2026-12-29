@@ -34,6 +34,12 @@ const NO_TOP_KILOMETERS = 1e9
  * from 2 km up moves by 20 cm, and the real sun takes over a second.
  */
 const SUN_TURN_RADIANS = 1e-4
+/**
+ * How far a cascade's centre may fall behind the camera before the map is drawn again, as a share of its half width: the
+ * readers use the placement drawn, so the shadows stay right and the cascade only reaches a little less far on one side.
+ * Without it, each texel the camera crossed (31 m in the near cascade at the least) drew the whole map again.
+ */
+const RECENTRE_SHARE = 1 / 16
 
 const scratchPosition = /*#__PURE__*/ new Vector3()
 
@@ -192,10 +198,10 @@ export class SunShadowMap {
     drawnFrom.follow(light.x)
     drawnFrom.follow(light.y)
     drawnFrom.follow(light.z)
-    drawnFrom.follow(centers.x)
-    drawnFrom.follow(centers.y)
-    drawnFrom.follow(centers.z)
-    drawnFrom.follow(centers.w)
+    drawnFrom.follow(centers.x, extents.x * RECENTRE_SHARE)
+    drawnFrom.follow(centers.y, extents.x * RECENTRE_SHARE)
+    drawnFrom.follow(centers.z, extents.y * RECENTRE_SHARE)
+    drawnFrom.follow(centers.w, extents.y * RECENTRE_SHARE)
     drawnFrom.follow(extents.x)
     drawnFrom.follow(extents.y)
 

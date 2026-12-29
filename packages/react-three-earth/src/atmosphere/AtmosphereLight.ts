@@ -1,4 +1,4 @@
-import { DirectionalLight } from 'three'
+import { DirectionalLight, type Material } from 'three'
 import {
   cameraViewMatrix,
   cameraWorldMatrix,
@@ -167,6 +167,21 @@ export const isMatte = (material: unknown): boolean => {
 }
 
 /**
+ * Whether a material whose shader holds the mirror reflection takes it when drawn: its roughness is a node or a map, or a
+ * number below `SKY_REFLECTION_MAXIMUM_ROUGHNESS`. The sky layer map is drawn only for those (`SkyLayerMap.radiance`).
+ *
+ * @internal
+ * @hot
+ */
+export const mayReflectSky = (material: Material | null): boolean => {
+  const surface = material as { roughness?: unknown; roughnessNode?: unknown; roughnessMap?: unknown } | null
+
+  if (surface === null || surface.roughnessNode != null || surface.roughnessMap != null) return true
+
+  return !(typeof surface.roughness === 'number' && surface.roughness >= SKY_REFLECTION_MAXIMUM_ROUGHNESS)
+}
+
+/**
  * Below this sine of the elevation over the point's horizon a mirror ray skips the sky layers: it meets the ground first
  * from up to about 8 km above it (the horizon's dip there, √(2h / R)), and the layers would give nothing.
  */
@@ -179,10 +194,11 @@ const meetsSkyLayers = (skyLayerMap: SkyLayerMap, positionKilometers: Node<'vec3
     .and(dot(direction, positionKilometers.normalize()).greaterThan(SKY_LAYER_LOWEST_ELEVATION_SINE)) as unknown as Node<'bool'>
 
 /**
- * The sky seen from a point along a direction through the sky layers (`earth.skyLayers`: clouds) in front of it:
+ * The sky seen from a point along a mirror ray through the sky layers (`earth.skyLayers`: clouds) in front of it:
  * `sky × transmittance + light`, with one read of the sky layer map, skipped for rays into the ground (below
  * `SKY_LAYER_LOWEST_ELEVATION_SINE`) and while the map holds no layer. `sky` itself without a map. The same shader
  * whatever the layers: registering one recompiles nothing here. Uses no derivatives, so this may run inside a branch.
+ * The map is drawn for the objects whose material may be glossy (`mayReflectSky`).
  *
  * @param positionKilometers The point, ECEF, kilometres.
  * @param direction Unit, ECEF (world) axes.
@@ -201,7 +217,7 @@ export const skyThroughLayers = (
     const seen = vec3(sky).toVar()
 
     If(meetsSkyLayers(skyLayerMap, positionKilometers, direction), () => {
-      const layers = skyLayerMap.radiance(positionKilometers, direction).toConst()
+      const layers = skyLayerMap.radiance(positionKilometers, direction, mayReflectSky).toConst()
 
       seen.assign(seen.mul(layers.w).add(layers.xyz))
     })
