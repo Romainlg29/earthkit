@@ -312,10 +312,10 @@ export class AdaptiveCloudQuality {
       const passed = tried === 'volume' ? this.volumeRetry : this.finerRetry[this.scaleIndex]!
 
       passed.failures = Math.max(passed.failures - 1, 0)
-      // Back where frames were slow, and fine now: frames as slow again did not come from this resolution.
+      // Back where frames were slow, and nearly as slow now: that slowness does not come from this resolution.
       const left = this.slowFrameSeconds[this.scaleIndex]!
 
-      if (tried === 'finer' && left > this.cappedSeconds) this.cappedSeconds = left
+      if (tried === 'finer' && frameSeconds >= left * GAIN_SHARE && left > this.cappedSeconds) this.cappedSeconds = left
 
       return null
     }
