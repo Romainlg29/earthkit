@@ -202,6 +202,42 @@ const atLevel = (terrain: FloodTerrain, levelMeters: number, depths?: Float32Arr
   }
 }
 
+/** Takes up to `count` samples from the front and returns how many. Kept out of the generator, where V8 ran the loop up to twice as slow. */
+const advanceFlood = (terrain: FloodTerrain, front: FloodFront, count: number): number => {
+  const { columns, connections, heights } = terrain
+  let { edgeHeight, unknownHeight } = terrain
+  let taken = 0
+
+  // The lowest frontier comes first. Any later path to this neighbour must clear at least the same level and its own ground.
+  const visit = (index: number, level: number): void => {
+    const connection = connections[index]!
+
+    if (connection === Infinity) front.add(index, heights[index]!, level)
+    else if (Number.isNaN(connection) && level < unknownHeight) unknownHeight = level
+  }
+
+  for (; taken < count && front.size > 0; taken++) {
+    const index = front.takeLowest()
+    const level = connections[index]!
+    const column = index % columns
+
+    if (level < edgeHeight && (column === 0 || column === columns - 1 || index < columns || index >= heights.length - columns)) edgeHeight = level
+
+    if (column > 0) visit(index - 1, level)
+
+    if (column < columns - 1) visit(index + 1, level)
+
+    if (index >= columns) visit(index - columns, level)
+
+    if (index + columns < heights.length) visit(index + columns, level)
+  }
+
+  terrain.edgeHeight = edgeHeight
+  terrain.unknownHeight = unknownHeight
+
+  return taken
+}
+
 /**
  * Advance the search in batches so a terrain plugin can share the work over frames.
  *
@@ -216,7 +252,7 @@ export const floodSteps = function* (grid: ElevationGrid, { sources }: FloodOpti
   const samplesPerStep = 1024
   const steps = setupSteps + grid.heights.length / samplesPerStep
   const terrain = yield* readTerrain(grid, rowsPerStep, steps)
-  const { columns, connections, heights } = terrain
+  const { connections, heights } = terrain
   const front = new FloodFront(connections)
   const sampled = sourceIndices.map(index => {
     const groundHeightMeters = heights[index]!
@@ -228,31 +264,11 @@ export const floodSteps = function* (grid: ElevationGrid, { sources }: FloodOpti
     return { groundHeightMeters }
   })
 
-  // The lowest frontier comes first. Any later path to this neighbour must clear at least the same level and its own ground.
-  const visit = (index: number, level: number): void => {
-    if (connections[index] === Infinity) front.add(index, heights[index]!, level)
-    else if (Number.isNaN(connections[index])) terrain.unknownHeight = Math.min(terrain.unknownHeight, level)
-  }
-
   let processed = 0
 
   while (front.size > 0) {
-    const index = front.takeLowest()
-    const level = connections[index]!
-    const column = index % columns
-
-    if (column === 0 || column === columns - 1 || index < columns || index >= heights.length - columns) terrain.edgeHeight = Math.min(terrain.edgeHeight, level)
-
-    if (column > 0) visit(index - 1, level)
-
-    if (column < columns - 1) visit(index + 1, level)
-
-    if (index >= columns) visit(index - columns, level)
-
-    if (index + columns < heights.length) visit(index + columns, level)
-
-    processed++
-    if (processed % samplesPerStep === 0) yield (setupSteps + processed / samplesPerStep) / steps
+    processed += advanceFlood(terrain, front, samplesPerStep)
+    if (front.size > 0) yield (setupSteps + processed / samplesPerStep) / steps
   }
 
   return { connectingHeightsMeters: connections, sources: sampled, atLevel: (level, depths) => atLevel(terrain, level, depths) }
