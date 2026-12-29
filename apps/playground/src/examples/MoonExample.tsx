@@ -77,8 +77,9 @@ export const MoonExample = () => {
     if (moon.current === null || earth === null) return
 
     // From wherever the camera stands now, so after a place is picked too.
-    const { center } = earth.camera.getView()
-    const here: Place = { name: '', view: { ...place.view, center } }
+    // Without a height, the centre sits on the loaded terrain: the screen's centre is sky, which reads as sea level.
+    const [longitude, latitude] = earth.camera.getView().center
+    const here: Place = { name: '', view: { ...place.view, center: [longitude, latitude] } }
 
     void earth.camera.flyTo({ ...here.view, ...moonFrom(moon.current, here) })
   }
