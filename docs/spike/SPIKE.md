@@ -2753,23 +2753,35 @@ quarter to half the contrast, its darkest tenth 2.5 to 2.8 times too bright and 
 plane near the layer it was hidden (`layerNearFade`), and the shadows and the reflections switched with the reach. So, built only for
 `'auto'` (a named quality never gives the volume up), within the volume's reach (`volumeLookKilometers`, kept when `'auto'` gives it up)
 the near layer (`cloudNearLayer.ts`) reads the volume's own columns, as the shadow does, with no march. Its span starts where the volume
-ends (the reach fades into it with no gap) and ends at the look's end, the layer's or the scene's. One envelope read where the span starts
-(the weather, the type, the clouds' noise), then three cell reads: from below near the bases then higher, from above among the heads then
-lower, at shares of the span that aim at those heights, but from below and inside no farther than 1, 4 and 16 km from its start, so a
-grazing ray or one inside the layer reads near the camera; past the last read, the clouds more than 4 km on are averaged as the shadow
-averages them (`nearLayerRestCover`). The first cloud met is a sheet hit as deep as its cell's column, a head's normal tilted by one more
-read towards the sun, its base lit by the sky and the ground rather than the sun through it (`volumeBaseLight`, built with the near layer
-only). Stratus is taken at its lumps' mean, with no texture read. On the CPU over the real cells (`test/nearLayer.test.ts`, a cumulus
-field's cells without billows, against a 50 m march through them): from below and above, the reads find 94 and 92 % of the cover at 60°,
-89 and 87 % at 30°, 78 and 74 % at 10°; with the rest averaged, from the ground at 2° and 5°, 96 and 87 %, from above at 3° 60 % (the
-heads it meets are 10 to 25 km out), inside the layer level, rising and falling at 3°, 96, 88 and 73 %. It hands over to the far layer across
-the volume's own fade band, so far away nothing changes. In the clouds' shader for `'auto'` it adds about 320 non-blank lines of WGSL to
-1,870 (no atmosphere), behind a uniform branch the volume skips; the other qualities' shader is unchanged.
-Left open: how it looks against the volume and what it costs are not measured on a GPU yet (cover, contrast, the bases' colour, from the
-ground and from a plane; the Iris Xe's frame time). Billows, the detail noise and the light through a cell's sides are left out, and at a read
-just past the volume's end the whole column is counted, also the part the volume drew. `createTransmittanceAlongRay` still follows the
-volume's reach, so an effect that reads it sees no clouds while `'auto'` draws without the volume: its march would cost every pixel of the
-effect on the slow GPUs that gave the volume up.
+ends (the reach fades into it with no gap) and ends at the look's end, the layer's or the scene's. Its first version (a0082e2f) read three
+cells at fixed shares of the span aimed at fixed heights; on the Iris Xe its low-resolution pass took 1.9 ms from the ground and 1.2 ms
+inside the layer (the far layer 3.2 ms, the volume 3.4 ms at a sixth of the screen), but each tall cloud showed as two or three stacked
+flat discs with blue lines between them (each read height draws its own cross-section), bases four times too bright and warm from just
+below (the column's depth was scaled by the pixel's cover, so thin edges lit as thin cloud), and a plane's walls lit as heads. So now:
+one envelope read where the span starts (the weather, the type, the clouds' noise), then up to three cell reads that step from cloud to
+cloud. A read is inside a cloud where its cell's strength passes the least strength a cell needs to stand at that height
+(`nearLayerRequiredStrength`: over its base, under its head); short of it, the ray steps as far as that margin lets a cell come nearer
+(`nearLayerStepKilometers`: 1 per kilometre across the ground, the cells' mean gradient, half that up while climbing, the head's own
+growth coming down, times 1.5, or `2 - |along|` coming down so grazing rays reach the heads far out; never more than 0.45 of the tallest
+cells' height down at once, which a steep ray from above needs). The reads start where the ray rises over the lowest base or comes down
+to the tallest head and stop where it leaves them, and where they meet nothing the rest of that band is averaged as the shadow averages
+clouds (`nearLayerRestCover`). Because each read's place follows the cells rather than a height, neighbouring pixels read neighbouring
+places and a cloud's outline is one shape. The hit is placed where the margin crosses zero between the last two reads. Its light comes
+from the column above it (a head seen from above, the whole column), not scaled by the cover, which sets only the opacity; its surface
+faces out of the cloud: the strength's slope across the ground (along the ray from the read before, and one more read towards the sun)
+against how fast the strength needed grows up, so a side faces across, a head up, a base down, and the share lit as a top follows how
+much it faces up. At most four cell reads a pixel (the first version read up to five). On the CPU over the real cells
+(`test/nearLayer.test.ts`, a cumulus field's cells without billows, against a 50 m march through them), with the rest averaged: from below
+98, 96 and 96 % of the cover at 60°, 30° and 10° (the fixed reads: 94, 89, 78), from above 93, 79 and 75 % (92, 87, 74); from the ground
+at 2° and 5°, 97 and 98 %, from above at 3° 91 %, inside the layer level, rising and falling at 3°, 95, 102 and 86 % (the averaged rest can find a little more than the march). Over views 20° tall,
+the pixels inside an outline the reads leave clear are under 1.1 % of the cloudy ones from the ground, from above and inside the layer;
+in a prototype of the fixed reads over similar views they were 3 % inside the layer and 9 % from above at 12°. It hands over to the
+far layer across the volume's own fade band, so far away nothing changes. The other qualities' shader is unchanged.
+Left open: how this version looks against the volume and what it costs are not measured on a GPU yet. Billows, the detail noise and the
+light through a cell are left out; a ray that misses a cloud between two reads shows it only in the averaged rest; at a read just past
+the volume's end the whole column is counted, also the part the volume drew. `createTransmittanceAlongRay` still follows the volume's
+reach, so an effect that reads it sees no clouds while `'auto'` draws without the volume: its march would cost every pixel of the effect
+on the slow GPUs that gave the volume up.
 Where lowering the resolution gained nothing (a display capped at 30 per second), the clouds climb back a step a window and
 do not step down again at that frame time until a window is quick. Leaving a resolution as too slow, or a try of it that proves
 slow, delays the next try of it, so a scene that costs more one way than the other does not switch back and forth.

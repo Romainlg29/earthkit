@@ -9,15 +9,7 @@ import {
   VOLUME_CELL_VERTICALITY,
   heapedTopShare,
 } from '../src/cloudNodes.js'
-import {
-  NEAR_LAYER_ABOVE_HEIGHTS,
-  NEAR_LAYER_BELOW_HEIGHTS,
-  NEAR_LAYER_INSIDE_SHARES,
-  NEAR_LAYER_READS,
-  nearLayerEdge,
-  nearLayerReadOffset,
-  nearLayerRestCover,
-} from '../src/cloudNearLayer.js'
+import { NEAR_LAYER_READS, nearLayerEdge, nearLayerRequiredStrength, nearLayerRestCover, nearLayerStepKilometers } from '../src/cloudNearLayer.js'
 import { CloudVolumeReach } from '../src/cloudVolumeReach.js'
 import { CLOUD_CELLS_SIZE, cellNoise, cloudNoiseSlices, equalizeVoxels } from '../src/noiseVoxels.js'
 
@@ -87,79 +79,151 @@ const marchFinds = (at: (along: number) => number, chord: number): boolean => {
   return false
 }
 
-/** Whether the near layer's reads, at `offset(index)` kilometres, meet a cloud. */
-const readsFind = (at: (along: number) => number, offset: (index: number) => number): boolean => {
-  for (let index = 0; index < NEAR_LAYER_READS; index++) if (at(offset(index)) > 0.01) return true
-
-  return false
-}
-
 const fieldCells = cellValues()
 // A cumulus field's core, 1.5 km thick: the cells as `heapedDensity` stands them, without their billows.
 const [thicknessKilometers, coverage, cloudTop] = [1.5, 0.38, heapedTopShare(1)]
 const top = 0.85 * cloudTop
 const clamp = (value: number): number => Math.min(Math.max(value, 0), 1)
-/** How much cloud a point covers, at a height as a share of the thickness. */
-const cloudAt = (x: number, y: number, height: number): number => {
+const cellTopAt = (strength: number): number => top * (CUMULUS_LOWEST_TOP + (1 - CUMULUS_LOWEST_TOP) * clamp(strength) * (3 - clamp(strength)) * 0.5)
+/** A cell's strength at a point, at a height as a share of the thickness. */
+const strengthAt = (x: number, y: number, height: number): number => {
   const tile = (value: number): number => value / HEAPED_CELL_TILE_KILOMETERS + 0.37
-  const strength =
-    (sampleCells(fieldCells, tile(x), tile(y), tile(-height * thicknessKilometers * VOLUME_CELL_VERTICALITY)) - (1 - coverage)) / HEAPED_CELL_SOFTNESS
-  const inside = clamp(strength)
-  const cellTop = top * (CUMULUS_LOWEST_TOP + (1 - CUMULUS_LOWEST_TOP) * inside * (3 - inside) * 0.5)
-  const cellBase = top * VOLUME_BASE_LIFT * (1 - inside)
+
+  return (sampleCells(fieldCells, tile(x), tile(y), tile(-height * thicknessKilometers * VOLUME_CELL_VERTICALITY)) - (1 - coverage)) / HEAPED_CELL_SOFTNESS
+}
+/** How much cloud a point covers, as the volume stands its cells. */
+const cloudAt = (x: number, y: number, height: number): number => {
+  const strength = strengthAt(x, y, height)
+  const cellBase = top * VOLUME_BASE_LIFT * (1 - clamp(strength))
   const edges = thicknessKilometers / HEAPED_EDGE_KILOMETERS
 
-  return nearLayerEdge(strength, 0) * clamp((cellTop - height) * edges) * clamp((height - cellBase) * edges)
+  return nearLayerEdge(strength, 0) * clamp((cellTopAt(strength) - height) * edges) * clamp((height - cellBase) * edges)
 }
-/**
- * The share of rays that meet a cloud, marched finely through the layer, and as the near layer reads them: from `startHeight` (a share of the
- * thickness: 0 from below, 1 from above) at `elevationDegrees`, three reads and the rest averaged (`nearLayerRestCover`), at most 100 km.
- */
-const cover = (startHeight: number, elevationDegrees: number): { marched: number; read: number } => {
+
+/** A straight ray through the layer: from a point at `height` (a share of the thickness), `slope` shares up per kilometre, for `chord` km. */
+interface Ray {
+  x: number
+  y: number
+  angle: number
+  height: number
+  slope: number
+  chord: number
+}
+
+const rayAt = (startHeight: number, elevationDegrees: number, { x, y, angle }: Pick<Ray, 'x' | 'y' | 'angle'>): Ray => {
   const slope = Math.tan((elevationDegrees * Math.PI) / 180) / thicknessKilometers
   const exit = slope > 0 ? (1 - startHeight) / slope : slope < 0 ? -startHeight / slope : Infinity
-  const chord = Math.min(exit, 100)
-  const share = (index: number): number => {
-    if (startHeight === 0) return (NEAR_LAYER_BELOW_HEIGHTS.first + NEAR_LAYER_BELOW_HEIGHTS.step * index) * cloudTop
 
-    if (startHeight === 1) return 1 - (NEAR_LAYER_ABOVE_HEIGHTS.first + NEAR_LAYER_ABOVE_HEIGHTS.step * index) * cloudTop
+  return { x, y, angle, height: startHeight, slope, chord: Math.min(exit, 100) }
+}
 
-    return NEAR_LAYER_INSIDE_SHARES.first + NEAR_LAYER_INSIDE_SHARES.step * index
+/** The near layer's reads along a ray, as the shader steps them: whether one meets a cloud, and how much of the band is left past them. */
+const trace = ({ x, y, angle, height, slope, chord }: Ray): { found: boolean; restKilometers: number } => {
+  const along = Math.sin(Math.atan(slope * thicknessKilometers))
+  const reach = cellTopAt(coverage / HEAPED_CELL_SOFTNESS)
+  const kilometersPerShare = 1 / Math.max(Math.abs(slope), 1e-9)
+  const before = slope >= 0 ? top * VOLUME_BASE_LIFT - height : height - reach
+  const last = Math.min(chord, Math.max(slope >= 0 ? reach - height : height, 0) * kilometersPerShare)
+  let distance = Math.max(before, 0) * kilometersPerShare
+
+  for (let read = 0; read < NEAR_LAYER_READS && distance < last; read++) {
+    const readHeight = height + distance * slope
+    const margin = strengthAt(x + Math.cos(angle) * distance, y + Math.sin(angle) * distance, readHeight) - nearLayerRequiredStrength(readHeight, top, 1)
+
+    if (nearLayerEdge(margin, 0) > 0.01) return { found: true, restKilometers: 0 }
+
+    const growth = (nearLayerRequiredStrength(readHeight + 1e-4, top, 1) - nearLayerRequiredStrength(readHeight, top, 1)) / 1e-4
+
+    distance += nearLayerStepKilometers(margin, along, growth / thicknessKilometers, reach * thicknessKilometers)
   }
-  let [marched, read, seed] = [0, 0, 1]
-  const random = (): number => (seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648) / 2_147_483_648
+
+  return { found: false, restKilometers: Math.max(last - distance, 0) }
+}
+
+const random = (seed: { value: number }): number => (seed.value = (seed.value * 1_103_515_245 + 12_345) % 2_147_483_648) / 2_147_483_648
+const marches = (ray: Ray): boolean =>
+  marchFinds(along => cloudAt(ray.x + Math.cos(ray.angle) * along, ray.y + Math.sin(ray.angle) * along, ray.height + along * ray.slope), ray.chord)
+
+/**
+ * The share of rays that meet a cloud, marched finely through the layer, and as the near layer reads them: from `startHeight` (a share of the
+ * thickness: 0 from below, 1 from above) at `elevationDegrees`, the reads and the rest averaged (`nearLayerRestCover`), at most 100 km.
+ */
+const cover = (startHeight: number, elevationDegrees: number): { marched: number; read: number } => {
+  const seed = { value: 1 }
+  let [marched, read] = [0, 0]
   const rays = 1000
 
-  for (let ray = 0; ray < rays; ray++) {
-    const [x, y, angle] = [random() * 120, random() * 120, random() * Math.PI * 2]
-    const at = (along: number): number => cloudAt(x + Math.cos(angle) * along, y + Math.sin(angle) * along, startHeight + along * slope)
-    const offset = (index: number): number => nearLayerReadOffset(share(index), chord, index, startHeight === 1)
+  for (let index = 0; index < rays; index++) {
+    const ray = rayAt(startHeight, elevationDegrees, { x: random(seed) * 120, y: random(seed) * 120, angle: random(seed) * Math.PI * 2 })
+    const { found, restKilometers } = trace(ray)
 
-    marched += marchFinds(at, chord) ? 1 : 0
-    read += readsFind(at, offset) ? 1 : nearLayerRestCover(coverage, chord - offset(NEAR_LAYER_READS - 1))
+    marched += marches(ray) ? 1 : 0
+    read += found ? 1 : nearLayerRestCover(coverage, restKilometers)
   }
 
   return { marched: marched / rays, read: read / rays }
 }
 
+/** In one column of pixels, those the reads find clear with one they find cloudy within 4 pixels above and below. */
+const holesIn = (found: boolean[]): number => {
+  let holes = 0
+
+  for (let row = 0; row < found.length; row++) {
+    const near = (sign: number): boolean => [1, 2, 3, 4].some(offset => found[row + sign * offset] === true)
+
+    if (found[row] !== true && near(1) && near(-1)) holes++
+  }
+
+  return holes
+}
+
+/**
+ * Over views 20° tall and 17° wide, the pixels inside a cloud's outline that the reads find clear (`holesIn`): the stripes flat reads at
+ * fixed heights leave across a tall cloud. Against the pixels the march finds cloudy.
+ */
+const stripes = (startHeight: number, elevationDegrees: number): { marched: number; holes: number } => {
+  const seed = { value: 11 }
+  let [marched, holes] = [0, 0]
+
+  for (let view = 0; view < 6; view++) {
+    const [x, y, azimuth] = [random(seed) * 120, random(seed) * 120, random(seed) * Math.PI * 2]
+
+    for (let column = 0; column < 20; column++) {
+      const found: boolean[] = []
+
+      for (let row = 0; row < 90; row++) {
+        const ray = rayAt(startHeight, elevationDegrees + (row / 90 - 0.5) * 20, { x, y, angle: azimuth + (column / 20 - 0.5) * 0.3 })
+
+        found.push(trace(ray).found)
+        marched += marches(ray) ? 1 : 0
+      }
+
+      holes += holesIn(found)
+    }
+  }
+
+  return { marched, holes }
+}
+
 describe("the near layer's reads", () => {
   it('find most of the cover a march through the same cells finds, from below and from above', () => {
-    for (const [elevationDegrees, least] of [
-      [60, 0.85],
-      [30, 0.8],
-      [10, 0.7],
+    // 98, 96 and 96 % from below; 93, 79 and 75 % from above.
+    for (const [elevationDegrees, belowLeast, aboveLeast] of [
+      [60, 0.9, 0.85],
+      [30, 0.9, 0.75],
+      [10, 0.9, 0.7],
     ] as const) {
       for (const startHeight of [0, 1]) {
         const { marched, read } = cover(startHeight, startHeight === 0 ? elevationDegrees : -elevationDegrees)
 
-        expect(read / marched).toBeGreaterThan(least)
+        expect(read / marched).toBeGreaterThan(startHeight === 0 ? belowLeast : aboveLeast)
         expect(read).toBeLessThanOrEqual(marched)
       }
     }
   })
 
   it('read near the camera on grazing rays and inside the layer, and average the clouds past them', () => {
-    // From the ground at 2° and 5°, from above at 3°, inside the layer level, rising and falling.
+    // From the ground at 2° and 5°, from above at 3°, inside the layer level, rising and falling: 86 to 102 %.
     for (const [startHeight, elevationDegrees] of [
       [0, 2],
       [0, 5],
@@ -170,9 +234,24 @@ describe("the near layer's reads", () => {
     ] as const) {
       const { marched, read } = cover(startHeight, elevationDegrees)
 
-      // 60 % from above at 3°, whose heads are 10 to 25 km out; 70 to 95 % from below and inside.
-      expect(read / marched).toBeGreaterThan(0.55)
-      expect(read).toBeLessThanOrEqual(marched)
+      expect(read / marched).toBeGreaterThan(0.8)
+      // The rest is averaged, so it may find a little more than the march.
+      expect(read).toBeLessThanOrEqual(marched * 1.05)
+    }
+  })
+
+  it('see a tall cloud as one shape, not a stack of flat ones', () => {
+    for (const [startHeight, elevationDegrees] of [
+      [0, 30],
+      [0, 15],
+      [1, -30],
+      [1, -12],
+      [0.3, 0],
+      [0.6, -3],
+    ] as const) {
+      const { marched, holes } = stripes(startHeight, elevationDegrees)
+
+      expect(holes / marched).toBeLessThan(0.015)
     }
   })
 })
