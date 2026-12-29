@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Writes a star catalogue file for loadStarCatalogue from the Yale Bright Star Catalogue, 5th edition (CDS V/50 catalog.gz),
 // which the app obtains under its own terms: the package ships no star data. Usage: earthkit-stars-catalogue catalog.gz [stars.bin.gz].
-// The format: StarCatalogue.parse in src/StarCatalogue.ts.
-import { readFileSync, writeFileSync } from 'node:fs'
+// The format is the one StarCatalogue.serialize writes.
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { gunzipSync, gzipSync } from 'node:zlib'
 
 const [input, output = 'stars.bin.gz'] = process.argv.slice(2)
@@ -73,5 +74,6 @@ for (const star of stars) offset = buffer.writeInt16LE(Number.isNaN(star.colorIn
 
 const compressed = gzipSync(buffer, { level: 9 })
 
+mkdirSync(dirname(output), { recursive: true })
 writeFileSync(output, compressed)
 console.log(`${count} stars, ${buffer.length} bytes, ${compressed.length} gzipped.`)

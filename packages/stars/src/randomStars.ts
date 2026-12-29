@@ -6,7 +6,7 @@ export interface RandomStarCatalogueOptions {
   faintestMagnitude?: number
   /** The brightest star made, V magnitude. Default: −1.5 (Sirius). */
   brightestMagnitude?: number
-  /** How much denser the sky is along the Milky Way than towards its poles: 0 is uniform. Default: 2. */
+  /** The Milky Way is 1 + this times as dense as its poles: 0 is a uniform sky. Default: 2. */
   milkyWayConcentration?: number
   /** The same seed makes the same sky. Default: 1. */
   seed?: number
@@ -47,6 +47,8 @@ export const createRandomStarCatalogue = ({
   milkyWayConcentration = 2,
   seed = 1,
 }: RandomStarCatalogueOptions = {}): StarCatalogue => {
+  if (!(milkyWayConcentration >= 0)) throw new Error(`createRandomStarCatalogue: milkyWayConcentration is ${milkyWayConcentration}; pass 0 or more.`)
+
   const random = createRandom(seed)
   const brightestShare = 10 ** (COUNT_GROWTH_PER_MAGNITUDE * (brightestMagnitude - faintestMagnitude))
   const count = Math.round(

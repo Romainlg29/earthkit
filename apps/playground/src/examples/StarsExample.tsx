@@ -21,8 +21,9 @@ const SKIES = placesFor(
 
 /** The brightest stars, built in: the package ships no catalogue. `?catalogue=<url>` loads a full file instead, `?sky=random` opens on the made-up sky. */
 const brightCatalogue = StarCatalogue.fromStars(BRIGHT_STARS)
-/** A made-up sky to the naked eye's limit, for an app without a catalogue. */
-const randomCatalogue = createRandomStarCatalogue({ seed: 7 })
+let randomCatalogue: StarCatalogue | null = null
+/** A made-up sky to the naked eye's limit, made the first time it is shown. */
+const getRandomCatalogue = (): StarCatalogue => (randomCatalogue ??= createRandomStarCatalogue({ seed: 7 }))
 const query = new URLSearchParams(location.search)
 const catalogueUrl = query.get('catalogue')
 
@@ -51,13 +52,13 @@ export const StarsExample = () => {
         <>
           <PlaceSelect label="Sky" places={SKIES} earth={earth} />
           <SwitchControl label="Catalogue stars" checked={real} onCheckedChange={setReal} />
-          <SwitchControl label="Made-up sky" checked={madeUp} onCheckedChange={setMadeUp} />
+          {catalogueUrl === null ? <SwitchControl label="Made-up sky" checked={madeUp} onCheckedChange={setMadeUp} /> : null}
           <SliderControl label="Faintest star" value={faintest} min={1} max={7} step={0.5} onValueChange={setFaintest} format={value => `mag ${value}`} />
         </>
       }
     >
       {real && catalogueUrl !== null ? <LoadedStars url={catalogueUrl} faintestMagnitude={faintest} /> : null}
-      {real && catalogueUrl === null ? <Stars catalogue={madeUp ? randomCatalogue : brightCatalogue} faintestMagnitude={faintest} /> : null}
+      {real && catalogueUrl === null ? <Stars catalogue={madeUp ? getRandomCatalogue() : brightCatalogue} faintestMagnitude={faintest} /> : null}
     </ExampleShell>
   )
 }

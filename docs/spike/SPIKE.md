@@ -1494,7 +1494,7 @@ authorisation; the Yale Bright Star Catalogue's ReadMe states no licence, and De
 copies with credit but not changed ones. So `earthkit-stars-catalogue` writes the file from a copy the app obtains,
 `fromStars` takes the app's own, and `createRandomStarCatalogue` makes a made-up sky: counts per magnitude as the real
 sky's (log10 N grows 0.5 a magnitude, 9 000 to 6.5), denser within a quarter of the sine of galactic latitude, and B − V
-from two Gaussians (hot stars near 0, giants near 1.1). The playground's example carries the 93 stars brighter than 2.5.
+from two Gaussians (hot stars near 0, giants near 1.1). The playground's example carries the 93 stars to magnitude 2.5, well-known almanac values rather than a copy of a catalogue.
 
 ### Airglow
 

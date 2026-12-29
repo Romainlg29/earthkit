@@ -1,9 +1,10 @@
 """The reference places of test/stars.test.ts: ERFA's atci13 (ICRS to CIRS: proper motion, light deflection, aberration,
-precession-nutation) for stars of stars.bin.gz without parallax, then the Earth rotation angle. Run from the package:
-python3 -I scripts/apparent-place-reference.py (pip install pyerfa numpy)."""
+precession-nutation) for stars of a Bright Star Catalogue file (earthkit-stars-catalogue catalog.gz stars.bin.gz) without parallax, then the
+Earth rotation angle: python3 -I scripts/apparent-place-reference.py stars.bin.gz (pip install pyerfa numpy)."""
 import gzip
 import json
 import struct
+import sys
 from datetime import datetime
 
 import erfa
@@ -12,7 +13,7 @@ import numpy as np
 CASES = [(2491, '2026-12-29T22:00:00Z'), (424, '2026-12-29T22:00:00Z'), (5340, '2041-06-15T03:30:00Z'), (7001, '1995-02-01T00:00:00Z')]
 MILLIARCSECONDS_TO_RADIANS = np.pi / (180 * 3600 * 1000)
 
-data = gzip.open('stars.bin.gz').read()
+data = gzip.open(sys.argv[1] if len(sys.argv) > 1 else 'stars.bin.gz').read()
 count = struct.unpack_from('<I', data, 8)[0]
 directions = np.frombuffer(data, '<f4', 3 * count, 16).reshape(count, 3)
 motions = np.frombuffer(data, '<f4', 2 * count, 16 + 12 * count).reshape(count, 2)

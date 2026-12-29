@@ -10,7 +10,7 @@ import type { StarCatalogue } from './StarCatalogue.js'
 import { writeStarColor } from './starColor.js'
 import { buildStarGrid, type StarGrid } from './starGrid.js'
 
-/** Cells along each face of the lookup cube: 0.7° cells, under 0.1 star each for the shipped 9 096. */
+/** Cells along each face of the lookup cube: 0.7° cells, under 0.1 star each for the Bright Star Catalogue's 9 096. */
 const CELLS_PER_FACE = 128
 /** How far beyond its cell a star's image may reach: under half a cell, which `buildStarGrid` needs. */
 const MARGIN_RADIANS = (0.2 * Math.PI) / 180

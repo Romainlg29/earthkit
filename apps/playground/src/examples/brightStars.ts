@@ -100,7 +100,7 @@ const STARS: readonly BrightStar[] = [
   [8781, 346.19042, 15.20528, 2.49, -0.04, 63, -42],
 ]
 
-/** The 93 stars brighter than magnitude 2.5 (Bright Star Catalogue numbers and places), so the example needs no catalogue file. */
+/** The 93 stars to magnitude 2.5: well-known almanac values, with their Bright Star Catalogue numbers, so the example needs no catalogue file. */
 export const BRIGHT_STARS: readonly StarEntry[] = STARS.map(
   ([number, rightAscensionDegrees, declinationDegrees, magnitude, colorIndex, eastward, northward]) => ({
     number,

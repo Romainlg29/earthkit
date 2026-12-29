@@ -24,7 +24,7 @@ export interface StarEntry {
   properMotionRightAscensionMilliarcsecondsPerYear?: number
   /** Proper motion in declination, milliarcseconds per year. Default: 0. */
   properMotionDeclinationMilliarcsecondsPerYear?: number
-  /** The star's number in its catalogue (the HR number in the shipped one), or 0. Default: 0. */
+  /** The star's number in its catalogue (the HR number in a Bright Star Catalogue file), or 0. Default: 0. */
   number?: number
 }
 
@@ -40,7 +40,7 @@ export interface StarCatalogueData {
 
 /**
  * A star catalogue in memory: each star's direction in the celestial reference frame (ICRS) at the catalogue's epoch, its
- * proper motion, V magnitude and B − V colour. Load the one this package ships with `loadStarCatalogue`, or make one with
+ * proper motion, V magnitude and B − V colour. Load a file the app serves (written by `earthkit-stars-catalogue`) with `loadStarCatalogue`, or make one with
  * `fromStars`. Stars are sorted brightest first.
  *
  * @example
@@ -67,7 +67,7 @@ export class StarCatalogue {
   readonly magnitudes: Float32Array
   /** B − V colour indices; NaN where unknown. */
   readonly colorIndices: Float32Array
-  /** Each star's number in its catalogue (the Harvard Revised number in the shipped one); 0 for a star without one. */
+  /** Each star's number in its catalogue (the Harvard Revised number in a Bright Star Catalogue file); 0 for a star without one. */
   readonly catalogueNumbers: Uint32Array
   protected byNumber: Map<number, number> | null = null
 
@@ -225,7 +225,7 @@ export class StarCatalogue {
   }
 
   /**
-   * The index of the star with a catalogue number (its HR number in the shipped catalogue), or -1.
+   * The index of the star with a catalogue number (its HR number in a Bright Star Catalogue file), or -1.
    *
    * @example
    * ```ts
@@ -311,7 +311,9 @@ export interface LoadStarCatalogueOptions {
 export const loadStarCatalogue = async (url: string | URL, { signal }: LoadStarCatalogueOptions = {}): Promise<StarCatalogue> => {
   const response = await fetch(url, { signal })
 
-  if (!response.ok) throw new Error(`loadStarCatalogue: ${String(url)} answered ${response.status}. Check that the app serves the file at that URL.`)
+  if (!response.ok) {
+    throw new Error(`loadStarCatalogue: ${String(url)} answered ${response.status}. Build the file with earthkit-stars-catalogue and serve it at that URL.`)
+  }
 
   const bytes = new Uint8Array(await response.arrayBuffer())
 

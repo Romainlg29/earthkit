@@ -191,8 +191,8 @@ applyAberration(polaris, getEarthVelocity(date, new Vector3())).applyMatrix3(get
 - **Stars appear a moment after the rest**: the catalogue downloads, then the sky's shader builds again in the
   background with the stars in it; the procedural stars show until then. Start `useStarCatalogue` early (in the
   component that owns the map) so the file is there by night.
-- **A 404 from `useStarCatalogue`**: the package ships no file; build one with `earthkit-stars-catalogue` and serve it at
-  the URL passed.
+- **A 404 from `useStarCatalogue`, or "not a star catalogue file"** (a dev server that answers a missing file with its
+  page): the package ships no file; build one with `earthkit-stars-catalogue` and serve it at the URL passed.
 - **Two star plugins on one earth**: the second replaces the first's stars and warns. Install one.
 - **The sky is off by a few arcseconds against a photograph**: pass `ut1MinusUtcSeconds`.
 - **Very wide views on small screens**: past about 0.1° per pixel a star is drawn narrower than a pixel and can shimmer
