@@ -38,8 +38,8 @@ export class CloudVolumeReach {
     const fading = this.fading
 
     this.targetKilometers = kilometers
-    if (fadeKilometers > 0) this.sharePerSecond = (NEAREST_REACH_KILOMETERS / fadeKilometers) ** (1 / VOLUME_REACH_FADE_SECONDS)
-    else if (!fading) this.range.value = kilometers
+    if (fadeKilometers > NEAREST_REACH_KILOMETERS) this.sharePerSecond = (NEAREST_REACH_KILOMETERS / fadeKilometers) ** (1 / VOLUME_REACH_FADE_SECONDS)
+    else if (!fading || fadeKilometers > 0) this.range.value = kilometers
   }
 
   /** Moves the reach towards its target over a frame: 1 while it moves, else 0. @hot */
