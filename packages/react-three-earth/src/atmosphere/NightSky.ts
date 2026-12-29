@@ -62,8 +62,9 @@ const STAR_DENSITY = 0.024
 /** Magnitude of the faintest star drawn, and of the brightest (the count grows by about ×4 per magnitude). */
 const FAINTEST_STAR_MAGNITUDE = 6.5
 const BRIGHTEST_STAR_MAGNITUDE = -1.5
-/** The sun's apparent magnitude: a star's light is the sun's times 10^(-0.4 (m - this)). */
-const SUN_MAGNITUDE = -26.74
+
+/** The sun's apparent V magnitude: a star's light is the sun's times 10^(-0.4 (m - this)). */
+export const SUN_APPARENT_MAGNITUDE = -26.74
 /**
  * How much brighter the stars are drawn than their physical light, so that they show at a daylight exposure (about
  * 10): the gain of an eye adapted to the dark, about four orders of magnitude.
@@ -85,7 +86,7 @@ const SQUARE_ARCSECONDS_PER_STERADIAN = (180 / Math.PI) ** 2 * 3600 ** 2
  * stars' dark-adapted gain so the two keep their real ratio.
  */
 const AIRGLOW_ZENITH_SHARE =
-  10 ** (-0.4 * (AIRGLOW_ZENITH_MAGNITUDE_PER_SQUARE_ARCSECOND - SUN_MAGNITUDE)) * SQUARE_ARCSECONDS_PER_STERADIAN * STAR_DARK_ADAPTATION_GAIN
+  10 ** (-0.4 * (AIRGLOW_ZENITH_MAGNITUDE_PER_SQUARE_ARCSECOND - SUN_APPARENT_MAGNITUDE)) * SQUARE_ARCSECONDS_PER_STERADIAN * STAR_DARK_ADAPTATION_GAIN
 /** The extinction in V of one air mass at a dark site, magnitudes (Krisciunas & Schaefer 1991). */
 const AIRGLOW_EXTINCTION_MAGNITUDES_PER_AIR_MASS = 0.172
 /** Minus the sine of the sun's elevation (12° below the horizon) under which the airglow shows fully. */
@@ -102,6 +103,42 @@ const AIRGLOW_COLOR = [0.8 / 0.9358, 1 / 0.9358, 0.7 / 0.9358] as const
 /** Sky luminance (scaled units) below which stars show fully, and above which they are gone. */
 const STARS_FULLY_VISIBLE_BELOW = 3e-4
 const STARS_HIDDEN_ABOVE = 6e-3
+
+/** What a `StarField` shades: one view ray of a background pixel. */
+export interface StarFieldInputs {
+  /** Unit direction the light comes from before the air bent it, ECEF axes. */
+  direction: Node<'vec3'>
+  /** The angle a pixel covers, radians: draw a star about a pixel wide so that it neither vanishes nor blurs. */
+  pixelAngleRadians: Node<'float'>
+}
+
+/**
+ * Stars of a plugin drawn in place of the procedural ones or the star map (`NightSky.starField`): `@earthkit/stars` draws a
+ * catalogue. `getRadiance` returns the stars' radiance along a view ray as a share of the sun's irradiance above the
+ * atmosphere per steradian, colour relative to the sun's (a star of magnitude m, its light spread over its image,
+ * integrates to 10^(-0.4 (m - SUN_APPARENT_MAGNITUDE))). The sky then dims it by the air, fades it against a bright sky and
+ * draws it as a dark-adapted eye sees it.
+ *
+ * @example
+ * ```ts
+ * import type { StarField, StarFieldInputs } from '@earthkit/globe/atmosphere'
+ * import { exp, float, vec3 } from 'three/tsl'
+ *
+ * // One star of magnitude 0 at the celestial pole of the earth's frame, a pixel wide.
+ * const poleStar: StarField = {
+ *   getRadiance: ({ direction, pixelAngleRadians }: StarFieldInputs) => {
+ *     const angle = direction.cross(vec3(0, 0, 1)).length()
+ *     const width = pixelAngleRadians.mul(0.6)
+ *     const profile = exp(angle.mul(angle).div(width.mul(width).mul(-2))).div(width.mul(width).mul(2 * Math.PI))
+ *
+ *     return vec3(float(2e-11).mul(profile))
+ *   },
+ * }
+ * ```
+ */
+export interface StarField {
+  getRadiance(inputs: StarFieldInputs): Node<'vec3'>
+}
 
 /**
  * What `NightSky` draws behind the atmosphere at night.
@@ -273,6 +310,9 @@ export class NightSky {
   /** The eye's gain for the moonlight, as of the last `updateAdaptation`. */
   protected moonlightAdaptation = 1
   readonly starMap: Texture | null
+  /** The plugin's stars drawn in place of the procedural ones or the star map, or null. Set through `starField`. */
+  protected _starField: StarField | null = null
+  protected _starFieldRevision = 0
   /** Radiance of the star map's 1, from its texel size: follows the image, so that a map loaded later is scaled right. */
   protected readonly starMapScale: UniformNode<'float', number>
 
@@ -296,7 +336,7 @@ export class NightSky {
 
       const texelSolidAngle = (2 * Math.PI * Math.PI) / (width * height)
 
-      return (10 ** (0.4 * SUN_MAGNITUDE) * STAR_DARK_ADAPTATION_GAIN) / texelSolidAngle
+      return (10 ** (0.4 * SUN_APPARENT_MAGNITUDE) * STAR_DARK_ADAPTATION_GAIN) / texelSolidAngle
     })
   }
 
@@ -322,6 +362,30 @@ export class NightSky {
 
     // The inverse of rotateECIToECEF: a rotation by +GMST about the pole.
     this.celestialRotation.value.set(cosine, -sine, 0, sine, cosine, 0, 0, 0, 1)
+  }
+
+  /**
+   * Stars from a plugin (`@earthkit/stars`) drawn in place of the procedural ones or `starMap`, or null for those. Read
+   * when the shaders are built: a render pipeline builds them again when it changes (`Atmosphere.store`'s `starFieldRevision`).
+   */
+  get starField(): StarField | null {
+    return this._starField
+  }
+
+  set starField(value: StarField | null) {
+    if (value === this._starField) return
+
+    this._starField = value
+    this._starFieldRevision++
+    this.onStarFieldChange?.()
+  }
+
+  /** Called after `starField` changed: the atmosphere updates its store. */
+  onStarFieldChange: (() => void) | null = null
+
+  /** Counts the changes of `starField`: the shaders read it when they are built, so a change builds them again. */
+  get starFieldRevision(): number {
+    return this._starFieldRevision
   }
 
   /** Moonlight as a share of sunlight, as drawn now: what `moonlight` takes before the next render. */
@@ -414,14 +478,24 @@ export class NightSky {
       // The stars' hashes and transcendentals run only where they show: not by day, nor with the stars off. Nothing in
       // them takes a derivative or an implicit mip level, so they may sit in this per-pixel branch.
       If(visibility.greaterThan(0).and(this.starIntensity.greaterThan(0)), () => {
-        const celestial = this.celestialRotation.mul(worldDirection).toConst()
-        const stars = this.starMap === null ? this.proceduralStars(celestial, sunIrradiance, pixelAngleRadians) : this.mappedStars(celestial, sunIrradiance)
+        const stars = this.drawStars(worldDirection, sunIrradiance, pixelAngleRadians)
 
         radiance.assign(stars.mul(visibility).mul(this.starIntensity))
       })
 
       return radiance
     })() as Node<'vec3'>
+  }
+
+  /** The stars before their fade: the plugin's field, else the star map, else the procedural ones. */
+  protected drawStars(worldDirection: Node<'vec3'>, sunIrradiance: Node<'vec3'>, pixelAngleRadians: Node<'float'>): Node<'vec3'> {
+    if (this._starField !== null) {
+      return this._starField.getRadiance({ direction: worldDirection, pixelAngleRadians }).mul(sunIrradiance).mul(STAR_DARK_ADAPTATION_GAIN)
+    }
+
+    const celestial = this.celestialRotation.mul(worldDirection).toConst()
+
+    return this.starMap === null ? this.proceduralStars(celestial, sunIrradiance, pixelAngleRadians) : this.mappedStars(celestial, sunIrradiance)
   }
 
   /**
@@ -526,7 +600,7 @@ export class NightSky {
     const angle = celestial.cross(star).length()
     // Magnitude from the cumulative count N(< m) ∝ 10^(0.6 m).
     const starMagnitude = max(float(FAINTEST_STAR_MAGNITUDE).add(log(max(hash(seed, 3), 1e-6)).mul(1 / (0.6 * Math.LN10))), BRIGHTEST_STAR_MAGNITUDE)
-    const irradiance = pow(float(10), starMagnitude.sub(SUN_MAGNITUDE).mul(-0.4)).mul(STAR_DARK_ADAPTATION_GAIN)
+    const irradiance = pow(float(10), starMagnitude.sub(SUN_APPARENT_MAGNITUDE).mul(-0.4)).mul(STAR_DARK_ADAPTATION_GAIN)
     // About a pixel wide, but never wider than an eighth of a cell, so that the cell's edge never clips the image.
     const width = min(pixelAngleRadians.mul(STAR_WIDTH_PIXELS), STAR_CELL_ANGLE_RADIANS / 8).toConst()
     const profile = exp(angle.mul(angle).div(width.mul(width).mul(-2))).div(width.mul(width).mul(2 * Math.PI))

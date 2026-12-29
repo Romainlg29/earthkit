@@ -1,3 +1,4 @@
+import { vec3 } from 'three/tsl'
 import { describe, expect, it, vi } from 'vitest'
 
 import { AtmosphereParameters } from '../src/atmosphere/AtmosphereParameters.js'
@@ -69,6 +70,24 @@ describe('Atmosphere.store, render pipeline rebuilds', () => {
     invalidate.mockClear()
     atmosphere.lightShafts = false
     expect(invalidate).not.toHaveBeenCalled()
+    pipeline.dispose()
+  })
+
+  it('makes a render pipeline rebuild when a plugin sets or clears a star field, and not for the same one again', () => {
+    const earth = new Earth()
+    const atmosphere = new Atmosphere({ cache: false })
+    const pipeline = new EarthRenderPipeline(earth, { atmosphere })
+    const invalidate = vi.spyOn(pipeline, 'invalidate')
+    const field = { getRadiance: () => vec3(0) }
+
+    atmosphere.context.nightSky.starField = field
+    expect(invalidate).toHaveBeenCalledTimes(1)
+    expect(atmosphere.store.getState().starFieldRevision).toBe(1)
+    atmosphere.context.nightSky.starField = field
+    expect(invalidate).toHaveBeenCalledTimes(1)
+    atmosphere.context.nightSky.starField = null
+    expect(invalidate).toHaveBeenCalledTimes(2)
+    expect(atmosphere.context.nightSky.starField).toBeNull()
     pipeline.dispose()
   })
 })

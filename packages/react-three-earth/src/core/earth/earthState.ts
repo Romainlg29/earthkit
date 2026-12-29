@@ -214,6 +214,7 @@ export interface EarthAtmosphereState extends AtmosphereFeatures {
 export const NO_ATMOSPHERE_FEATURES: AtmosphereFeatures = {
   ready: false,
   stars: false,
+  starFieldRevision: 0,
   heightFog: false,
   objectShadows: false,
   lightShafts: false,

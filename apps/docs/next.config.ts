@@ -40,6 +40,7 @@ const PLUGINS = [
   { name: 'scatter', react: 'tsx' },
   { name: 'weather', react: 'ts' },
   { name: 'postprocessing', react: 'tsx' },
+  { name: 'stars', react: 'tsx' },
   { name: 'controls', react: 'ts' },
 ]
 

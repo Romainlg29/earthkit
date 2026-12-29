@@ -313,3 +313,66 @@ export const embeddedExample = () =>
 
     return { wheel: { before, after } }
   })
+
+/** Rounded screen positions of catalogue stars (by HR number) as `<Stars>` places them, null for one behind the camera. */
+const starPixels = (page, numbers) =>
+  page.evaluate(numbers => {
+    const earth = window.earth
+    const stars = [...earth.plugins].find(plugin => plugin.name === '@earthkit/stars')
+    const camera = earth.lastCamera
+
+    if (stars === undefined || camera === null) return null
+
+    return numbers.map(number => {
+      const direction = stars.getApparentDirection(stars.catalogue.findNumber(number), camera.position.clone())
+      const point = camera.position.clone().addScaledVector(direction, 1e6).project(camera)
+
+      return point.z > 1 ? null : [Math.round((point.x * 0.5 + 0.5) * innerWidth), Math.round((-point.y * 0.5 + 0.5) * innerHeight)]
+    })
+  }, numbers)
+
+/**
+ * The real stars (`?example=stars`): Orion overhead the fixture hills on a December night. Each catalogue star the plugin
+ * places on screen (Sirius, Betelgeuse, Rigel, Bellatrix) must be a bright spot there, against the dark sky around it; on
+ * WebGL2 too, whose shader reads the same textures.
+ */
+export const starsExample = async (query = '', label = 'webgpu') => {
+  const { page, errors } = await open(`/?fixtures&example=stars&details=0&date=2026-12-29T05:00:00Z${query}`)
+
+  await page.waitForFunction(
+    () => window.earth?.atmosphere?.store.getState().ready === true && window.earth.atmosphere.context.nightSky.starField !== null,
+    null,
+    {
+      timeout: 120_000,
+    },
+  )
+  // The sky's shader builds again with the stars in it, in the background.
+  await page.waitForTimeout(8000)
+  const pixels = await starPixels(page, [2491, 2061, 1713, 1790])
+  const png = await page.screenshot()
+
+  writeFileSync(new URL(`example-stars-${label}.png`, OUT), png)
+  const brightness = await analyse(
+    page,
+    png,
+    `
+const pixels = ${JSON.stringify(pixels)}
+const luminance = (x, y) => { const i = (y * width + x) * 4; return px[i] + px[i + 1] + px[i + 2] }
+return {
+  spots: pixels.map(pixel => {
+    if (pixel === null) return null
+    const [x, y] = pixel
+    let peak = 0, around = 0
+    // The brightest pixel within 2 of the star's place, against the ring 12 to 14 pixels out.
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) peak = Math.max(peak, luminance(x + dx, y + dy))
+    for (let angle = 0; angle < 16; angle++) around += luminance(Math.round(x + 13 * Math.cos(angle * Math.PI / 8)), Math.round(y + 13 * Math.sin(angle * Math.PI / 8))) / 16
+    return { peak, around }
+  }),
+}
+`,
+  )
+  const inspection = await page.evaluate(() => window.earth.inspect().plugins['@earthkit/stars']?.details ?? null)
+
+  await page.close()
+  results.push({ check: `stars example, ${label}`, pixels, ...brightness, inspection, errors })
+}
