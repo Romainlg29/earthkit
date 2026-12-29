@@ -22,11 +22,21 @@ export class CloudVolumeReach {
     this.range = range
   }
 
-  /** Sets the reach to `kilometers`: over `VOLUME_REACH_FADE_SECONDS` for a reach of `fadeKilometers`, at once when that is 0. */
+  /** Whether the reach is on its way to its target. */
+  get fading(): boolean {
+    return this.range.value !== this.targetKilometers
+  }
+
+  /**
+   * Sets the reach to `kilometers`: over `VOLUME_REACH_FADE_SECONDS` for a reach of `fadeKilometers`, at once when that is 0
+   * and no fade is under way (a fade goes on to the new target: a settings change does not end it with a jump).
+   */
   follow(kilometers: number, fadeKilometers: number): void {
+    const fading = this.fading
+
     this.targetKilometers = kilometers
-    this.kilometersPerSecond = fadeKilometers / VOLUME_REACH_FADE_SECONDS
-    if (fadeKilometers === 0) this.range.value = kilometers
+    if (fadeKilometers > 0) this.kilometersPerSecond = fadeKilometers / VOLUME_REACH_FADE_SECONDS
+    else if (!fading) this.range.value = kilometers
   }
 
   /** Moves the reach towards its target over a frame: 1 while it moves, else 0. @hot */

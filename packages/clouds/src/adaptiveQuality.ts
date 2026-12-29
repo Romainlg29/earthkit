@@ -100,14 +100,19 @@ export class AdaptiveCloudQuality {
   protected readonly medians: number[] = []
   /** What the last window tried, judged by the next: a finer resolution, or the volume back. */
   protected trying: 'finer' | 'volume' | null = null
+  /** The resolution to climb back to, a step a window, where lowering it gained nothing. */
+  protected climbTo = 0
+  /**
+   * The median of slow frames that lowering the resolution did not shorten, seconds (a display's refresh, a busy main thread),
+   * 0 for none: windows as slow do not step down again, until a window is not slow.
+   */
+  protected cappedSeconds = 0
   /** The windows measured so far. */
   protected windows = 0
-  /** Per resolution, the window before which no quick window steps up to it again, and how often that proved slow. */
+  /** Per resolution, the window before which no quick window steps up to it again, and how often it proved slow. */
   protected readonly finerRetry: Retry[]
   /** The same for the volume's return, once given up. */
   protected readonly volumeRetry: Retry = { at: 0, failures: 0 }
-  /** The same for stepping down, once doing so gained nothing (a display's refresh caps the frames). */
-  protected readonly lowerRetry: Retry = { at: 0, failures: 0 }
 
   /** `automatic`: whether `'auto'` picked the quality; one the app asked for keeps its resolution and its volume. */
   constructor(quality: CloudQuality, automatic: boolean) {
@@ -138,9 +143,13 @@ export class AdaptiveCloudQuality {
     this.windows++
     if (this.trying !== null) return this.judgeTry(median, slow)
 
-    if (this.comparingFrames > 0) return this.judgeWithoutVolume(median)
+    if (this.withoutVolume && this.medians.length > 0) return this.judgeWithoutVolume(median)
 
-    if (slow && !this.withoutVolume && this.windows >= this.lowerRetry.at) return this.stepDown(median)
+    if (this.scaleIndex > this.climbTo) return this.climb(median)
+
+    if (!slow) this.cappedSeconds = 0
+
+    if (slow && !this.withoutVolume && !(median <= this.cappedSeconds / GAIN_SHARE)) return this.stepDown(median)
 
     this.medians.length = 0
 
@@ -150,8 +159,13 @@ export class AdaptiveCloudQuality {
   /** One step lower, or the round without the volume at the lowest, or settles where lower gained nothing. */
   protected stepDown(median: number): CloudQualityStep | null {
     this.medians.push(median)
-    if (this.scaleIndex < this.scales.length - 1) this.scaleIndex++
-    else if (median <= this.giveUpSeconds) return this.settleOnFinest(median)
+    if (this.scaleIndex < this.scales.length - 1) {
+      // Left as too slow: no quick window comes back to it soon, or a scene that costs more one way than the other would
+      // switch back and forth.
+      delay(this.finerRetry[this.scaleIndex]!, this.windows)
+      this.scaleIndex++
+      this.climbTo = this.scaleIndex
+    } else if (median <= this.giveUpSeconds) return this.settleOnFinest(median)
     else {
       this.withoutVolume = true
       this.comparingFrames = CLOUD_FRAME_SAMPLES * 2
@@ -160,7 +174,7 @@ export class AdaptiveCloudQuality {
     return this.step(median)
   }
 
-  /** The volume is given up if frames are shorter without it; else it comes back, as fine as costs nothing. */
+  /** The volume is given up if frames are shorter without it; else it comes back, and climbs to the finest resolution as fast. */
   protected judgeWithoutVolume(median: number): CloudQualityStep | null {
     const withoutGain = median >= this.medians.at(-1)! * GAIN_SHARE
 
@@ -173,25 +187,37 @@ export class AdaptiveCloudQuality {
     }
 
     this.withoutVolume = false
-    this.scaleIndex = this.finestAsFast()
-    this.medians.length = 0
-    delay(this.lowerRetry, this.windows)
 
-    return { ...this.step(median), withoutGain: true }
+    return { ...this.settle(median), withoutGain: true }
   }
 
   /**
-   * Too quick to give the volume up: it stays on screen, drawn as finely as costs nothing. Where the display's refresh hides
-   * what a lower resolution saves, that may leave the GPU little to spare.
+   * Too quick to give the volume up: it stays on screen, climbing back to the finest resolution that was as fast. Where the
+   * display's refresh hides what a lower resolution saves, that may leave the GPU little to spare.
    */
   protected settleOnFinest(median: number): CloudQualityStep | null {
-    const finest = this.finestAsFast()
+    if (this.finestAsFast() === this.scaleIndex) {
+      this.medians.length = 0
 
+      return null
+    }
+
+    return { ...this.settle(median), finerAgain: true }
+  }
+
+  /** Climbs back towards the finest resolution as fast as the lowest, from now on a step a window, and steps down no more at that frame time. */
+  protected settle(median: number): CloudQualityStep {
+    this.climbTo = this.finestAsFast()
+    this.cappedSeconds = median
     this.medians.length = 0
-    if (finest === this.scaleIndex) return null
+    if (this.scaleIndex > this.climbTo) this.scaleIndex--
 
-    this.scaleIndex = finest
-    delay(this.lowerRetry, this.windows)
+    return this.step(median)
+  }
+
+  /** One step back up to `climbTo`: a step a window, so the clouds sharpen gradually. */
+  protected climb(median: number): CloudQualityStep {
+    this.scaleIndex--
 
     return { ...this.step(median), finerAgain: true }
   }
@@ -206,10 +232,10 @@ export class AdaptiveCloudQuality {
 
   /** Quick frames: the volume back at the lowest resolution, or one resolution finer, unless that proved slow lately. */
   protected tryFiner(median: number): CloudQualityStep | null {
-    if (this.withoutVolume) {
-      if (this.windows < this.volumeRetry.at) return null
-
+    if (this.withoutVolume && this.windows >= this.volumeRetry.at) {
       this.withoutVolume = false
+      this.scaleIndex = this.scales.length - 1
+      this.climbTo = this.scaleIndex
       this.trying = 'volume'
 
       return { ...this.step(median), finer: true }
@@ -218,6 +244,7 @@ export class AdaptiveCloudQuality {
     if (this.scaleIndex === 0 || this.windows < this.finerRetry[this.scaleIndex - 1]!.at) return null
 
     this.scaleIndex--
+    this.climbTo = this.scaleIndex
     this.trying = 'finer'
 
     return { ...this.step(median), finer: true }
@@ -228,12 +255,7 @@ export class AdaptiveCloudQuality {
     const tried = this.trying
 
     this.trying = null
-    if (!slow) {
-      if (tried === 'volume') this.volumeRetry.failures = 0
-      else this.finerRetry[this.scaleIndex]!.failures = 0
-
-      return null
-    }
+    if (!slow) return null
 
     if (tried === 'volume') {
       delay(this.volumeRetry, this.windows)
@@ -241,6 +263,7 @@ export class AdaptiveCloudQuality {
     } else {
       delay(this.finerRetry[this.scaleIndex]!, this.windows)
       this.scaleIndex++
+      this.climbTo = this.scaleIndex
     }
 
     return this.step(median)

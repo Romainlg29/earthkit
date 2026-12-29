@@ -536,7 +536,8 @@ export class Clouds implements EarthPlugin {
    * first view has loaded. A display capping frames at 30 per second counts as slow, but keeps the volume (a phone, after a round without it).
    */
   protected measureFrame(deltaSeconds: number): void {
-    if (this.shading.volumeReach.targetKilometers === 0 && !(this.adaptive.withoutVolume && this.hasVolume)) return
+    // Nor while the volume's reach fades: those frames still pay for most of it.
+    if (this.shading.volumeReach.fading || (this.shading.volumeReach.targetKilometers === 0 && !(this.adaptive.withoutVolume && this.hasVolume))) return
 
     if (!this.withinVolumeReach) return
 

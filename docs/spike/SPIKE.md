@@ -2700,11 +2700,14 @@ three cloud octaves instead of four, one sun step instead of three, and the shad
 
 So `'auto'` steps the resolution in small steps down to a sixth, measures for as long as the clouds show, and steps back up
 when a window of frames is under 55 per second's time, retrying a step that proved slow after 8 windows, then 16, 32 and so on
-(a slow window is 1.5 s at 50 per second). The rebuild needs more offsets as a ray covers more pixels: under 0.3 of the screen it
+(a window is 1.5 s at 60 per second, 1.8 s at 50). The rebuild needs more offsets as a ray covers more pixels: under 0.3 of the screen it
 cycles 16 Halton (2, 3) offsets and keeps 1 - 1/18 of its history, about as many frames, with the march's start moving by
 (8 + 0.618) / 16 of a step a frame, so each offset's return starts 0.618 further on. Giving the volume up shrinks its reach
 (`CloudVolumeReach`) over 4 s, which brings the band where it fades into the far layer in from 140 km to the camera, rather than
-switching it off between two frames.
+switching it off between two frames; frames are not measured while it fades, as they still pay for most of the volume.
+Where lowering the resolution gained nothing (a display capped at 30 per second), the clouds climb back a step a window and
+do not step down again at that frame time until a window is quick. Leaving a resolution as too slow, or a try of it that proves
+slow, delays the next try of it, so a scene that costs more one way than the other does not switch back and forth.
 
 ### Clouds: the volume's shape
 
