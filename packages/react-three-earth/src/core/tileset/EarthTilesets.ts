@@ -2,12 +2,12 @@ import { WGS84_ELLIPSOID } from '3d-tiles-renderer'
 import { MathUtils, Raycaster, Vector3, type Camera, type Intersection, type Object3D } from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 
-import { wrapMercatorXNear } from '../../view/webMercator.js'
 import type { Earth } from '../Earth.js'
 import type { ElevatedTuple } from '../geographicTuple.js'
 import { wrapLongitudeDegrees, type ScreenPosition } from '../projection.js'
 import type { Tileset, TilesetFrame } from '../Tileset.js'
 import { readFeature } from './tileFeatures.js'
+import { tilesetTopAt } from './TilesetRays.js'
 
 /** What `earth.pickTileset` finds under a screen point. */
 export interface TilesetHit {
@@ -24,23 +24,11 @@ export interface TilesetHit {
   properties: Record<string, unknown>
 }
 
-/** Where rays down to the ground start when a tileset's own top is out of reach (a tileset of the whole Earth). */
-const HIGHEST_GROUND_METERS = 9_000
-
 const raycaster = new Raycaster()
 const groundPoint = new Vector3()
 const up = new Vector3()
 // 3d-tiles-renderer's `getPositionToCartographic` writes the fields `lat`, `lon` and `height`
 const cartographic = { ['lat']: 0, lon: 0, height: 0 }
-
-/** Whether a region holds a position (radians); its longitudes may run past ±π. */
-const regionHolds = (region: readonly number[], longitudeRadians: number, latitudeRadians: number): boolean => {
-  const [west, south, east, north] = region as [number, number, number, number]
-
-  if (latitudeRadians < south || latitudeRadians > north) return false
-
-  return MathUtils.euclideanModulo(longitudeRadians - west, 2 * Math.PI) <= east - west
-}
 
 /**
  * The tilesets of an `Earth` (`earth.tilesets`): updated with it, and met by rays as the ground is. Iterate it to list them.
@@ -155,8 +143,10 @@ export class EarthTilesets implements Iterable<Tileset> {
 
   /**
    * Height of the highest loaded ground tile at a position (radians), in metres above the ellipsoid as `Terrain.sampleElevation`,
-   * or null where there is none, and while the view morphs. One raycast; the same position again costs none until tiles
-   * change. `belowMeters`: null at once where no tile can reach that high, for a camera far above the tops.
+   * or null where there is none, and while the view morphs. The same position again costs no ray until tiles change.
+   * `belowMeters` skips the rays where no tile can reach that high, for a camera far above the tops.
+   *
+   * @hot
    */
   sampleElevation(longitudeRadians: number, latitudeRadians: number, belowMeters = -Infinity): number | null {
     if (this.entries.size === 0) return null
@@ -166,46 +156,47 @@ export class EarthTilesets implements Iterable<Tileset> {
 
     if (last.version === version && last.longitudeRadians === longitudeRadians && last.latitudeRadians === latitudeRadians) return last.heightMeters
 
-    const top = this.topAt(longitudeRadians, latitudeRadians)
+    if (belowMeters !== -Infinity) {
+      const top = this.topAt(longitudeRadians, latitudeRadians)
 
-    if (top !== null && top < belowMeters) return null
+      if (top === null || top < belowMeters) return null
+    }
+
+    const heightMeters = this.highestAt(longitudeRadians, latitudeRadians)
 
     last.version = version
     last.longitudeRadians = longitudeRadians
     last.latitudeRadians = latitudeRadians
-    last.heightMeters = this.castDown(longitudeRadians, latitudeRadians, top)
+    last.heightMeters = heightMeters
 
-    return last.heightMeters
+    return heightMeters
   }
 
-  protected castDown(longitudeRadians: number, latitudeRadians: number, top: number | null): number | null {
-    const { view } = this.earth
+  /** @hot */
+  protected highestAt(longitudeRadians: number, latitudeRadians: number): number | null {
+    let highest: number | null = null
 
-    if (top === null || (view.morph !== 0 && view.morph !== 1)) return null
+    for (const tileset of this.entries.keys()) {
+      if (!tileset.ground) continue
 
-    this.aimDown(longitudeRadians, latitudeRadians, top + 10)
-    const hit = this.raycastGround(raycaster)
+      const height = tileset.sampleElevation(longitudeRadians, latitudeRadians)
 
-    return hit === null ? null : this.toPosition(hit.point)[2]
+      if (height !== null && (highest === null || height > highest)) highest = height
+    }
+
+    return highest
   }
 
-  /** The highest a ground tileset may reach over a position (radians), in metres, or null where none stands. */
+  /** The highest a ground tileset may reach over a position (radians), in metres, or null where none stands. @hot */
   topAt(longitudeRadians: number, latitudeRadians: number): number | null {
     let top: number | null = null
 
     for (const tileset of this.entries.keys()) {
-      if (!tileset.ground || !tileset.visible) continue
+      if (!tileset.ground) continue
 
-      const region = tileset.region()
+      const height = tilesetTopAt(tileset, longitudeRadians, latitudeRadians)
 
-      if (region === null) continue
-
-      // A tileset of the whole Earth has no corners to measure a region from.
-      const wide = tileset.spansTheEarth
-
-      if (!wide && !regionHolds(region, longitudeRadians, latitudeRadians)) continue
-
-      top = Math.max(top ?? -Infinity, wide ? HIGHEST_GROUND_METERS : region[5]!)
+      if (height !== null) top = Math.max(top ?? -Infinity, height)
     }
 
     return top
@@ -261,25 +252,6 @@ export class EarthTilesets implements Iterable<Tileset> {
     if (WGS84_ELLIPSOID.intersectRay(ray, groundPoint) === null || groundPoint.distanceTo(ray.origin) > hit.distance) return false
 
     return WGS84_ELLIPSOID.getPositionToNormal(hit.point, up).dot(ray.direction) > 0
-  }
-
-  protected aimDown(longitudeRadians: number, latitudeRadians: number, heightMeters: number): void {
-    const { view } = this.earth
-    const { origin, direction } = raycaster.ray
-
-    raycaster.near = 0
-    raycaster.far = Infinity
-    if (view.morph === 1) {
-      view.geodeticToFlat(longitudeRadians, latitudeRadians, heightMeters, origin)
-      origin.x = wrapMercatorXNear(origin.x, view.worldCopyReferenceXMeters)
-      origin.applyMatrix4(view.flatToEarth)
-      direction.copy(view.anchorUp).negate()
-
-      return
-    }
-
-    WGS84_ELLIPSOID.getCartographicToPosition(latitudeRadians, longitudeRadians, heightMeters, origin)
-    direction.copy(WGS84_ELLIPSOID.getPositionToNormal(origin, up)).negate()
   }
 
   protected toPosition(point: Vector3): ElevatedTuple {

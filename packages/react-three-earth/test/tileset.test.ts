@@ -145,6 +145,7 @@ describe('taking a tileset away', () => {
   it('draws nothing and loads nothing while hidden or removed', async () => {
     const { earth, camera, tileset } = await load()
 
+    expect(earth.sampleGroundElevation(SUMMIT.longitudeRadians, SUMMIT.latitudeRadians)).toBeCloseTo(3980, 1)
     tileset.visible = false
     earth.update(camera, renderer, 1 / 60)
     expect(earth.sampleGroundElevation(SUMMIT.longitudeRadians, SUMMIT.latitudeRadians)).toBeNull()
@@ -278,6 +279,8 @@ describe('a tileset without terrain under it', () => {
     camera.updateMatrixWorld()
     await settle(earth, camera, tileset)
     expect(earth.pickTileset(earth.project([-90 - 120 / 111_320, 0, -70])!)).not.toBeNull()
+    expect(tileset.sampleElevation(SUMMIT.longitudeRadians, SUMMIT.latitudeRadians)).toBeCloseTo(-20, 1)
+    expect(earth.sampleGroundElevation(SUMMIT.longitudeRadians, SUMMIT.latitudeRadians)).toBeCloseTo(-20, 1)
   })
 
   it('is not picked through the globe', async () => {
@@ -306,6 +309,9 @@ describe('a tileset of the whole Earth', () => {
     expect(tileset.getBounds()).toBeNull()
     expect(tileset.getCenter()).toBeNull()
     expect(earth.sampleGroundElevation(SUMMIT.longitudeRadians, SUMMIT.latitudeRadians)).toBeCloseTo(3980, 1)
+    expect(tileset.sampleElevation(SUMMIT.longitudeRadians, SUMMIT.latitudeRadians)).toBeCloseTo(3980, 1)
+    expect(tileset.sampleElevation(Math.PI / 2, 0)).toBeNull()
+    expect(earth.sampleGroundElevation(Math.PI / 2, 0)).toBeNull()
     expect(vi.mocked(console.warn).mock.calls.flat().join('')).toContain('whole Earth')
   })
 })

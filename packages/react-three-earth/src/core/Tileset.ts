@@ -17,7 +17,8 @@ import { TilesetMaterialsPlugin, type TilesetMaterialCallback } from './tileset/
 import { engineDataOf, measureRegion, TilesetPlacement } from './tileset/TilesetPlacement.js'
 import { isGeoreferenced, tilesetMatrix } from './tileset/tilesetPlacementMatrix.js'
 import { TilesetRenderer, WHOLE_EARTH_RADIUS_METERS } from './tileset/TilesetRenderer.js'
-import { TilesetDrawState, tileDrawStateOf } from './tileset/tilesetState.js'
+import { TilesetRays } from './tileset/TilesetRays.js'
+import { TilesetDrawState } from './tileset/tilesetState.js'
 import type { TilesetLoadError, TilesetOptions } from './tileset/TilesetOptions.js'
 import { tilesetIllumination } from './tileset/tilesetIllumination.js'
 import { explainLoadError } from './tileset/explainLoadError.js'
@@ -44,7 +45,6 @@ interface TilesEvents {
 const IDENTITY = new Matrix4()
 const sphere = new Sphere()
 const litPoint = new Vector3()
-const hits: Intersection[] = []
 
 /**
  * A 3D Tiles layer: photogrammetry, buildings, point clouds or Gaussian splats, in the formats of 3D Tiles 1.0 and 1.1.
@@ -76,6 +76,7 @@ export class Tileset implements AttributionProvider {
   protected view: ViewMorph | null = null
   protected camera: Camera | null = null
   protected readonly placement = new TilesetPlacement()
+  protected readonly rays = new TilesetRays(this, this.placement)
   protected readonly drawState = new TilesetDrawState()
   protected readonly materials: TilesetMaterialsPlugin
   protected readonly splatDecoder: SplatDecoder
@@ -145,6 +146,7 @@ export class Tileset implements AttributionProvider {
 
     if (fetchOptions !== undefined) tiles.fetchOptions = fetchOptions
 
+    tiles.registerPlugin(this.rays)
     for (const plugin of createPlugins?.() ?? []) tiles.registerPlugin(plugin)
 
     tiles.registerPlugin(
@@ -189,11 +191,12 @@ export class Tileset implements AttributionProvider {
     })
   }
 
-  /** The object `Earth.addTileset` adds to the scene. Set its `visible` to hide the tileset, which then loads nothing. */
+  /** The object `Earth.addTileset` adds to the scene. Use `tileset.visible` to hide it. */
   get object(): Object3D {
     return this.tiles.group
   }
 
+  /** Set to false to hide the tileset, stop loading tiles and invalidate cached ground heights. */
   get visible(): boolean {
     return this.object.visible
   }
@@ -376,9 +379,28 @@ export class Tileset implements AttributionProvider {
     this.placement.dirty = true
   }
 
-  /** Goes up whenever tiles are shown, hidden or moved: heights and raycasts read before may have changed. */
+  /** Goes up when tiles are shown, hidden or moved. Moving the parent of `object` leaves this value unchanged. */
   get groundVersion(): number {
     return this.groundVersionValue + this.tiles.activeTilesVersion
+  }
+
+  /**
+   * Height of the highest active surface, including roofs, in metres above the WGS84 ellipsoid at a position in radians.
+   * Works with `ground` off. Add `object` to a scene first. Returns null where no tile answers or while the view morphs.
+   * The last position costs no new ray until `groundVersion` changes or the parent moves. Read again after either.
+   *
+   * @hot
+   * @example
+   * ```ts
+   * import type { Tileset } from '@earthkit/globe'
+   *
+   * declare const tileset: Tileset
+   *
+   * const heightMeters = tileset.sampleElevation(-Math.PI / 2, 0)
+   * ```
+   */
+  sampleElevation(longitudeRadians: number, latitudeRadians: number): number | null {
+    return this.rays.sampleElevation(this.view, longitudeRadians, latitudeRadians)
   }
 
   /**
@@ -386,26 +408,7 @@ export class Tileset implements AttributionProvider {
    * drawn. `earth.pickTileset` answers for a point of the screen, with the feature there.
    */
   raycast(raycaster: Raycaster): Intersection | null {
-    if (!this.visible || this.object.parent === null || !this.ready) return null
-
-    const tiles = this.tiles as unknown as { accelerateRaycast: boolean }
-    const { accelerateRaycast } = tiles
-
-    // The bounds the fast way walks stand on the globe; on the flat map every shown tile is tested by its own sphere.
-    if ((this.view?.morph ?? 0) !== 0) tiles.accelerateRaycast = false
-
-    hits.length = 0
-    raycaster.intersectObject(this.object, true, hits)
-    tiles.accelerateRaycast = accelerateRaycast
-    let closest: Intersection | null = null
-
-    for (const hit of hits) {
-      if (tileDrawStateOf(hit.object)?.hidden !== true && (closest === null || hit.distance < closest.distance)) closest = hit
-    }
-
-    hits.length = 0
-
-    return closest
+    return this.rays.raycast(raycaster, this.view?.morph ?? 0)
   }
 
   /** True while its root or tiles are loading, or a loaded tile waits for the next `update`. */
@@ -453,6 +456,7 @@ export class Tileset implements AttributionProvider {
     this.updateRequested = false
     if (this.disposed || !this.visible) return
 
+    this.rays.followParent()
     this.followCamera(camera, renderer)
     // Every frame: a sign-in plugin may set its own once it knows the asset.
     this.tiles.errorTarget = this.errorTargetPixelsValue
