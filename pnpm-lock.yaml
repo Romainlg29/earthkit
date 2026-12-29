@@ -83,6 +83,9 @@ importers:
       '@earthkit/draw':
         specifier: workspace:*
         version: link:../../packages/draw
+      '@earthkit/formats':
+        specifier: workspace:*
+        version: link:../../packages/formats
       '@earthkit/geocoder':
         specifier: workspace:*
         version: link:../../packages/geocoder
@@ -213,6 +216,9 @@ importers:
       '@earthkit/draw':
         specifier: workspace:*
         version: link:../../packages/draw
+      '@earthkit/formats':
+        specifier: workspace:*
+        version: link:../../packages/formats
       '@earthkit/geocoder':
         specifier: workspace:*
         version: link:../../packages/geocoder
@@ -581,6 +587,22 @@ importers:
       three:
         specifier: 0.187.0
         version: 0.187.0
+      tsdown:
+        specifier: ^0.23.7
+        version: 0.23.7(oxc-resolver@11.25.0)(tsrs@7.1.0)(typescript@7.0.2)
+      vitest:
+        specifier: ^5.1.1
+        version: 5.1.1(@types/node@26.6.6)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
+  packages/formats:
+    dependencies:
+      '@types/geojson':
+        specifier: ^7946.0.16
+        version: 7946.0.16
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.6
+        version: 26.6.6
       tsdown:
         specifier: ^0.23.7
         version: 0.23.7(oxc-resolver@11.25.0)(tsrs@7.1.0)(typescript@7.0.2)

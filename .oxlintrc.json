@@ -344,6 +344,7 @@
         "packages/tracks/src/**",
         "packages/data-layers/src/**",
         "packages/analysis/src/**",
+        "packages/formats/src/**",
         "packages/geotiff/src/**",
         "packages/postprocessing/src/**",
         "packages/stars/src/**",

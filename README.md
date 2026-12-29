@@ -51,6 +51,7 @@ All packages share one version: keep every `@earthkit/*` package on the same one
 | [`@earthkit/tracks`](packages/tracks) | [![npm](https://img.shields.io/npm/v/@earthkit/tracks?label=)](https://www.npmjs.com/package/@earthkit/tracks) | Moving objects: ships, aircraft or players from timed positions, live or played back, with trails, by the thousand |
 | [`@earthkit/data-layers`](packages/data-layers) | [![npm](https://img.shields.io/npm/v/@earthkit/data-layers?label=)](https://www.npmjs.com/package/@earthkit/data-layers) | Data over the map: wind and current particles, arcs, columns, flow lines, a longitude and latitude grid |
 | [`@earthkit/analysis`](packages/analysis) | [![npm](https://img.shields.io/npm/v/@earthkit/analysis?label=)](https://www.npmjs.com/package/@earthkit/analysis) | Terrain analysis in the browser: viewshed, line of sight, hours of sunshine, cut and fill, contour lines |
+| [`@earthkit/formats`](packages/formats) | [![npm](https://img.shields.io/npm/v/@earthkit/formats?label=)](https://www.npmjs.com/package/@earthkit/formats) | Read and write GeoJSON and newline-delimited GeoJSON in the browser |
 | [`@earthkit/geotiff`](packages/geotiff) | [![npm](https://img.shields.io/npm/v/@earthkit/geotiff?label=)](https://www.npmjs.com/package/@earthkit/geotiff) | GeoTIFF and COG imagery read straight from a file server or the user's disk, reprojected in a worker |
 | [`@earthkit/terrain-style`](packages/terrain-style) | [![npm](https://img.shields.io/npm/v/@earthkit/terrain-style?label=)](https://www.npmjs.com/package/@earthkit/terrain-style) | Stylised terrain: colour by elevation, slope and aspect with MapLibre-style expressions or presets |
 | [`@earthkit/water`](packages/water) | [![npm](https://img.shields.io/npm/v/@earthkit/water?label=)](https://www.npmjs.com/package/@earthkit/water) | A physically based sea: optics, FFT waves, foam, surf and shallows; and rivers that flow and lakes from map data |
@@ -164,6 +165,7 @@ same texts.
 | [`@earthkit/tracks`](packages/tracks/skills) | `show-moving-objects` |
 | [`@earthkit/data-layers`](packages/data-layers/skills) | `draw-data-layers`, `show-wind-and-currents` |
 | [`@earthkit/analysis`](packages/analysis/skills) | `analyse-terrain` |
+| [`@earthkit/formats`](packages/formats/skills) | `read-write-geojson` |
 | [`@earthkit/geotiff`](packages/geotiff/skills) | `show-geotiff-imagery` |
 | [`@earthkit/terrain-style`](packages/terrain-style/skills) | `style-terrain` |
 | [`@earthkit/water`](packages/water/skills) | `rivers-and-lakes`, `water` |

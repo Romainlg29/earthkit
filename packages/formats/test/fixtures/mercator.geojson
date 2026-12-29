@@ -1,0 +1,5 @@
+{
+  "type": "FeatureCollection",
+  "features": [{ "type": "Feature", "geometry": { "type": "Point", "coordinates": [111319.49, 111325.14] }, "properties": {} }],
+  "crs": { "type": "name", "properties": { "name": "EPSG:3857" } }
+}

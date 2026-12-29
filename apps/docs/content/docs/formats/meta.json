@@ -1,0 +1,15 @@
+{
+  "title": "Formats",
+  "description": "@earthkit/formats: read and write geospatial files",
+  "icon": "FileJson",
+  "root": true,
+  "pages": [
+    "index",
+    "---[BookOpen]Guides---",
+    "...guides",
+    "---[Play]Examples---",
+    "...examples",
+    "---[Braces]Reference---",
+    "...reference"
+  ]
+}

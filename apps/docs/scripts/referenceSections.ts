@@ -107,6 +107,20 @@ export const SECTIONS: Section[] = [
       },
     ],
   },
+  {
+    section: 'formats',
+    repositoryPath: 'packages/formats',
+    entryPoints: [
+      {
+        importPath: '@earthkit/formats/geojson',
+        file: 'packages/formats/src/geojson.ts',
+        slug: 'geojson',
+        title: 'GeoJSON',
+        description: 'Read and write GeoJSON and newline-delimited GeoJSON with @earthkit/formats/geojson.',
+        requireDocumentation: true,
+      },
+    ],
+  },
   ...[
     {
       folder: 'draw',
