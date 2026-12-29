@@ -32,7 +32,7 @@ describe('CloudRevision', () => {
     shading.mapWeight.value = 1
     expect(changed()).toBe(true)
     // The volume's noise came in, or 'auto' turned the volume off: the reflection shows other clouds.
-    shading.volumeRangeKilometers.value = 50
+    shading.volumeLookKilometers.value = 50
     expect(changed()).toBe(true)
     shading.shadowVisibility.value = 0.5
     expect(changed()).toBe(true)

@@ -30,12 +30,12 @@ const CIRRUS_THICKNESS_REACH_METERS = 200_000
 
 /**
  * How much of the layer shows to a camera at this height above the ellipsoid, 0 to 1: a flat sheet fades within about a
- * kilometre of it, above or below, and inside it; volumetric clouds stay, to fly through.
+ * kilometre of it, above or below, and inside it; volumetric clouds stay, to fly through, and so does the near layer that stands in for them.
  *
  * @internal
  */
 export const layerNearFade = (shading: CloudShading, state: CloudState, heightMeters: number): number =>
-  shading.volumeRangeKilometers.value > 0 || shading.streaks.value > 0
+  shading.volumeLookKilometers.value > 0 || shading.streaks.value > 0
     ? 1
     : cloudNearFade(Math.max(state.altitudeMeters - heightMeters, heightMeters - state.altitudeMeters - drawnThicknessMeters(state), 0))
 

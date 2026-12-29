@@ -23,7 +23,11 @@ interface AdaptiveClouds {
   followVolumeRange(): void
   adaptive: { deciding: boolean; comparingFrames: number; samples: number[]; windows: number }
   pass: { followResolutionScale(): void }
-  shading: { volumeRangeKilometers: { value: number }; volumeReach: { targetKilometers: number; advance(deltaSeconds: number): number } }
+  shading: {
+    volumeRangeKilometers: { value: number }
+    volumeLookKilometers: { value: number }
+    volumeReach: { targetKilometers: number; advance(deltaSeconds: number): number }
+  }
   cameraPositionMeters: { set(x: number, y: number, z: number): void }
   measureFrame(deltaSeconds: number): void
 }
@@ -319,6 +323,8 @@ describe('quality: auto, steps', () => {
     while (internals.shading.volumeReach.advance(1 / 60) === 1) frame++
 
     expect(range.value).toBe(0)
+    // The near layer keeps the volume's clouds where it reached, and their shadows.
+    expect(internals.shading.volumeLookKilometers.value).toBe(full)
     // About four seconds at 60 frames per second.
     expect(frame).toBeGreaterThan(200)
     expect(frame).toBeLessThan(260)

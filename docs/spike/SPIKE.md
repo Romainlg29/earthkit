@@ -2747,8 +2747,20 @@ Simulated with a seeded share of frames dropped at every resolution (other work 
 moves, at 18–35% it descends once, climbs back and stays at its finest (`test/quality.test.ts`). That took a lone slow
 window to step down only past 40 fps, quick windows to count only in a row, and a try back up that passes to remember its
 step's slow frame time, which no longer steps down.
-Left open: seen from under the layer, the far layer reads as a flatter, greyer overcast than the volume it replaces, so the
-end of a fade still shows; the far layer's cover near the camera should match the volume's.
+Without the volume, the far layer (the 2D fractal field) drawn up to the camera was another cloud field altogether: on master
+1134f82, RTX, looking up 30°, it covered 85 % of the sky where the volume covered 29 % (76 % against 44 % at the horizon), at a
+quarter to half the contrast, its darkest tenth 2.5 to 2.8 times too bright and warm where the volume's bases are grey-blue; from a
+plane near the layer it was hidden (`layerNearFade`), and the shadows and the reflections switched with the reach. So within the
+volume's reach (`volumeLookKilometers`, kept when `'auto'` gives the volume up) the near layer (`findNearLayer`) reads the volume's own
+columns, as the shadow does, at three points where the ray crosses the layer (near the bases, then higher from below; among the heads,
+then lower from above), with one envelope read between them and one cell read each, no march: the first cloud met is a sheet hit, as deep
+as its cell's column, its head's normal tilted by one more read towards the sun, its base lit by the sky and the ground rather than the
+sun through it (`volumeBaseLight`). On the CPU over the real cells, three reads find 85 to 95 % of the cover a fine march through the
+same cells finds at 30° and steeper, three quarters at 10° (`test/nearLayer.test.ts`). It hands over to the far layer across the same
+fade band as the volume, so far away nothing changes, and the volume's reach fades into it as it did into the far layer. In the
+clouds' shader it adds about 450 lines of WGSL to 2,900 (`'ultra'`, no atmosphere), behind a uniform branch the volume skips.
+Left open: measured on a GPU against the volume (cover, contrast, the bases' colour, from the ground and from a plane), and its cost on
+the Iris Xe; billows, the detail noise and the light through a cell's sides are left out.
 Where lowering the resolution gained nothing (a display capped at 30 per second), the clouds climb back a step a window and
 do not step down again at that frame time until a window is quick. Leaving a resolution as too slow, or a try of it that proves
 slow, delays the next try of it, so a scene that costs more one way than the other does not switch back and forth.

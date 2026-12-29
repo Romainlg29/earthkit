@@ -255,11 +255,14 @@ export class Clouds implements EarthPlugin {
     return CLOUD_VOLUME_RANGE_METERS
   }
 
-  /** Turns the volume on once its noise is ready, unless flat, cirrus or given up by `'auto'`; `fade` over seconds, as `'auto'` steps. */
+  /**
+   * Turns the volume on once its noise is ready, unless flat, cirrus or given up by `'auto'`, which keeps its look (the near layer);
+   * `fade` over seconds, as `'auto'` steps.
+   */
   protected followVolumeRange(fade = false): void {
-    const volumetric = !this.adaptive.withoutVolume && this.volumeNoiseReady && this.hasVolume
+    const kilometers = this.volumeNoiseReady && this.hasVolume ? this.volumeRangeMeters / 1000 : 0
 
-    this.shading.volumeReach.follow(volumetric ? this.volumeRangeMeters / 1000 : 0, fade ? this.volumeRangeMeters / 1000 : 0)
+    this.shading.volumeReach.follow(this.adaptive.withoutVolume ? 0 : kilometers, fade ? kilometers : 0, this.shading.drawsNearLayer ? kilometers : 0)
   }
 
   /**

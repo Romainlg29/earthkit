@@ -3,6 +3,7 @@ import { CLOUD_QUALITY_LEVELS, CLOUD_VOLUME_FADE_SHARE, type CloudState } from '
 import { HalfFloatType, type Material, type PerspectiveCamera, Vector2 } from 'three'
 import { type CloudHit, type CloudVolume, DOME_TOP_LIGHT_GAIN, cloudOpacity, shellCrossing } from './cloudNodes.js'
 import { findCirrus } from './cirrus.js'
+import { nearLayerThen } from './cloudNearLayer.js'
 import { composeCloudLayer, hideBehindUndrawn, over, stackCloudLayer, type StackedCloudLayer } from './cloudLayerStack.js'
 import type { CloudFlashes } from './cloudFlashes.js'
 import type { CloudLighting } from './cloudLighting.js'
@@ -128,9 +129,9 @@ export class CloudPass {
     const frameShare = uniform(0).onFrameUpdate(({ frameId }) => cloudFrameJitter(frameId, cloudRebuildFrames(this.host.resolutionScale())))
     // Moved by a share each frame, so that the frames rebuilt together see different steps.
     const jitter = pixelStepShare(frameShare)
-    // The clouds near the camera are a volume, and the layer is only drawn beyond, where the volume
-    // fades into it.
-    const farStartKilometers = this.shading.volumeRangeKilometers.mul(1 - CLOUD_VOLUME_FADE_SHARE)
+    // The clouds near the camera are a volume (or the near layer in its place), and the layer is only drawn beyond, where
+    // they fade into it.
+    const farStartKilometers = this.shading.volumeLookKilometers.mul(1 - CLOUD_VOLUME_FADE_SHARE)
 
     return {
       ...inputs,
@@ -190,6 +191,7 @@ export class CloudPass {
       viewOpticalDepth: float(0).toVar(),
       fromAbove: float(0).toVar(),
       normal: vec3(0).toVar(),
+      volumeLook: float(0).toVar(),
     }
     // How many pixels the layer's thickness spans where it must be stepped through; 0 where one sample does.
     const marchPixels = float(0).toVar()
@@ -197,7 +199,7 @@ export class CloudPass {
     const sheet = shellCrossing(scaledCamera, scaledOffset, direction.mul(this.shading.inverseRadii))
     const pixel: CloudPixelRay = { ...ray, sceneKilometers, pixelPerKilometer } as CloudPixelRay
 
-    const drawLayer = (): void => this.findLayer(pass, pixel, { sheet, hit, marchPixels } as CloudSheetFind)
+    const drawLayer = nearLayerThen(this.shading, { pass, pixel, hit }, () => this.findLayer(pass, pixel, { sheet, hit, marchPixels } as CloudSheetFind))
 
     If(this.shading.streaks.greaterThan(0.5), () => findCirrus(this.shading, pass, { ...pixel, depthOffsetPixels: this.depthOffsetPixels() }, hit)).Else(
       drawLayer,
@@ -389,19 +391,7 @@ export class CloudPass {
       alpha.assign(cloudOpacity(hit.viewOpticalDepth).mul(visibility))
       const up = hit.point.mul(this.shading.inverseSquaredRadii).normalize()
 
-      light.assign(
-        this.lighting.light(atmosphere, {
-          point: hit.point,
-          up,
-          normal: hit.normal,
-          direction,
-          opticalDepth: hit.opticalDepth,
-          viewOpticalDepth: hit.viewOpticalDepth,
-          alpha,
-          fromAbove: hit.fromAbove,
-          visibility,
-        }),
-      )
+      light.assign(this.lighting.light(atmosphere, { ...hit, up, direction, alpha, visibility }))
     })
 
     If(alpha.greaterThan(0), () => {

@@ -804,4 +804,6 @@ export interface CloudHit {
   fromAbove: Node<'float'>
   /** The cloud top's normal, ECEF: tilted by the height field where the steps through the thickness found it, else up. */
   normal: Node<'vec3'>
+  /** 1 where the near layer found the volume's clouds (`findNearLayer`): their bases are lit as the volume's. */
+  volumeLook: Node<'float'>
 }

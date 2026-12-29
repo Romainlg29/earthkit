@@ -8,6 +8,8 @@ import {
   REFLECTION_DETAIL_SHARE,
   UNLIT_BASE,
   UNLIT_TOP,
+  VOLUME_BASE_SKY_SHARE,
+  VOLUME_GROUND_ALBEDO,
   cloudOpacity,
   diffuseTransmittance,
   lightOnTop,
@@ -18,6 +20,20 @@ import { cloudShadowTransmittance } from './cloudShadowTransmittance.js'
 import type { CloudShading } from './cloudShading.js'
 import { Fn, If, abs, dot, exp, float, max, mix, pow, saturate, select, smoothstep, sqrt, vec3, vec4 } from 'three/tsl'
 import { type SkyLayerInputs, type SunShadowInputs } from '@earthkit/globe/plugin'
+
+/**
+ * The light on a base as the volume gathers it (`CloudVolumeLighting.inScatteredLight`): through a thick cloud little of the sun's, but some of
+ * the sky's from around it and the ground's from below, so it is grey-blue, not warm and bright as the far layer's two-stream share left it.
+ */
+const volumeBaseLight = (irradiance: Node<'vec3'>, sky: Node<'vec3'>, transmitted: Node<'float'>): Node<'vec3'> => {
+  const through = pow(transmitted, 3).toConst()
+
+  return irradiance
+    .sub(sky)
+    .mul(through)
+    .add(sky.mul(mix(float(VOLUME_BASE_SKY_SHARE), float(1), through)))
+    .add(irradiance.mul(VOLUME_GROUND_ALBEDO)) as unknown as Node<'vec3'>
+}
 
 /**
  * The camera nodes a reflection reads the air with (`AtmosphereContext.createCameraNodes`).
@@ -45,6 +61,8 @@ export interface CloudLightInputs {
   alpha: Node<'float'>
   fromAbove: Node<'float'>
   visibility: Node<'float'>
+  /** 1 to light its base as the volume lights one (`CloudHit.volumeLook`); left out, as the far layer's. */
+  volumeLook?: Node<'float'>
 }
 
 /**
@@ -68,7 +86,7 @@ export class CloudLighting {
    */
   light(
     atmosphere: Atmosphere | null,
-    { point, up, normal = up, direction, opticalDepth, viewOpticalDepth, alpha, fromAbove, visibility }: CloudLightInputs,
+    { point, up, normal = up, direction, opticalDepth, viewOpticalDepth, alpha, fromAbove, visibility, volumeLook }: CloudLightInputs,
   ): Node<'vec3'> {
     const transmitted = diffuseTransmittance(opticalDepth).toConst()
 
@@ -95,7 +113,9 @@ export class CloudLighting {
             .add(moon.mul(lightOnTop(dot(normal, moonDirection))))
             .add(sky)
     // From above, a white diffuse reflector over what it hides; from below, the share the layer lets through.
-    const diffuse = mix(irradiance.mul(transmitted), topIrradiance, fromAbove)
+    const below =
+      volumeLook === undefined ? irradiance.mul(transmitted) : mix(irradiance.mul(transmitted), volumeBaseLight(irradiance, sky, transmitted), volumeLook)
+    const diffuse = mix(below, topIrradiance, fromAbove)
       .mul(CLOUD_ALBEDO / Math.PI)
       .mul(alpha)
     // Henyey-Greenstein's forward lobe, single scattered through the layer (τ e^-τ), only from beneath a sunlit cloud.
@@ -150,7 +170,7 @@ export class CloudLighting {
           const density = this.shading.density(point, footprintKilometers).toConst()
 
           // The volume's single clouds reach past the flat layer's outline, and leave gaps inside it: they ask on their own.
-          const inVolume = this.shading.volumeRangeKilometers.greaterThan(distanceKilometers)
+          const inVolume = this.shading.volumeLookKilometers.greaterThan(distanceKilometers)
 
           If(density.greaterThan(0).or(inVolume), () => {
             const { opticalDepth, viewOpticalDepth, opacity, visibility } = this.reflectedDepth(
