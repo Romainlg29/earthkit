@@ -141,6 +141,8 @@ describe('quality: auto, slow frames', () => {
     expect(after('desktop', [...repeat(33.3, 14), 50])).toBe(finerThird)
     expect(after('desktop', [...repeat(33.3, 12), 16.7, ...repeat(33.3, 12)])).toBe(half)
     expect(after('desktop', [...repeat(33.3, 12), 19, 19, 19, 33.3])).toBe(finerThird)
+    // A descent a quick window broke still remembers the steps that gained nothing.
+    expect(after('desktop', [...repeat(33.3, 3), 19, ...repeat(33.3, 10)])).toBe(half)
   })
 
   it('asks for the frames of the round without the volume while nothing moves, and no more', () => {
