@@ -57,7 +57,18 @@ const isSkirt = (hit: Intersection): boolean => {
   return Math.abs(normal.dot(elevationRay.ray.direction)) < 1e-6
 }
 
-/** Rays against one tileset, including the last height read by a stationary caller. */
+/** Objects added after the tile loaded inherit its error from an ancestor. @hot */
+const geometricErrorMetersOf = (object: Object3D): number | null => {
+  for (let node: Object3D | null = object; node !== null; node = node.parent) {
+    const draw = tileDrawStateOf(node)
+
+    if (draw !== undefined) return draw.geometricErrorMeters
+  }
+
+  return null
+}
+
+/** Rays against one tileset, including the last height and its tile's geometric error. */
 export class TilesetRays {
   readonly name = 'TILESET_RAYS'
   readonly priority = -1000
@@ -70,6 +81,7 @@ export class TilesetRays {
   protected longitudeRadians = 0
   protected latitudeRadians = 0
   protected heightMeters: number | null = null
+  protected errorMeters: number | null = null
 
   constructor(
     protected readonly tileset: Tileset,
@@ -124,6 +136,11 @@ export class TilesetRays {
     this.heightMeters = heightMeters
 
     return heightMeters
+  }
+
+  /** @hot */
+  sampleElevationErrorMeters(view: ViewMorph | null, longitudeRadians: number, latitudeRadians: number): number | null {
+    return this.sampleElevation(view, longitudeRadians, latitudeRadians) === null ? null : this.errorMeters
   }
 
   /** Follow each frame too: the parent can move away and back between two reads. @hot */
@@ -183,7 +200,11 @@ export class TilesetRays {
     elevationRay.far = view?.morph === 1 ? Infinity : (heightMeters + MAXIMUM_GROUND_DEPTH_METERS) * unitsPerMeter
     const hit = this.tileset.raycast(elevationRay)
 
-    return hit === null ? null : heightMeters - hit.distance / unitsPerMeter
+    if (hit === null) return null
+
+    this.errorMeters = geometricErrorMetersOf(hit.object)
+
+    return heightMeters - hit.distance / unitsPerMeter
   }
 
   /** @hot */

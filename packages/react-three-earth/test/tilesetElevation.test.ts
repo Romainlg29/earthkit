@@ -3,6 +3,7 @@ import {
   BatchedMesh,
   BufferGeometry,
   Float32BufferAttribute,
+  Group,
   InstancedMesh,
   MathUtils,
   Matrix4,
@@ -41,9 +42,11 @@ describe('Tileset.sampleElevation under a moving parent', () => {
     const camera = new PerspectiveCamera(60, 800 / 600, 1, 1e8)
     const cast = vi.spyOn(tileset, 'raycast')
     const sample = () => tileset.sampleElevation(longitudeRadians, latitudeRadians)
+    const error = () => tileset.sampleElevationErrorMeters(longitudeRadians, latitudeRadians)
 
     scene.add(tileset.object)
     expect(sample()).toBeNull()
+    expect(error()).toBeNull()
     setCameraView(camera, { center: [-90, 0, 3900], distanceMeters: 500 })
     camera.updateMatrixWorld()
     await vi.waitFor(
@@ -55,11 +58,14 @@ describe('Tileset.sampleElevation under a moving parent', () => {
     )
 
     expect(tileset.sampleElevation(0, 0)).toBeNull()
+    expect(tileset.sampleElevationErrorMeters(0, 0)).toBeNull()
     tileset.visible = false
     expect(sample()).toBeNull()
+    expect(error()).toBeNull()
     tileset.visible = true
     expect(cast).not.toHaveBeenCalled()
     expect(sample()).toBeCloseTo(3980, 2)
+    expect(error()).toBe(200)
     expect(sample()).toBeCloseTo(3980, 2)
     expect(cast).toHaveBeenCalledTimes(1)
     const version = tileset.groundVersion
@@ -69,10 +75,13 @@ describe('Tileset.sampleElevation under a moving parent', () => {
     scene.scale.set(1.5, 2, 3)
     scene.updateMatrixWorld(true)
     expect(tileset.groundVersion).toBe(version)
+    expect(error()).toBe(200)
+    expect(cast).toHaveBeenCalledTimes(2)
     expect(sample()).toBeCloseTo(3980, 2)
     expect(sample()).toBeCloseTo(3980, 2)
     scene.remove(tileset.object)
     expect(sample()).toBeNull()
+    expect(error()).toBeNull()
     expect(cast).toHaveBeenCalledTimes(2)
     tileset.dispose()
   })
@@ -119,12 +128,23 @@ describe('Tileset.sampleElevation with ground off', () => {
     const cast = vi.spyOn(tileset, 'raycast')
 
     expect(tileset.sampleElevation(longitudeRadians + 1e-5, latitudeRadians)).toBeNull()
+    expect(tileset.sampleElevationErrorMeters(longitudeRadians + 1e-5, latitudeRadians)).toBeNull()
     expect(tileset.sampleElevation(longitudeRadians + 1e-5, latitudeRadians)).toBeNull()
     expect(cast).toHaveBeenCalledTimes(1)
   })
+
+  it('keeps the height but drops the previous error for a hit outside any tile scene', async () => {
+    const { tileset } = await load({ ground: false })
+    const longitude = longitudeRadians + 1e-8
+
+    expect(tileset.sampleElevationErrorMeters(longitudeRadians, latitudeRadians)).toBe(200)
+    vi.spyOn(tileset, 'raycast').mockReturnValue({ distance: 10, object: new Mesh(), point: new Vector3() })
+    expect(tileset.sampleElevation(longitude, latitudeRadians)).not.toBeNull()
+    expect(tileset.sampleElevationErrorMeters(longitude, latitudeRadians)).toBeNull()
+  })
 })
 
-describe('Tileset.sampleElevation on ground tilesets', () => {
+describe('Tileset.sampleElevationErrorMeters', () => {
   it('switches to the finer tile while the higher parent is still visible fading out', async () => {
     // Place the 30 m slab under the 80 m tower.
     const transform = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 120, 0, 0, 1]
@@ -137,11 +157,63 @@ describe('Tileset.sampleElevation on ground tilesets', () => {
     tileset.tiles.setTileActive(child, false)
     expect(tileset.sampleElevation(longitudeRadians, latitudeRadians)).toBeCloseTo(3980, 2)
     tileset.tiles.setTileActive(child, true)
+    expect(tileset.sampleElevationErrorMeters(longitudeRadians, latitudeRadians)).toBe(200)
     tileset.tiles.setTileActive(root, false)
     expect((tileset.tiles.visibleTiles as Set<Tile>).has(root)).toBe(true)
     expect(tileset.sampleElevation(longitudeRadians, latitudeRadians)).toBeCloseTo(3930, 2)
+    expect(tileset.sampleElevationErrorMeters(longitudeRadians, latitudeRadians)).toBe(0)
   })
 
+  it('uses the largest axis of the combined tile transform and leaves selection errors alone', async () => {
+    // The slab stands on top of the tower. The combined axes scale by 2, 1.5 and 1.
+    const transform = new Matrix4().makeScale(0.5, 1.5, 1).setPosition(60, 0, 54).toArray()
+
+    serve(json => ({
+      ...json,
+      root: {
+        ...json.root,
+        transform: new Matrix4()
+          .fromArray(json.root.transform)
+          .scale(new Vector3(4, 1, 1))
+          .toArray(),
+        children: [{ ...json.root.children[0], transform, geometricError: 3 }],
+      },
+    }))
+    const { tileset } = await load()
+    const root = tileset.tiles.root as Tile
+
+    expect(tileset.sampleElevation(longitudeRadians, latitudeRadians)).toBeCloseTo(3984, 2)
+    expect(tileset.sampleElevationErrorMeters(longitudeRadians, latitudeRadians)).toBe(6)
+    expect(root.children![0]!.geometricError).toBe(3)
+  })
+
+  it('keeps the height when the tile gives no geometric error', async () => {
+    serve(json => ({ ...json, root: { ...json.root, geometricError: undefined, children: [] } }))
+    const { tileset } = await load({ ground: false })
+    const cast = vi.spyOn(tileset, 'raycast')
+
+    expect(tileset.sampleElevationErrorMeters(longitudeRadians, latitudeRadians)).toBeNull()
+    expect(tileset.sampleElevation(longitudeRadians, latitudeRadians)).toBeCloseTo(3980, 2)
+    expect(cast).toHaveBeenCalledTimes(1)
+  })
+
+  it('ignores the enlargement at 60° north on a flat map anchored at the equator', async () => {
+    serveLocalTower()
+    const { earth, camera } = createEarth()
+    const position: [number, number, number] = [-90, 60, 3900]
+    const tileset = new Tileset({ ...options, position })
+
+    earth.setView('2d', { durationSeconds: 0 })
+    earth.update(camera, renderer, 0)
+    earth.camera.jumpTo({ center: position, distanceMeters: 500, pitchDegrees: -60 })
+    earth.addTileset(tileset)
+    await settle(earth, camera, tileset)
+    expect(tileset.object.children[0]!.matrixWorld.getMaxScaleOnAxis()).toBeCloseTo(2, 2)
+    expect(tileset.sampleElevationErrorMeters(longitudeRadians, MathUtils.degToRad(60))).toBe(200)
+  })
+})
+
+describe('Tileset.sampleElevation on ground tilesets', () => {
   it('samples across the antimeridian on the globe and the flat map, with no answer during the morph', async () => {
     serveLocalTower()
     const { earth, camera } = createEarth()
@@ -158,6 +230,7 @@ describe('Tileset.sampleElevation on ground tilesets', () => {
     earth.update(camera, renderer, 0.1)
     expect(earth.view.morph).toBe(0.5)
     expect(tileset.sampleElevation(across, 0)).toBeNull()
+    expect(tileset.sampleElevationErrorMeters(across, 0)).toBeNull()
     earth.update(camera, renderer, 0.1)
     earth.camera.jumpTo({ center: position, distanceMeters: 500, pitchDegrees: -60 })
     await settle(earth, camera, tileset)
@@ -168,6 +241,7 @@ describe('Tileset.sampleElevation on ground tilesets', () => {
     const cast = vi.spyOn(tileset, 'raycast')
 
     expect(tileset.sampleElevation(across, 0)).toBeCloseTo(3980, 2)
+    expect(tileset.sampleElevationErrorMeters(across, 0)).toBe(200)
     expect(earth.sampleGroundElevation(across, 0)).toBeCloseTo(3980, 2)
     expect(cast).toHaveBeenCalledTimes(1)
     expect(mapXOf).not.toHaveBeenCalled()
@@ -205,9 +279,12 @@ describe('Tileset.sampleElevation on transformed surfaces', () => {
 
     // The plane's local normal points along z. Only the instance turns it up along glTF's y.
     roof.setMatrixAt(0, new Matrix4().makeRotationX(-Math.PI / 2).setPosition(0, 84, 0))
-    tower.add(roof)
-    roof.updateMatrixWorld(true)
+    const extension = new Group().add(roof)
+
+    tower.add(extension)
+    extension.updateMatrixWorld(true)
     expect(tileset.sampleElevation(longitudeRadians, latitudeRadians)).toBeCloseTo(3984, 2)
+    expect(tileset.sampleElevationErrorMeters(longitudeRadians, latitudeRadians)).toBe(200)
   })
 
   it('reads a roof made horizontal by the transform of batch zero', async () => {
@@ -257,6 +334,7 @@ describe('Tileset.sampleElevation on transformed surfaces', () => {
 
     expect((tileset.tiles.activeTiles as Set<Tile>).has(child)).toBe(true)
     expect(tileset.sampleElevation(longitude, 0)).toBeCloseTo(3930, 2)
+    expect(tileset.sampleElevationErrorMeters(longitude, 0)).toBe(0)
     expect(earth.sampleGroundElevation(longitude, 0)).toBeCloseTo(3930, 2)
     expect(cast).toHaveBeenCalledTimes(1)
   })

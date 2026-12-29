@@ -85,7 +85,10 @@ export class TilesetMaterialsPlugin {
   }
 
   processTileModel(scene: Object3D, tile: Tile): void {
-    const draw = { tileset: this.drawState, morph: 0, hidden: false }
+    const { geometricError } = tile
+    const hasGeometricError = Number.isFinite(geometricError) && geometricError >= 0
+    const geometricErrorMeters = hasGeometricError ? geometricError * engineDataOf(tile).transform.getMaxScaleOnAxis() : null
+    const draw = { tileset: this.drawState, morph: 0, hidden: false, geometricErrorMeters }
     const converted = new Map<Material, NodeMaterial>()
     const clouds: Points[] = []
 

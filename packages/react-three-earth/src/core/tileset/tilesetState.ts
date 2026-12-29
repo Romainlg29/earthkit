@@ -17,13 +17,15 @@ export class TilesetDrawState {
   pointSizePixels = 3
 }
 
-/** What the shaders read of the tile an object belongs to. */
+/** What shaders and rays read about the tile an object belongs to. */
 export interface TileDrawState {
   readonly tileset: TilesetDrawState
   /** 0 on the globe, 1 on the flat map: how far the unroll has reached the tile. */
   morph: number
   /** Not drawn on the flat map: too wide to lie on it. Rays pass through it too. */
   hidden: boolean
+  /** In Earth metres, independent of the scene parent and the flat map's scale. */
+  readonly geometricErrorMeters: number | null
 }
 
 /** The draw state of the tile this object belongs to (`setTileDrawState`). */
@@ -31,7 +33,7 @@ export const tileDrawStateOf = (object: Object3D | null): TileDrawState | undefi
   return (object as { [TILE_STATE]?: TileDrawState } | null)?.[TILE_STATE]
 }
 
-/** Gives an object of a tile the state its shader reads. */
+/** Gives an object the state shared by all the objects loaded with its tile. */
 export const setTileDrawState = (object: Object3D, state: TileDrawState): void => {
   ;(object as { [TILE_STATE]?: TileDrawState })[TILE_STATE] = state
 }
