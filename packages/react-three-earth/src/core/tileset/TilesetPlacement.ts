@@ -74,6 +74,8 @@ export class TilesetPlacement {
   version = 0
   /** Set when tiles were shown or `matrix` changed: they are placed at the next `apply`. */
   dirty = true
+  /** Upper bound on the radii of tiles drawn on the map, in Web Mercator metres. */
+  mapRadiusMeters = 0
   protected readonly tiles = new WeakMap<object, PlacedTile>()
   protected readonly regions = new WeakMap<object, { version: number; region: number[] }>()
   /** Goes up with the morph and the map's anchor. */
@@ -174,7 +176,10 @@ export class TilesetPlacement {
     // The reference follows the camera: each tile then tells whether another copy of the world is nearer.
     if (sameView && view.worldCopyReferenceXMeters === this.lastReferenceXMeters) return false
 
-    if (!sameView) this.viewVersion++
+    if (!sameView) {
+      this.viewVersion++
+      this.mapRadiusMeters = 0
+    }
 
     this.lastMorph = morph
     this.lastReferenceXMeters = view.worldCopyReferenceXMeters
@@ -213,6 +218,9 @@ export class TilesetPlacement {
     placed.draw.hidden = placed.radiusMeters >= LARGEST_FLAT_TILE_RADIUS_METERS
     scene.visible = !placed.draw.hidden
     composeFrame(placeOnMap(placed, view, tileMorph, frame), scene.matrix)
+    // A tile grows with the latitude of its centre, which can differ from the latitude a ray asks about.
+    if (morph === 1 && !placed.draw.hidden) this.mapRadiusMeters = Math.max(this.mapRadiusMeters, (placed.radiusMeters * frame.scale) / view.scale)
+
     scene.matrix.premultiply(this.inverse).multiply(placed.fromCenter)
     scene.updateMatrixWorld(true)
 

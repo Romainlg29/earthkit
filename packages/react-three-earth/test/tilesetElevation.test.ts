@@ -1,5 +1,6 @@
 import type { Tile } from '3d-tiles-renderer'
 import {
+  BatchedMesh,
   BufferGeometry,
   Float32BufferAttribute,
   InstancedMesh,
@@ -17,6 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setCameraView, toCartesian } from '../src/core/camera.js'
 import { Tileset } from '../src/core/Tileset.js'
+import { TilesetPlacement } from '../src/core/tileset/TilesetPlacement.js'
 import { SUMMIT, URL_OF_FIXTURE, createEarth, load, renderer, serve, settle, stubBrowser } from './helpers/tilesetFixtures.js'
 
 beforeEach(stubBrowser)
@@ -31,7 +33,7 @@ const serveLocalTower = (): void => {
   serve(json => ({ ...json, root: { ...json.root, transform: undefined, children: [] } }))
 }
 
-describe('Tileset.sampleElevation with ground off', () => {
+describe('Tileset.sampleElevation under a moving parent', () => {
   it('reads a positioned tileset without an Earth, even under a moving parent', async () => {
     serveLocalTower()
     const tileset = new Tileset({ ...options, position: [-90, 0, 3900], ground: false })
@@ -73,6 +75,30 @@ describe('Tileset.sampleElevation with ground off', () => {
     expect(sample()).toBeNull()
     expect(cast).toHaveBeenCalledTimes(2)
     tileset.dispose()
+  })
+})
+
+describe('Tileset.sampleElevation with ground off', () => {
+  it('keeps visible tiles with a parent that moves away and back between reads', async () => {
+    serveLocalTower()
+    const { tileset, camera } = await load({ position: [-90, 0, 3900], ground: false })
+    const parent = tileset.object.parent!
+    const tile = tileset.object.children[0]!
+    const start = tile.matrixWorld.clone()
+
+    expect(tileset.sampleElevation(longitudeRadians, latitudeRadians)).toBeCloseTo(3980, 2)
+    parent.position.x += 120
+    parent.updateMatrixWorld(true)
+    tileset.update({ camera, renderer, atmosphere: null })
+    expect(tile.matrixWorld.elements[12]).toBeCloseTo(start.elements[12]! + 120, 5)
+    // A tile becoming visible here gets the matrix of the moved parent.
+    tile.updateMatrixWorld(true)
+    parent.position.x -= 120
+    parent.updateMatrixWorld(true)
+    tileset.update({ camera, renderer, atmosphere: null })
+
+    expect(tile.matrixWorld.equals(start)).toBe(true)
+    expect(tileset.sampleElevation(longitudeRadians + 1e-8, latitudeRadians)).toBeCloseTo(3980, 2)
   })
 
   it('reads the sloping triangle to the centimetre through a vertical skirt and caches misses', async () => {
@@ -136,8 +162,15 @@ describe('Tileset.sampleElevation on ground tilesets', () => {
     earth.camera.jumpTo({ center: position, distanceMeters: 500, pitchDegrees: -60 })
     await settle(earth, camera, tileset)
     expect(earth.view.morph).toBe(1)
+
+    // The antimeridian is here in the middle of the map. No tile needs its own copy of the ray.
+    const mapXOf = vi.spyOn(TilesetPlacement.prototype, 'mapXOf')
+    const cast = vi.spyOn(tileset, 'raycast')
+
     expect(tileset.sampleElevation(across, 0)).toBeCloseTo(3980, 2)
     expect(earth.sampleGroundElevation(across, 0)).toBeCloseTo(3980, 2)
+    expect(cast).toHaveBeenCalledTimes(1)
+    expect(mapXOf).not.toHaveBeenCalled()
   })
 
   it('shares rays with Earth, which skips high cameras and takes the highest ground tileset', async () => {
@@ -172,6 +205,19 @@ describe('Tileset.sampleElevation on transformed surfaces', () => {
 
     // The plane's local normal points along z. Only the instance turns it up along glTF's y.
     roof.setMatrixAt(0, new Matrix4().makeRotationX(-Math.PI / 2).setPosition(0, 84, 0))
+    tower.add(roof)
+    roof.updateMatrixWorld(true)
+    expect(tileset.sampleElevation(longitudeRadians, latitudeRadians)).toBeCloseTo(3984, 2)
+  })
+
+  it('reads a roof made horizontal by the transform of batch zero', async () => {
+    serve(json => ({ ...json, root: { ...json.root, children: [] } }))
+    const { tileset } = await load({ ground: false })
+    const tower = tileset.object.getObjectByProperty('isMesh', true)!
+    const roof = new BatchedMesh(1, 4, 6, new MeshBasicMaterial())
+    const index = roof.addInstance(roof.addGeometry(new PlaneGeometry(30, 30)))
+
+    roof.setMatrixAt(index, new Matrix4().makeRotationX(-Math.PI / 2).setPosition(0, 84, 0))
     tower.add(roof)
     roof.updateMatrixWorld(true)
     expect(tileset.sampleElevation(longitudeRadians, latitudeRadians)).toBeCloseTo(3984, 2)

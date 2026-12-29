@@ -456,6 +456,7 @@ export class Tileset implements AttributionProvider {
     this.updateRequested = false
     if (this.disposed || !this.visible) return
 
+    this.rays.followParent()
     this.followCamera(camera, renderer)
     // Every frame: a sign-in plugin may set its own once it knows the asset.
     this.tiles.errorTarget = this.errorTargetPixelsValue

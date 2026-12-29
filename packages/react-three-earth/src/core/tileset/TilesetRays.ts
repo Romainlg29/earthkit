@@ -1,8 +1,8 @@
 import { WGS84_ELLIPSOID, type Tile } from '3d-tiles-renderer'
-import { InstancedMesh, MathUtils, Matrix3, Matrix4, Raycaster, Vector3, type Intersection, type Object3D } from 'three'
+import { BatchedMesh, InstancedMesh, MathUtils, Matrix3, Matrix4, Raycaster, Vector3, type Intersection, type Object3D } from 'three'
 
 import type { ViewMorph } from '../../view/ViewMorph.js'
-import { mercatorScaleFactor, wrapMercatorXNear } from '../../view/webMercator.js'
+import { WEB_MERCATOR_HALF_EXTENT_METERS, mercatorScaleFactor, wrapMercatorXNear } from '../../view/webMercator.js'
 import type { Tileset } from '../Tileset.js'
 import type { TilesetPlacement } from './TilesetPlacement.js'
 import { tileDrawStateOf } from './tilesetState.js'
@@ -41,11 +41,14 @@ export const tilesetTopAt = (tileset: Tileset, longitudeRadians: number, latitud
 const isSkirt = (hit: Intersection): boolean => {
   if (hit.face == null) return false
 
-  const { object, instanceId } = hit
+  const { object, instanceId, batchId } = hit
   let matrix = object.matrixWorld
 
   if (instanceId !== undefined && object instanceof InstancedMesh) {
     object.getMatrixAt(instanceId, instanceMatrix)
+    matrix = instanceMatrix.premultiply(matrix)
+  } else if (batchId !== undefined && object instanceof BatchedMesh) {
+    object.getMatrixAt(batchId, instanceMatrix)
     matrix = instanceMatrix.premultiply(matrix)
   }
 
@@ -59,6 +62,8 @@ export class TilesetRays {
   readonly name = 'TILESET_RAYS'
   readonly priority = -1000
   protected mapXMeters = 0
+  /** The renderer checks for this hook for every active tile. Only offer it near the map edge. */
+  raycastTile: TilesetRays['wrapRay'] | undefined
   protected readonly parentMatrix = new Matrix4()
   protected transformed = false
   protected version = -1
@@ -76,7 +81,7 @@ export class TilesetRays {
    * leaving the intersection itself to the renderer and its other plugins.
    * @hot
    */
-  raycastTile(tile: Tile, _scene: Object3D, raycaster: Raycaster): void {
+  protected wrapRay(tile: Tile, _scene: Object3D, raycaster: Raycaster): void {
     if (raycaster !== elevationRay) return
 
     const { view } = this.tileset.tiles
@@ -104,7 +109,7 @@ export class TilesetRays {
 
     if (view === null) parent.updateWorldMatrix(true, false)
 
-    if (!this.parentMatrix.equals(parent.matrixWorld)) this.followParent(parent.matrixWorld)
+    this.followParent()
 
     const version = tileset.groundVersion
 
@@ -121,10 +126,14 @@ export class TilesetRays {
     return heightMeters
   }
 
-  /** @hot */
-  protected followParent(matrix: Matrix4): void {
-    this.parentMatrix.copy(matrix)
-    this.transformed = !matrix.equals(identity)
+  /** Follow each frame too: the parent can move away and back between two reads. @hot */
+  followParent(): void {
+    const { parent } = this.tileset.object
+
+    if (parent === null || this.parentMatrix.equals(parent.matrixWorld)) return
+
+    this.parentMatrix.copy(parent.matrixWorld)
+    this.transformed = !this.parentMatrix.equals(identity)
     this.version = -1
     const { object } = this.tileset
 
@@ -140,12 +149,19 @@ export class TilesetRays {
     const { origin, direction } = elevationRay.ray
     let unitsPerMeter = 1
 
+    this.raycastTile = undefined
+
     if (view?.morph === 1) {
       view.geodeticToFlat(longitudeRadians, latitudeRadians, heightMeters, flatOrigin)
       this.mapXMeters = wrapMercatorXNear(flatOrigin.x, view.worldCopyReferenceXMeters)
       origin.copy(flatOrigin).setX(this.mapXMeters).applyMatrix4(view.flatToEarth)
       direction.copy(view.anchorUp).negate()
       unitsPerMeter = view.scale * mercatorScaleFactor(latitudeRadians)
+
+      // Only a tile within one drawn radius of the map edge can hold this point on a different copy.
+      if (Math.abs(this.mapXMeters - view.worldCopyReferenceXMeters) >= WEB_MERCATOR_HALF_EXTENT_METERS - this.placement.mapRadiusMeters) {
+        this.raycastTile = this.wrapRay
+      }
     } else {
       WGS84_ELLIPSOID.getCartographicToPosition(latitudeRadians, longitudeRadians, 0, origin)
       WGS84_ELLIPSOID.getPositionToNormal(origin, direction).negate()
