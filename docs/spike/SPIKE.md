@@ -1464,6 +1464,38 @@ A low-precision solar ephemeris, accurate to about 0.01° between 1950 and 2050:
 
 Nutation, polar motion and the difference between UT1, UTC and TT are ignored: each is below 0.005°.
 
+### Star positions
+
+`@earthkit/stars` turns a catalogue's places (ICRS, J2000.0) into the directions the sky draws, after the IERS Conventions
+(2010) and SOFA, checked against ERFA in its tests:
+
+- Proper motion: to first order, in the shader (each record holds its motion in radians a year, the uniform the years
+  since the catalogue's epoch), so a new date uploads nothing. The second-order terms reach a milliarcsecond only for
+  the fastest few stars over a century. The cells are binned at the catalogue's epoch, so a star stays in them while it has
+  moved less than the 0.2° margin: 102 years for the Bright Star Catalogue's fastest (HR 4550, 7.06″ a year), so 1898 to
+  2102; the plugin warns once past that. A sky for another century needs a catalogue at an epoch nearer it.
+- Annual aberration: first order, from the Earth's velocity, the numerical derivative of the sun's orbit (Meeus ch. 25)
+  turned into the GCRS. Within 0.05″ of ERFA's barycentric velocity. In the shader the view ray is aberrated backwards,
+  so the catalogue's places are looked up directly.
+- Celestial to terrestrial: IAU 2006 precession (Fukushima-Williams angles, frame bias included), IAU 2000B nutation (77
+  terms), the CIO-based chain with s = −XY/2 and the Earth rotation angle from UT1 (`ut1MinusUtcSeconds`). Within 0.01″
+  of ERFA's `c2t06a` from 1985 to 2049. TT − UTC is fixed at 69.184 s, which only moves precession and nutation.
+- Left out: polar motion (under 0.5″), diurnal aberration (0.3″), parallax (under 0.8″), the sun's light deflection.
+  Refraction and extinction are the atmosphere's, as for the sun.
+
+The lookup: an equi-angular cube of 6 × 128² cells (0.7°). Each cell lists the stars within 0.2° of it, found by sampling
+the 16-sided polygon round the circle of that radius about each star, so a pixel reads its own cell only: about 0.1 star on average, 9 at most for
+the Bright Star Catalogue (about 23 000 records for 9 096 stars). A star is a Gaussian of 0.6 pixel's width, capped at a third of
+the margin, its integral the star's light: 10^(-0.4 (V − V_sun)) of the sun's, times the eye's dark adaptation. Colour:
+B − V to temperature (Ballesteros 2012), the Planckian locus (Kim et al. 2002) to linear sRGB, over the sun's.
+
+No catalogue ships. ESA's (Hipparcos, Tycho-2, Gaia) are CC BY-NC 3.0 IGO, with commercial use on ESA's written
+authorisation; the Yale Bright Star Catalogue's ReadMe states no licence, and Debian's record of the ADC's terms allows
+copies with credit but not changed ones. So `earthkit-stars-catalogue` writes the file from a copy the app obtains,
+`fromStars` takes the app's own, and `createRandomStarCatalogue` makes a made-up sky: counts per magnitude as the real
+sky's (log10 N grows 0.5 a magnitude, 9 000 to 6.5), denser within a quarter of the sine of galactic latitude, and B − V
+from two Gaussians (hot stars near 0, giants near 1.1). The playground's example carries the 93 stars to magnitude 2.5, well-known almanac values rather than a copy of a catalogue.
+
 ### Airglow
 
 `NightSky.getAirglowRadiance` is the zenith brightness times the length of the ray inside the emitting shell over the

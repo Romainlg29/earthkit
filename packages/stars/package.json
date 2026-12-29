@@ -1,0 +1,76 @@
+{
+  "name": "@earthkit/stars",
+  "version": "0.1.0-beta.8",
+  "description": "The real night sky for @earthkit/globe: a star catalogue's stars at their apparent places of date, with their brightness and colours, dimmed by the air",
+  "keywords": [
+    "earthkit",
+    "three",
+    "react-three-fiber",
+    "webgpu",
+    "map",
+    "stars",
+    "night sky",
+    "astronomy",
+    "tanstack-intent"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Romainlg29/earthkit.git",
+    "directory": "packages/stars"
+  },
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "scripts/build-catalogue.mjs",
+    "skills",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "default": "./dist/react.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "earthkit-stars-catalogue": "./scripts/build-catalogue.mjs"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "node ../../node_modules/tsrs/bin/tsrs --noEmit",
+    "test": "vitest run",
+    "test:changed": "vitest run --changed origin/master --passWithNoTests"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.0",
+    "@types/three": "^0.187.0",
+    "react": "~19.3.1",
+    "@earthkit/globe": "workspace:*",
+    "three": "0.187.0",
+    "tsdown": "^0.23.7",
+    "vitest": "^5.1.1",
+    "@react-three/fiber": "10.0.0-alpha.6",
+    "@types/node": "^26.6.6"
+  },
+  "peerDependencies": {
+    "react": ">=19.2 <19.4",
+    "@earthkit/globe": ">=0.1.0-alpha.0 <1.0.0",
+    "three": ">=0.187.0 <0.188.0"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  }
+}

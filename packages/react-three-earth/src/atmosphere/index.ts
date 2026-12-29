@@ -95,6 +95,9 @@ export {
   MOONLIGHT_MINIMUM_SHARE,
   NightSky,
   type NightSkyOptions,
+  type StarField,
+  type StarFieldInputs,
+  SUN_APPARENT_MAGNITUDE,
   type MoonRay,
   type AirglowRay,
 } from './NightSky.js'

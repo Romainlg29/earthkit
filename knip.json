@@ -12,6 +12,9 @@
     "apps/docs": {},
     "packages/baked-atmosphere": {
       "entry": ["scripts/bake.mjs"]
+    },
+    "packages/stars": {
+      "entry": ["scripts/build-catalogue.mjs"]
     }
   }
 }

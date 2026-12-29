@@ -1,0 +1,7 @@
+{
+  "title": "Stars",
+  "description": "@earthkit/stars: the real night sky",
+  "icon": "Star",
+  "root": true,
+  "pages": ["index", "---[BookOpen]Guides---", "...guides", "---[Braces]Reference---", "...reference"]
+}

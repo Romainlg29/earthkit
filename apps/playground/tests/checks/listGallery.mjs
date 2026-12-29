@@ -1,4 +1,13 @@
-import { geocoderExample, compareExample, controllersExample, sdfExample, effectsExample, afterburnerExample, embeddedExample } from './examplesTools.mjs'
+import {
+  geocoderExample,
+  compareExample,
+  controllersExample,
+  sdfExample,
+  effectsExample,
+  afterburnerExample,
+  embeddedExample,
+  starsExample,
+} from './examplesTools.mjs'
 
 import { physicsExample } from './examplesPhysics.mjs'
 
@@ -11,4 +20,6 @@ export const LIST_GALLERY = [
   ['examples/effects', effectsExample],
   ['examples/afterburner', afterburnerExample],
   ['examples/embedded', embeddedExample],
+  ['examples/stars', () => starsExample()],
+  ['examples/stars-webgl2', () => starsExample('&webgl', 'webgl2')],
 ]

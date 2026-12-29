@@ -23,6 +23,7 @@ const waterLibrary = (path: string) => fileURLToPath(new URL(`../../packages/wat
 const physicsLibrary = (path: string) => fileURLToPath(new URL(`../../packages/physics/src/${path}`, import.meta.url))
 const boatsLibrary = (path: string) => fileURLToPath(new URL(`../../packages/boats/src/${path}`, import.meta.url))
 const postprocessingLibrary = (path: string) => fileURLToPath(new URL(`../../packages/postprocessing/src/${path}`, import.meta.url))
+const starsLibrary = (path: string) => fileURLToPath(new URL(`../../packages/stars/src/${path}`, import.meta.url))
 const weatherLibrary = (path: string) => fileURLToPath(new URL(`../../packages/weather/src/${path}`, import.meta.url))
 
 export default defineConfig({
@@ -85,6 +86,8 @@ export default defineConfig({
       { find: /^@earthkit\/boats\/hull$/, replacement: boatsLibrary('hull/index.ts') },
       { find: /^@earthkit\/postprocessing\/react$/, replacement: postprocessingLibrary('react/index.tsx') },
       { find: /^@earthkit\/postprocessing$/, replacement: postprocessingLibrary('index.ts') },
+      { find: /^@earthkit\/stars\/react$/, replacement: starsLibrary('react/index.tsx') },
+      { find: /^@earthkit\/stars$/, replacement: starsLibrary('index.ts') },
       { find: /^@earthkit\/baked-atmosphere$/, replacement: fileURLToPath(new URL('../../packages/baked-atmosphere/src/index.ts', import.meta.url)) },
       { find: /^@earthkit\/weather\/effects\/react$/, replacement: weatherLibrary('effects/react.tsx') },
       { find: /^@earthkit\/weather\/effects$/, replacement: weatherLibrary('effects/index.ts') },
