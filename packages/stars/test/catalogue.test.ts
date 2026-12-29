@@ -117,4 +117,12 @@ describe('buildStarGrid', () => {
       expect(listed).toContain(index)
     }
   })
+
+  it('lists each cell in the order given, once per star', () => {
+    const directions = new Float32Array([1, 0, 0, 1, 1e-4, 0, 1, 0, 1e-4])
+    const grid = buildStarGrid(directions, 8, 0.01, new Uint32Array([2, 0, 1]))
+    const cell = getStarCell(1, 0, 0, 8)
+
+    expect([...grid.records.subarray(grid.starts[cell], grid.starts[cell]! + grid.counts[cell]!)]).toEqual([2, 0, 1])
+  })
 })

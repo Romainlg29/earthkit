@@ -323,7 +323,7 @@ export const loadStarCatalogue = async (url: string | URL, { signal }: LoadStarC
 }
 
 /**
- * The URL of the star catalogue this package ships, `stars.bin.gz` next to this module (about 170 kB): the 9 096 stars of
+ * The URL of the star catalogue this package ships, `stars.bin.gz` at the package's root (about 170 kB): the 9 096 stars of
  * the Yale Bright Star Catalogue, 5th edition (Hoffleit & Warren 1991), every star to visual magnitude 6.5, at J2000.0.
  * The app's bundler resolves it (see the `show-stars` skill).
  *

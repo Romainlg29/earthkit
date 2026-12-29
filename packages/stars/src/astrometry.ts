@@ -264,7 +264,7 @@ export interface CelestialToTerrestrialOptions {
 
 /**
  * Fills `matrix` with the celestial-to-intermediate rotation (SOFA's c2ixys, with s = −XY/2: the CIO locator's other
- * terms stay under 0.1 milliarcsecond until 2100).
+ * terms grow by about 4 milliarcseconds a century).
  */
 const fillCelestialToIntermediate = (precessionNutation: RowMatrix, matrix: RowMatrix): RowMatrix => {
   // The celestial intermediate pole in the GCRS: the bottom row of the precession-nutation matrix.

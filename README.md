@@ -60,6 +60,7 @@ All packages share one version: keep every `@earthkit/*` package on the same one
 | [`@earthkit/weather`](packages/weather) | [![npm](https://img.shields.io/npm/v/@earthkit/weather?label=)](https://www.npmjs.com/package/@earthkit/weather) | One weather setting (clear to storm, rain, snow, fog) driving the clouds, the sea, the haze, the fog and the rain or snow together |
 | [`@earthkit/controls`](packages/controls) | [![npm](https://img.shields.io/npm/v/@earthkit/controls?label=)](https://www.npmjs.com/package/@earthkit/controls) | Camera controllers: first-person walking, drone flight, orbiting a place or a moving object, and the helpers to write more |
 | [`@earthkit/physics`](packages/physics) | [![npm](https://img.shields.io/npm/v/@earthkit/physics?label=)](https://www.npmjs.com/package/@earthkit/physics) | Solid ground for a physics engine: the terrain around each body as colliders, edits included, with a Rapier adapter |
+| [`@earthkit/stars`](packages/stars) | [![npm](https://img.shields.io/npm/v/@earthkit/stars?label=)](https://www.npmjs.com/package/@earthkit/stars) | The real night sky: the Bright Star Catalogue at the stars' apparent places of date, in their colours |
 | [`@earthkit/postprocessing`](packages/postprocessing) | [![npm](https://img.shields.io/npm/v/@earthkit/postprocessing?label=)](https://www.npmjs.com/package/@earthkit/postprocessing) | Screen effects as plugins: bloom, colour grading, vignette, and a base class for your own |
 | [`@earthkit/baked-atmosphere`](packages/baked-atmosphere) | [![npm](https://img.shields.io/npm/v/@earthkit/baked-atmosphere?label=)](https://www.npmjs.com/package/@earthkit/baked-atmosphere) | The default sky's lookup textures baked into a 3 MB file, so a first visit skips generating them |
 
@@ -171,6 +172,7 @@ same texts.
 | [`@earthkit/weather`](packages/weather/skills) | `weather`, `grow-storms`, `place-fronts` |
 | [`@earthkit/controls`](packages/controls/skills) | `custom-camera-controller` |
 | [`@earthkit/physics`](packages/physics/skills) | `ground-collision` |
+| [`@earthkit/stars`](packages/stars/skills) | `show-stars` |
 | [`@earthkit/postprocessing`](packages/postprocessing/skills) | `add-screen-effects` |
 | [`@earthkit/baked-atmosphere`](packages/baked-atmosphere/skills) | `use-baked-atmosphere` |
 

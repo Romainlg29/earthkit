@@ -1469,8 +1469,10 @@ Nutation, polar motion and the difference between UT1, UTC and TT are ignored: e
 `@earthkit/stars` turns a catalogue's places (ICRS, J2000.0) into the directions the sky draws, after the IERS Conventions
 (2010) and SOFA, checked against ERFA in its tests:
 
-- Proper motion: to first order, on the CPU, for the date's Julian epoch; the records are written again when the date
-  has moved 0.01 year. The second-order terms reach a milliarcsecond only for the fastest few stars over a century.
+- Proper motion: to first order, in the shader (each record holds its motion in radians a year, the uniform the years
+  since the catalogue's epoch), so a new date uploads nothing. The second-order terms reach a milliarcsecond only for
+  the fastest few stars over a century. The cells are binned at the catalogue's epoch: within a few centuries of it the
+  fastest stars (Arcturus, 2.3″ a year) stay well inside the 0.2° margin.
 - Annual aberration: first order, from the Earth's velocity, the numerical derivative of the sun's orbit (Meeus ch. 25)
   turned into the GCRS. Within 0.05″ of ERFA's barycentric velocity. In the shader the view ray is aberrated backwards,
   so the catalogue's places are looked up directly.
@@ -1481,8 +1483,8 @@ Nutation, polar motion and the difference between UT1, UTC and TT are ignored: e
   Refraction and extinction are the atmosphere's, as for the sun.
 
 The lookup: an equi-angular cube of 6 × 128² cells (0.7°). Each cell lists the stars within 0.2° of it, found by sampling
-the circle of that radius round each star, so a pixel reads its own cell only: about 0.1 star on average, 9 at most for
-the shipped catalogue (22 631 records for 9 096 stars). A star is a Gaussian of 0.6 pixel's width, capped at a third of
+the 16-sided polygon round the circle of that radius about each star, so a pixel reads its own cell only: about 0.1 star on average, 9 at most for
+the shipped catalogue (about 23 000 records for 9 096 stars). A star is a Gaussian of 0.6 pixel's width, capped at a third of
 the margin, its integral the star's light: 10^(-0.4 (V − V_sun)) of the sun's, times the eye's dark adaptation. Colour:
 B − V to temperature (Ballesteros 2012), the Planckian locus (Kim et al. 2002) to linear sRGB, over the sun's.
 

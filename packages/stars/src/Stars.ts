@@ -1,8 +1,8 @@
-import type { Atmosphere, Earth } from '@earthkit/globe'
+import type { Atmosphere } from '@earthkit/globe'
 import { SUN_APPARENT_MAGNITUDE, type StarField, type StarFieldInputs } from '@earthkit/globe/atmosphere'
 import { PLUGIN_API_VERSION, type EarthPlugin, type PluginContext } from '@earthkit/globe/plugin'
 import { DataTexture, FloatType, Matrix3, RGBAFormat, RGFormat, Vector3 } from 'three'
-import { abs, atan, clamp, exp, float, floor, Fn, If, int, ivec2, Loop, min, select, textureLoad, uniform, vec3 } from 'three/tsl'
+import { abs, atan, Break, clamp, exp, float, floor, Fn, If, int, ivec2, Loop, min, select, textureLoad, uniform, vec3 } from 'three/tsl'
 import type { Node, UniformNode } from 'three/webgpu'
 
 import { getCelestialToTerrestrialMatrix, getEarthVelocity, getJulianEpoch } from './astrometry.js'
@@ -20,10 +20,12 @@ const STAR_WIDTH_PIXELS = 0.6
 const LARGEST_STAR_WIDTH_RADIANS = MARGIN_RADIANS / 3
 /** The most stars one pixel adds up, a bound for the shader's loop (the densest cells hold a few dozen). */
 const LARGEST_CELL_RECORDS = 64
-/** Texels across the records' texture: two per record. */
-const RECORD_TEXTURE_WIDTH = 2048
-/** How far the date may move, in years, before the proper motions are applied again (Barnard's star moves 10″ a year). */
-const PROPER_MOTION_REFRESH_YEARS = 0.01
+/** Texels per record in the records' texture. */
+const TEXELS_PER_RECORD = 3
+/** Texels across the records' texture: a multiple of three, so a record's texels share a row. */
+const RECORD_TEXTURE_WIDTH = 2046
+/** Milliarcseconds to radians. */
+const MILLIARCSECONDS_TO_RADIANS = Math.PI / (180 * 3600 * 1000)
 
 /** A magnitude fainter than any catalogue's stars: `faintestMagnitude`'s default draws them all. */
 export const ALL_STARS_MAGNITUDE = 100
@@ -41,12 +43,11 @@ export interface StarsOptions {
 }
 
 const velocityScratch = /*#__PURE__*/ new Vector3()
-const directionScratch = /*#__PURE__*/ new Vector3()
 
 /**
  * The stars of a catalogue in the atmosphere's night sky, in place of its procedural ones: each at its apparent place of
- * date (proper motion, precession, nutation, the Earth's rotation and annual aberration, to about 0.05″ with
- * `ut1MinusUtcSeconds`), lifted by the air's refraction, at its V magnitude in its colour from B − V, dimmed by the air
+ * date (proper motion, precession, nutation, the Earth's rotation and annual aberration: within 0.1″ of ERFA with
+ * `ut1MinusUtcSeconds`, the real sky to about 1″), lifted by the air's refraction, at its V magnitude in its colour from B − V, dimmed by the air
  * and faded out by day. Install it as a plugin on an earth with an atmosphere; `<AtmosphereStars>` (or
  * `atmosphere.starIntensity`) sets how bright the stars are drawn. Costs a cell lookup and a few stars per sky pixel, at night only.
  *
@@ -76,17 +77,19 @@ export class Stars implements EarthPlugin, StarField {
   readonly earthVelocity = new Vector3()
   /** The Julian epoch of the last `update`. */
   epoch = 2000
+  /** Years from the catalogue's epoch to the last `update`'s, for the proper motions in the shader. */
+  protected readonly years: UniformNode<'float', number> = uniform(0)
   /** The other way, for the shader: ECEF to GCRS. */
   protected readonly terrestrialToCelestial: UniformNode<'mat3', Matrix3> = uniform(new Matrix3())
   protected readonly velocity: UniformNode<'vec3', Vector3> = uniform(new Vector3())
   protected readonly grid: StarGrid
   /** Per cell: its first record and how many. */
   protected readonly cellTexture: DataTexture
-  /** Per record, two texels: (direction, share of sunlight) and (colour relative to the sun, magnitude). */
+  /** Per record, three texels: (direction at the catalogue's epoch, magnitude), (proper motion, radians a year, share of sunlight) and (colour relative to the sun). */
   protected readonly recordTexture: DataTexture
-  /** The epoch the records' directions are for. */
-  protected recordEpoch = Number.NaN
-  protected earth: Earth | null = null
+  /** The date and UT1 − UTC of the last `update`, to skip a frame on the same date. */
+  protected updatedTime = Number.NaN
+  protected updatedUt1MinusUtcSeconds = Number.NaN
   /** The atmosphere whose stars these are, while installed. */
   protected atmosphere: Atmosphere | null = null
 
@@ -95,21 +98,30 @@ export class Stars implements EarthPlugin, StarField {
     this.catalogue = catalogue
     this.faintestMagnitude = uniform(faintestMagnitude)
     this.ut1MinusUtcSeconds = ut1MinusUtcSeconds
-    this.grid = buildStarGrid(catalogue.directions, CELLS_PER_FACE, MARGIN_RADIANS)
+    // Brightest first in every cell, so the shader stops at the first star too faint.
+    const brightestFirst = new Uint32Array(catalogue.count)
+
+    for (let star = 0; star < catalogue.count; star++) brightestFirst[star] = star
+
+    brightestFirst.sort((left, right) => catalogue.magnitudes[left]! - catalogue.magnitudes[right]!)
+    this.grid = buildStarGrid(catalogue.directions, CELLS_PER_FACE, MARGIN_RADIANS, brightestFirst)
+    if (this.grid.largestCount > LARGEST_CELL_RECORDS) {
+      console.warn(
+        `${this.name}: a cell of the sky holds ${this.grid.largestCount} stars and only the brightest ${LARGEST_CELL_RECORDS} are drawn; pass a sparser catalogue or a lower faintestMagnitude.`,
+      )
+    }
+
     this.cellTexture = this.createCellTexture()
     this.recordTexture = this.createRecordTexture()
-    this.writeRecords(catalogue.epoch)
   }
 
   install(context: PluginContext): void {
-    this.earth = context.earth
     context.onUpdate(({ earth }) => {
       this.update(earth.date)
       this.follow(earth.atmosphere)
     })
     context.onDispose(() => {
       this.follow(null)
-      this.earth = null
     })
   }
 
@@ -128,18 +140,24 @@ export class Stars implements EarthPlugin, StarField {
   }
 
   /**
-   * Turns the sky to a date: the Earth's orientation and velocity, and the stars' proper motions once the date has moved
-   * by a few days. The plugin calls it every frame with `earth.date`. Cheap.
+   * Turns the sky to a date: the Earth's orientation and velocity, and the stars' proper motions. The plugin calls it every
+   * frame with `earth.date`. Cheap, and nothing on a frame whose date has not moved.
    *
    * @hot
    */
   update(date: Date): void {
+    const time = date.getTime()
+
+    if (time === this.updatedTime && this.ut1MinusUtcSeconds === this.updatedUt1MinusUtcSeconds) return
+
+    this.updatedTime = time
+    this.updatedUt1MinusUtcSeconds = this.ut1MinusUtcSeconds
     getCelestialToTerrestrialMatrix(date, this.celestialToTerrestrial, this)
     this.terrestrialToCelestial.value.copy(this.celestialToTerrestrial).transpose()
     this.velocity.value.copy(getEarthVelocity(date, velocityScratch))
     this.earthVelocity.copy(this.velocity.value)
     this.epoch = getJulianEpoch(date)
-    if (!(Math.abs(this.epoch - this.recordEpoch) < PROPER_MOTION_REFRESH_YEARS)) this.writeRecords(this.epoch)
+    this.years.value = this.epoch - this.catalogue.epoch
   }
 
   /**
@@ -181,17 +199,23 @@ export class Stars implements EarthPlugin, StarField {
       const first = int(range.x).toConst()
 
       Loop({ start: int(0), end: int(min(range.y, LARGEST_CELL_RECORDS)), type: 'int', condition: '<' }, ({ i }) => {
-        const texel = first.add(i).mul(2).toConst()
-        const x = texel.mod(RECORD_TEXTURE_WIDTH)
-        const y = texel.div(RECORD_TEXTURE_WIDTH)
-        const position = textureLoad(this.recordTexture, ivec2(x, y), 0)
-        const light = textureLoad(this.recordTexture, ivec2(x.add(1), y), 0)
-        // The angle from the cross product's length: precise at the tiny angles involved.
-        const angle = place.cross(position.xyz).length()
+        const texel = first.add(i).mul(TEXELS_PER_RECORD).toConst()
+        const x = texel.mod(RECORD_TEXTURE_WIDTH).toConst()
+        const y = texel.div(RECORD_TEXTURE_WIDTH).toConst()
+        const position = textureLoad(this.recordTexture, ivec2(x, y), 0).toConst()
 
-        If(light.w.lessThanEqual(this.faintestMagnitude), () => {
-          radiance.addAssign(light.rgb.mul(position.w.mul(exp(angle.mul(angle).div(spread)).mul(normalization))))
+        // A cell's stars come brightest first: the rest are fainter still.
+        If(position.w.greaterThan(this.faintestMagnitude), () => {
+          Break()
         })
+
+        const motion = textureLoad(this.recordTexture, ivec2(x.add(1), y), 0).toConst()
+        const color = textureLoad(this.recordTexture, ivec2(x.add(2), y), 0)
+        const star = position.xyz.add(motion.xyz.mul(this.years)).normalize()
+        // The angle from the cross product's length: precise at the tiny angles involved.
+        const angle = place.cross(star).length()
+
+        radiance.addAssign(color.rgb.mul(motion.w.mul(exp(angle.mul(angle).div(spread)).mul(normalization))))
       })
 
       return radiance
@@ -263,36 +287,38 @@ export class Stars implements EarthPlugin, StarField {
     return texture
   }
 
+  /** The records, written once: proper motion is applied in the shader, so a new date uploads nothing. */
   protected createRecordTexture(): DataTexture {
-    const rows = Math.max(Math.ceil((this.grid.records.length * 2) / RECORD_TEXTURE_WIDTH), 1)
-    const texture = new DataTexture(new Float32Array(RECORD_TEXTURE_WIDTH * rows * 4), RECORD_TEXTURE_WIDTH, rows, RGBAFormat, FloatType)
+    const { catalogue, grid } = this
+    const records = grid.records
+    const rows = Math.max(Math.ceil((records.length * TEXELS_PER_RECORD) / RECORD_TEXTURE_WIDTH), 1)
+    const data = new Float32Array(RECORD_TEXTURE_WIDTH * rows * 4)
+    // Once per star, not per record: a star sits in two or three cells.
+    const colors = new Float32Array(catalogue.count * 3)
+
+    for (let star = 0; star < catalogue.count; star++) writeStarColor(catalogue.colorIndices[star]!, colors, star * 3)
+
+    for (let record = 0; record < records.length; record++) {
+      const star = records[record]!
+      const offset = record * TEXELS_PER_RECORD * 4
+      const magnitude = catalogue.magnitudes[star]!
+
+      data[offset] = catalogue.directions[star * 3]!
+      data[offset + 1] = catalogue.directions[star * 3 + 1]!
+      data[offset + 2] = catalogue.directions[star * 3 + 2]!
+      data[offset + 3] = magnitude
+      writeProperMotion(catalogue, star, data, offset + 4)
+      data[offset + 7] = 10 ** (-0.4 * (magnitude - SUN_APPARENT_MAGNITUDE))
+      data[offset + 8] = colors[star * 3]!
+      data[offset + 9] = colors[star * 3 + 1]!
+      data[offset + 10] = colors[star * 3 + 2]!
+    }
+
+    const texture = new DataTexture(data, RECORD_TEXTURE_WIDTH, rows, RGBAFormat, FloatType)
 
     texture.needsUpdate = true
 
     return texture
-  }
-
-  /** Fills the records for a Julian epoch: each star's direction moved by its proper motion, its light and colour. */
-  protected writeRecords(epoch: number): void {
-    const { catalogue, grid } = this
-    const data = this.recordTexture.image.data as Float32Array
-    const records = grid.records
-
-    for (let record = 0; record < records.length; record++) {
-      const star = records[record]!
-      const offset = record * 8
-      const direction = catalogue.getDirection(star, epoch, directionScratch)
-
-      data[offset] = direction.x
-      data[offset + 1] = direction.y
-      data[offset + 2] = direction.z
-      data[offset + 3] = 10 ** (-0.4 * (catalogue.magnitudes[star]! - SUN_APPARENT_MAGNITUDE))
-      writeStarColor(catalogue.colorIndices[star]!, data, offset + 4)
-      data[offset + 7] = catalogue.magnitudes[star]!
-    }
-
-    this.recordEpoch = epoch
-    this.recordTexture.needsUpdate = true
   }
 
   /** Frees the textures. The plugin can't be installed again after. */
@@ -301,4 +327,29 @@ export class Stars implements EarthPlugin, StarField {
     this.cellTexture.dispose()
     this.recordTexture.dispose()
   }
+}
+
+/** A star's proper motion as a vector of radians a year, as `StarCatalogue.getDirection` moves it (east and north at its place). */
+const writeProperMotion = (catalogue: StarCatalogue, star: number, target: Float32Array, offset: number): void => {
+  const x = catalogue.directions[star * 3]!
+  const y = catalogue.directions[star * 3 + 1]!
+  const z = catalogue.directions[star * 3 + 2]!
+  const eastward = catalogue.properMotions[star * 2]! * MILLIARCSECONDS_TO_RADIANS
+  const northward = catalogue.properMotions[star * 2 + 1]! * MILLIARCSECONDS_TO_RADIANS
+  const horizontal = Math.sqrt(x * x + y * y)
+
+  if (horizontal < 1e-9) {
+    target[offset] = eastward
+    target[offset + 1] = northward
+    target[offset + 2] = 0
+
+    return
+  }
+
+  const cosineAscension = x / horizontal
+  const sineAscension = y / horizontal
+
+  target[offset] = -eastward * sineAscension - northward * z * cosineAscension
+  target[offset + 1] = eastward * cosineAscension - northward * z * sineAscension
+  target[offset + 2] = northward * horizontal
 }

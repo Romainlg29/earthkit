@@ -65,7 +65,6 @@ const BRIGHTEST_STAR_MAGNITUDE = -1.5
 
 /** The sun's apparent V magnitude: a star's light is the sun's times 10^(-0.4 (m - this)). */
 export const SUN_APPARENT_MAGNITUDE = -26.74
-const SUN_MAGNITUDE = SUN_APPARENT_MAGNITUDE
 /**
  * How much brighter the stars are drawn than their physical light, so that they show at a daylight exposure (about
  * 10): the gain of an eye adapted to the dark, about four orders of magnitude.
@@ -87,7 +86,7 @@ const SQUARE_ARCSECONDS_PER_STERADIAN = (180 / Math.PI) ** 2 * 3600 ** 2
  * stars' dark-adapted gain so the two keep their real ratio.
  */
 const AIRGLOW_ZENITH_SHARE =
-  10 ** (-0.4 * (AIRGLOW_ZENITH_MAGNITUDE_PER_SQUARE_ARCSECOND - SUN_MAGNITUDE)) * SQUARE_ARCSECONDS_PER_STERADIAN * STAR_DARK_ADAPTATION_GAIN
+  10 ** (-0.4 * (AIRGLOW_ZENITH_MAGNITUDE_PER_SQUARE_ARCSECOND - SUN_APPARENT_MAGNITUDE)) * SQUARE_ARCSECONDS_PER_STERADIAN * STAR_DARK_ADAPTATION_GAIN
 /** The extinction in V of one air mass at a dark site, magnitudes (Krisciunas & Schaefer 1991). */
 const AIRGLOW_EXTINCTION_MAGNITUDES_PER_AIR_MASS = 0.172
 /** Minus the sine of the sun's elevation (12° below the horizon) under which the airglow shows fully. */
@@ -337,7 +336,7 @@ export class NightSky {
 
       const texelSolidAngle = (2 * Math.PI * Math.PI) / (width * height)
 
-      return (10 ** (0.4 * SUN_MAGNITUDE) * STAR_DARK_ADAPTATION_GAIN) / texelSolidAngle
+      return (10 ** (0.4 * SUN_APPARENT_MAGNITUDE) * STAR_DARK_ADAPTATION_GAIN) / texelSolidAngle
     })
   }
 
@@ -601,7 +600,7 @@ export class NightSky {
     const angle = celestial.cross(star).length()
     // Magnitude from the cumulative count N(< m) ∝ 10^(0.6 m).
     const starMagnitude = max(float(FAINTEST_STAR_MAGNITUDE).add(log(max(hash(seed, 3), 1e-6)).mul(1 / (0.6 * Math.LN10))), BRIGHTEST_STAR_MAGNITUDE)
-    const irradiance = pow(float(10), starMagnitude.sub(SUN_MAGNITUDE).mul(-0.4)).mul(STAR_DARK_ADAPTATION_GAIN)
+    const irradiance = pow(float(10), starMagnitude.sub(SUN_APPARENT_MAGNITUDE).mul(-0.4)).mul(STAR_DARK_ADAPTATION_GAIN)
     // About a pixel wide, but never wider than an eighth of a cell, so that the cell's edge never clips the image.
     const width = min(pixelAngleRadians.mul(STAR_WIDTH_PIXELS), STAR_CELL_ANGLE_RADIANS / 8).toConst()
     const profile = exp(angle.mul(angle).div(width.mul(width).mul(-2))).div(width.mul(width).mul(2 * Math.PI))
