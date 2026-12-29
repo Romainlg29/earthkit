@@ -9,7 +9,7 @@ import {
   Clouds,
   detectCloudQuality,
   framesTooSlow,
-  slowFrameTime,
+  typicalFrameTime,
   type CloudOptions,
 } from '../src/index.js'
 
@@ -62,15 +62,15 @@ describe('quality: auto', () => {
     expect(detectCloudQuality()).toBe('high')
   })
 
-  it('judges frames by the time a quarter of them take longer than, so frames that keep dropping count', () => {
+  it('judges frames by their mean past the slowest twentieth, so frames that keep dropping count and a hitch does not', () => {
     expect(framesTooSlow([])).toBe(false)
     const fast = Array.from({ length: 9 }, () => 1 / 60)
 
-    expect(framesTooSlow([...fast, 0.09, 0.09])).toBe(false)
     expect(framesTooSlow(Array.from({ length: 9 }, () => CLOUD_SLOWEST_FRAME_SECONDS * 1.5))).toBe(true)
     // A third of the frames at every other refresh: the median looks quick, the frames are not.
     expect(framesTooSlow([...fast, ...fast.slice(0, 5).map(() => 1 / 30)])).toBe(true)
-    expect(slowFrameTime([0.016, 0.016, 0.017, 0.033])).toBe(0.033)
+    expect(typicalFrameTime([0.01, 0.02, 0.03])).toBeCloseTo(0.02)
+    expect(framesTooSlow([...Array.from({ length: 85 }, () => 1 / 60), 0.5, 0.5, 0.5, 0.5])).toBe(false)
   })
 })
 
@@ -145,10 +145,12 @@ describe('quality: auto, slow frames', () => {
     expect(after('desktop', [...repeat(33.3, 12), 50])).toBe(half)
     expect(after('desktop', [...repeat(33.3, 6 + 2 * CLOUD_RETRY_WINDOWS), 50])).toBe(finerThird)
     expect(after('desktop', [...repeat(33.3, 12), 16.7, ...repeat(33.3, 12)])).toBe(half)
-    expect(after('desktop', [...repeat(33.3, 12), 19, 19, 19, 33.3])).toBe(half)
-    expect(after('desktop', [...repeat(33.3, 3 + 2 * CLOUD_RETRY_WINDOWS), 19, 19, 19, 33.3])).toBe(finerThird)
+    expect(after('desktop', [...repeat(33.3, 12), 17, 17, 17, 33.3])).toBe(half)
+    expect(after('desktop', [...repeat(33.3, 3 + 2 * CLOUD_RETRY_WINDOWS), 17, 17, 17, 33.3])).toBe(finerThird)
+    // Windows between quick and slow do not clear that memory.
+    expect(after('desktop', [...repeat(33.3, 3 + 2 * CLOUD_RETRY_WINDOWS), 19, 19, 19, 33.3])).toBe(half)
     // A descent a quick window broke still remembers the steps that gained nothing.
-    expect(after('desktop', [...repeat(33.3, 3), 19, ...repeat(33.3, 10)])).toBe(half)
+    expect(after('desktop', [...repeat(33.3, 3), 17, ...repeat(33.3, 10)])).toBe(half)
   })
 
   it('asks for the frames of the round without the volume while nothing moves, and no more', () => {

@@ -283,7 +283,7 @@ export const detectCloudQuality = (): CloudQuality => {
 }
 
 /**
- * With `quality: 'auto'`, the frame time, seconds, that a quarter of `CLOUD_FRAME_SAMPLES` frames drawn near the clouds pass (`slowFrameTime`)
+ * With `quality: 'auto'`, the frame time, seconds, of `CLOUD_FRAME_SAMPLES` frames drawn near the clouds (`typicalFrameTime`)
  * clouds (the volume within reach), above which they step down (`CLOUD_ULTRA_RESOLUTION_SCALES` or `CLOUD_LOW_RESOLUTION_SCALES`, then no volume): 50 frames per second.
  */
 export const CLOUD_SLOWEST_FRAME_SECONDS = 1 / 50
@@ -298,12 +298,12 @@ export const CLOUD_ULTRA_RESOLUTION_SCALES: readonly number[] = [0.5, 0.42, 1 / 
  */
 export const CLOUD_LOW_RESOLUTION_SCALES: readonly number[] = [1 / 3, 0.29, 0.25, 0.2, 1 / 6]
 /**
- * The frame time (`slowFrameTime`), seconds, above which `quality: 'auto'` gives ultra's volume up once it is at the lowest
+ * The frame time (`typicalFrameTime`), seconds, above which `quality: 'auto'` gives ultra's volume up once it is at the lowest
  * of `CLOUD_ULTRA_RESOLUTION_SCALES`: 25 frames per second. Only then does it draw a few seconds without the volume to compare.
  */
 export const CLOUD_GIVE_UP_FRAME_SECONDS = 1 / 25
 /**
- * With `quality: 'auto'`, the frame time (`slowFrameTime`), seconds, under which the clouds try one resolution finer (or their volume
+ * With `quality: 'auto'`, the frame time (`typicalFrameTime`), seconds, under which the clouds try one resolution finer (or their volume
  * again): 55 frames per second, so a display at 60 counts.
  */
 export const CLOUD_FAST_FRAME_SECONDS = 1 / 55
@@ -325,19 +325,26 @@ export const CLOUD_FRAME_SAMPLES = 90
 export const MEASURED_FRAME_LONGEST_SECONDS = 2
 
 /**
- * The frame time, seconds, that a quarter of the sorted `samples` take longer than: a window is judged by it, so frames that
- * keep dropping (a third of them at twice the time) count though the median looks quick, while the odd hitch does not.
+ * The frame time, seconds, `quality: 'auto'` judges a window by: the mean of the sorted `samples` past their slowest
+ * twentieth. Dropped frames raise it in step with their share, so it tells a few drops from many, and a hitch does not count.
  *
  * @example
- * import { slowFrameTime } from '@earthkit/clouds'
+ * import { typicalFrameTime } from '@earthkit/clouds'
  *
- * const seconds = slowFrameTime([0.016, 0.016, 0.017, 0.033])
+ * const seconds = typicalFrameTime([0.016, 0.016, 0.017, 0.033])
  */
-export const slowFrameTime = (sorted: readonly number[]): number => sorted[Math.floor(sorted.length * 0.75)] ?? 0
+export const typicalFrameTime = (sorted: readonly number[]): number => {
+  const kept = sorted.length - Math.floor(sorted.length / 20)
+  let sum = 0
+
+  for (let index = 0; index < kept; index++) sum += sorted[index]!
+
+  return kept > 0 ? sum / kept : 0
+}
 
 /**
- * Whether `samples` frame times (seconds) say the volumetric clouds are too slow: a quarter of them or more are over
- * `CLOUD_SLOWEST_FRAME_SECONDS` (`slowFrameTime`). Shader compiles and the odd hitch do not count.
+ * Whether `samples` frame times (seconds) say the volumetric clouds are too slow: their `typicalFrameTime` is over
+ * `CLOUD_SLOWEST_FRAME_SECONDS` (at 60 Hz, a fifth of the frames dropped or more). Shader compiles and the odd hitch do not count.
  *
  * @example
  * import { framesTooSlow } from '@earthkit/clouds'
@@ -347,7 +354,7 @@ export const slowFrameTime = (sorted: readonly number[]): number => sorted[Math.
 export const framesTooSlow = (samples: readonly number[]): boolean => {
   if (samples.length === 0) return false
 
-  return slowFrameTime([...samples].sort((first, second) => first - second)) > CLOUD_SLOWEST_FRAME_SECONDS
+  return typicalFrameTime([...samples].sort((first, second) => first - second)) > CLOUD_SLOWEST_FRAME_SECONDS
 }
 
 /**

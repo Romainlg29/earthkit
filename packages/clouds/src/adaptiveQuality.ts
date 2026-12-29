@@ -10,7 +10,7 @@ import {
   CLOUD_ULTRA_RESOLUTION_SCALES,
   type CloudQuality,
   framesTooSlow,
-  slowFrameTime,
+  typicalFrameTime,
 } from './cloudSettings.js'
 
 const QUALITY_ORDER: readonly CloudQuality[] = ['low', 'high', 'ultra']
@@ -66,7 +66,7 @@ export const cloudQualityMessage = (step: CloudQualityStep, quality: CloudQualit
   return `Clouds: frames near the volumetric clouds took ${milliseconds}, so 'auto' tries without their volume; pass quality="${quality}" to keep it.`
 }
 
-/** A change gains something when its frameSeconds frame time is under this share of the other's. */
+/** A change gains something when its frame time (`typicalFrameTime`) is under this share of the other's. */
 const GAIN_SHARE = 0.9
 /** Windows in a row that are not slow before a frame time that lowering the resolution did not shorten is forgotten. */
 const QUICK_WINDOWS_UNCAPPED = 3
@@ -101,7 +101,7 @@ export class AdaptiveCloudQuality {
   protected readonly scales: readonly number[]
   protected readonly giveUpSeconds: number
   /**
-   * Per resolution, the frameSeconds of the slow window that last left it, seconds (NaN for none): kept through a descent, even one
+   * Per resolution, the frame time of the slow window that last left it, seconds (NaN for none): kept through a descent, even one
    * a few quick windows break, and forgotten after `QUICK_WINDOWS_UNCAPPED` quick windows in a row or a settle.
    */
   protected readonly slowFrameSeconds: number[]
@@ -112,7 +112,7 @@ export class AdaptiveCloudQuality {
   /** The resolution to climb back to, a step a window, where lowering it gained nothing. */
   protected climbTo = 0
   /**
-   * The frameSeconds of slow frames that lowering the resolution did not shorten, seconds (a display's refresh, a busy main thread),
+   * The frame time of slow windows that lowering the resolution did not shorten, seconds (a display's refresh, a busy main thread),
    * 0 for none: windows as slow do not step down again, until a window is not slow.
    */
   protected cappedSeconds = 0
@@ -152,7 +152,7 @@ export class AdaptiveCloudQuality {
     if (samples.length < (this.trying === null ? CLOUD_FRAME_SAMPLES : CLOUD_TRY_SAMPLES)) return null
 
     const slow = framesTooSlow(samples)
-    const frameSeconds = slowFrameTime(samples.sort((first, second) => first - second))
+    const frameSeconds = typicalFrameTime(samples.sort((first, second) => first - second))
 
     samples.length = 0
     this.windows++
@@ -162,7 +162,10 @@ export class AdaptiveCloudQuality {
 
     if (this.scaleIndex > this.climbTo) return this.climb(frameSeconds)
 
-    this.quickWindows = slow ? 0 : this.quickWindows + 1
+    // Only quick windows count: one between quick and slow neither clears the memory of steps that gained nothing nor keeps it.
+    if (slow) this.quickWindows = 0
+    else if (frameSeconds <= CLOUD_FAST_FRAME_SECONDS) this.quickWindows++
+
     if (this.quickWindows >= QUICK_WINDOWS_UNCAPPED) {
       this.cappedSeconds = 0
       this.slowFrameSeconds.fill(Number.NaN)
