@@ -32,6 +32,8 @@ const MAXIMUM_RETAINED_PIPELINES = 64
 interface RetainedPipelines {
   /** Whether a pipeline or a stage came or went since `releaseUnheldPrograms` last looked: only then can a stage have lost its last holder. */
   changed: boolean
+  /** No kept pipeline was released before this, so until it is due there is nothing to walk the map for. */
+  oldestReleasedAt: number
   pipelines: Map<ReleasedPipeline, number>
   programs: Map<UsedProgram, number>
   releasePipeline: (pipeline: ReleasedPipeline) => void
@@ -383,6 +385,7 @@ export const enableBackgroundCompilation = (renderer: WebGPURenderer): boolean =
 const retainReleasedPipelines = (pipelines: RenderPipelines): void => {
   const retained: RetainedPipelines = {
     changed: false,
+    oldestReleasedAt: Number.POSITIVE_INFINITY,
     pipelines: new Map(),
     programs: new Map(),
     releasePipeline: pipelines._releasePipeline,
@@ -392,8 +395,11 @@ const retainReleasedPipelines = (pipelines: RenderPipelines): void => {
   retainedPipelines.set(pipelines, retained)
   // Deleted first, so that the maps stay in order of release, oldest first.
   pipelines._releasePipeline = pipeline => {
+    const releasedAt = performance.now()
+
     retained.pipelines.delete(pipeline)
-    retained.pipelines.set(pipeline, performance.now())
+    retained.pipelines.set(pipeline, releasedAt)
+    retained.oldestReleasedAt = Math.min(retained.oldestReleasedAt, releasedAt)
     retained.changed = true
     // Bounded even with no earth updating the renderer any more (one unmounted while the renderer draws on).
     if (retained.pipelines.size > MAXIMUM_RETAINED_PIPELINES) releaseRetained(pipelines, retained, Infinity, MAXIMUM_RETAINED_PIPELINES)
@@ -419,6 +425,7 @@ const retainReleasedPipelines = (pipelines: RenderPipelines): void => {
  * few comparisons while some are kept). Does nothing for a renderer `enableBackgroundCompilation` has not wrapped.
  *
  * @internal
+ * @hot
  */
 export const releaseUnusedPipelines = (
   renderer: WebGPURenderer,
@@ -431,7 +438,12 @@ export const releaseUnusedPipelines = (
 
   if (pipelines == null || retained === undefined || (retained.pipelines.size === 0 && retained.programs.size === 0)) return
 
-  releaseRetained(pipelines, retained, now - retentionMilliseconds, maximumRetained)
+  const releasedBy = now - retentionMilliseconds
+
+  // Walking the maps allocates their iterators: only when a pipeline or stage came or went, one is due or there are too many.
+  if (!retained.changed && retained.oldestReleasedAt > releasedBy && retained.pipelines.size <= maximumRetained) return
+
+  releaseRetained(pipelines, retained, releasedBy, maximumRetained)
 }
 
 /** Releases the kept pipelines released at or before `releasedBy`, and the oldest past `maximumRetained`; then their stages. */
@@ -455,6 +467,9 @@ const releaseRetained = (pipelines: RenderPipelines, retained: RetainedPipelines
     excess--
     retained.releasePipeline.call(pipelines, pipeline)
   }
+
+  // In order of release, so the first left is the oldest.
+  retained.oldestReleasedAt = retained.pipelines.values().next().value ?? Number.POSITIVE_INFINITY
 
   if (!retained.changed) return
 
