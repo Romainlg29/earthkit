@@ -6,12 +6,17 @@ import { Node, type UniformNode } from 'three/webgpu'
 import type { RegisteredRenderPass, RenderPassDefinition, RenderPassResource } from '../plugins/renderPasses.js'
 import { interleavedGradientNoise } from './screenNodes.js'
 
+/** The part of three's `RTTNode` the render scale sets: FXAA's input, the composite's target. */
+export interface ScalableTarget {
+  setResolutionScale(resolutionScale: number): unknown
+}
+
 /**
  * The built-in antialiasing, registered in the `display` stage after every other pass. `onComposite` receives the
  * material that draws everything before it into FXAA's input (the frame's largest shader: aerial perspective, sky,
- * the passes), to compile in the background.
+ * the passes), to compile in the background, and that input's target, which the render scale sizes.
  */
-export const createFxaaEntry = (onComposite: (material: Material) => void): RegisteredRenderPass => {
+export const createFxaaEntry = (onComposite: (material: Material | null, target: ScalableTarget) => void): RegisteredRenderPass => {
   const definition: RenderPassDefinition = {
     name: 'fxaa',
     stage: 'display',
@@ -27,7 +32,7 @@ export const createFxaaEntry = (onComposite: (material: Material) => void): Regi
       // Three r187's RTTNode draws with its `_quadMesh`.
       const material = (input as unknown as { _quadMesh?: { material?: Material } })._quadMesh?.material
 
-      if (material !== undefined) onComposite(material)
+      onComposite(material ?? null, input as unknown as ScalableTarget)
 
       return fxaa(input as never) as unknown as Node
     },

@@ -36,7 +36,7 @@ export const fakeRenderPipeline = () =>
   ({ renderer: {}, outputNode: null as Node | null, outputColorTransform: true, needsUpdate: false }) as unknown as RenderPipeline & { outputNode: Node }
 
 export const fakeScenePass = (color: Node, depth: Node): PassNode =>
-  ({ getTextureNode: (name: string) => (name === 'output' ? color : depth) }) as unknown as PassNode
+  ({ getTextureNode: (name: string) => (name === 'output' ? color : depth), setResolutionScale: vi.fn() }) as unknown as PassNode
 
 export const fakeAtmosphere = () => {
   const output = vec4(1, 1, 1, 1) as unknown as Node

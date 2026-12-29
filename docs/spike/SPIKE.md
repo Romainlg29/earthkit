@@ -2928,6 +2928,29 @@ under 0.7 ms, JavaScript no bottleneck. So a saving counts when it is per pixel.
   and ending the terrain's shader where it discards (WGSL runs a discarded fragment to the end) saved nothing measurable on
   the M4, and the extra branch may have cost 0.2 ms.
 
+### Automatic render scale
+
+`EarthRenderPipeline`'s `resolutionScale` sizes the scene pass (`PassNode.setResolutionScale`), FXAA's input (the composite's
+8-bit `rtt`) and the translucent pass alike, so the composite reads scene colour and depth texel for texel (the sky or ground
+decision per pixel is unchanged, only coarser) and FXAA, sampling its input by UV with its input's texel size, scales the
+picture up to the canvas. Without FXAA (`antialiasing: 'none'`, or no atmosphere) the output samples the smaller scene colour
+bilinearly and its depth nearest. Passes' own targets (clouds, bloom) keep their sizes, set from the canvas. A new scale is set
+on those nodes, which resize their targets on their next draw: no node graph changes, so no shader compiles.
+
+`'auto'` (`AdaptiveResolutionScale`) follows the clouds' `AdaptiveCloudQuality`, simplified: it measures only frames the frame
+before asked for (`earth.frameIntervalSeconds`, NaN after a frame that asked for none, so a pause between two drags is no
+frame time), none longer than a second, none before the first view loaded or while shaders compile in the background or a new
+composite compiles (it then draws twice). A window of 60 frames is judged by the mean past its slowest twentieth: slow over
+1/50 s (two windows in a row, or one over 1/40 s) steps down 1 → 0.85 → 0.7 → 0.6; quick (at most 1.1 times the display's
+refresh, the shortest tenth-fastest interval seen, and not under 1/60 s) for two windows tries one step finer, judged on 30
+frames; a failed try waits 20 windows, then twice as long each time (up to 640). A descent whose lowest step is not 15 %
+quicker than where it started is not the GPU's: it goes back there, and frames as slow do not step down again until three
+windows are clearly quicker. That is how a 30 Hz display or a busy main thread keeps full resolution, after one descent.
+Frame times step by the refresh, so a quick window cannot tell how much the GPU has left: the tries are the only way to know.
+
+Not measured yet: the picture at 0.7 and 0.6 (text in imagery, the limb against the sky) and the gain on an Iris Xe or a phone.
+Default 1, as `'auto'` changes the picture on a machine that only seems slow, until those are checked.
+
 ### Fading tiles without a compile
 
 Fading swaps a tile's `outputNode` (`FEATURE_FADE`), so it is a second shader and pipeline. Tiles compile in the background
