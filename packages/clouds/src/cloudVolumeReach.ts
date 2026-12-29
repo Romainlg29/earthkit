@@ -1,0 +1,44 @@
+import type { UniformNode } from 'three/webgpu'
+
+/** How long the volume's reach takes to shrink to nothing, or grow back, as `'auto'` gives it up or tries it again, seconds. */
+const VOLUME_REACH_FADE_SECONDS = 4
+/** The longest frame a fade moves by, seconds: a hitch or a pause does not end it at once. */
+const LONGEST_FADE_FRAME_SECONDS = 0.1
+
+/**
+ * How far from the camera the clouds are volumetric (`CloudShading.volumeRangeKilometers`), set at once or faded towards: as
+ * it shrinks, the band where the volume fades into the far layer comes towards the camera, so the volume leaves gently.
+ *
+ * @internal
+ */
+export class CloudVolumeReach {
+  protected readonly range: UniformNode<'float', number>
+  /** Where the reach is going, kilometres. */
+  targetKilometers = 0
+  /** How far it moves in a second, kilometres; 0 jumps. */
+  protected kilometersPerSecond = 0
+
+  constructor(range: UniformNode<'float', number>) {
+    this.range = range
+  }
+
+  /** Sets the reach to `kilometers`: over `VOLUME_REACH_FADE_SECONDS` for a reach of `fadeKilometers`, at once when that is 0. */
+  follow(kilometers: number, fadeKilometers: number): void {
+    this.targetKilometers = kilometers
+    this.kilometersPerSecond = fadeKilometers / VOLUME_REACH_FADE_SECONDS
+    if (fadeKilometers === 0) this.range.value = kilometers
+  }
+
+  /** Moves the reach towards its target over a frame: 1 while it moves, else 0. @hot */
+  advance(deltaSeconds: number): number {
+    const gap = this.targetKilometers - this.range.value
+
+    if (gap === 0) return 0
+
+    const most = this.kilometersPerSecond * Math.min(Math.max(deltaSeconds, 0), LONGEST_FADE_FRAME_SECONDS)
+
+    this.range.value = Math.abs(gap) <= most ? this.targetKilometers : this.range.value + Math.sign(gap) * most
+
+    return 1
+  }
+}

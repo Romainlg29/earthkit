@@ -10,7 +10,7 @@ import type { CloudMarch } from './cloudMarch.js'
 import type { CloudPassFrame, CloudPixelRay, CloudRayAim, CloudSheetFind } from './cloudPassTypes.js'
 import type { CloudPassHost } from './cloudPassHost.js'
 import type { CloudShading } from './cloudShading.js'
-import { CloudTemporalNode, cloudFrameJitter, cloudFrameOffset, type CloudSceneDistance } from './temporal.js'
+import { CloudTemporalNode, cloudFrameJitter, cloudFrameOffset, cloudHistoryWeight, cloudRebuildFrames, type CloudSceneDistance } from './temporal.js'
 import { pixelStepShare } from './pixelStepShare.js'
 import { drawWithDistances, nearestCloudKilometers, NO_CLOUD_KILOMETERS } from './cloudDistances.js'
 import { DEPTH_SAMPLE_OFFSET_PIXELS, depthSlackKilometers, shellPixel } from './shellPixel.js'
@@ -121,8 +121,11 @@ export class CloudPass {
     const { thicknessSteps, volumetricSteps } = CLOUD_QUALITY_LEVELS[this.host.quality()]
     const resolutionScale = this.host.resolutionScale()
     // Drawn at a lower resolution and rebuilt from the frames before: the rays and the steps move a little each frame.
-    const frameOffset = uniform(new Vector2()).onFrameUpdate(({ frameId }, self) => void cloudFrameOffset(frameId, self.value))
-    const frameShare = uniform(0).onFrameUpdate(({ frameId }) => cloudFrameJitter(frameId))
+    // More frames of offsets at the lower resolutions 'auto' steps to, read each frame: a step compiles nothing.
+    const frameOffset = uniform(new Vector2()).onFrameUpdate(
+      ({ frameId }, self) => void cloudFrameOffset(frameId, self.value, cloudRebuildFrames(this.host.resolutionScale())),
+    )
+    const frameShare = uniform(0).onFrameUpdate(({ frameId }) => cloudFrameJitter(frameId, cloudRebuildFrames(this.host.resolutionScale())))
     // Moved by a share each frame, so that the frames rebuilt together see different steps.
     const jitter = pixelStepShare(frameShare)
     // The clouds near the camera are a volume, and the layer is only drawn beyond, where the volume
@@ -297,6 +300,7 @@ export class CloudPass {
     const rebuilt = new CloudTemporalNode(lowResolution as unknown as TextureNode, camera, frameOffset as unknown as Node<'vec2'>, {
       reprojectionDistance: () => float(SHAFT_REPROJECTION_KILOMETERS),
       sceneDistance: this.sceneDistance(pass),
+      historyWeight: () => cloudHistoryWeight(cloudRebuildFrames(this.host.resolutionScale())),
     })
 
     disposeOnRebuild(rebuilt)
@@ -483,6 +487,7 @@ export class CloudPass {
     const rebuilt = new CloudTemporalNode(lowResolution as unknown as TextureNode, camera, frameOffset as unknown as Node<'vec2'>, {
       reprojectionDistance: rays => nearestCloudKilometers(distances, rays),
       sceneDistance: this.sceneDistance(pass),
+      historyWeight: () => cloudHistoryWeight(cloudRebuildFrames(this.host.resolutionScale())),
     })
 
     disposeOnRebuild(rebuilt)

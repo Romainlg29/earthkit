@@ -423,14 +423,15 @@ the clouds draw as they do far away). The worker starts with `new Worker(new URL
 5 and Rollup follow; otherwise pass `createNoiseWorker` (a factory for your bundler's worker), or `createNoiseWorker: null`
 to generate it on the main thread, a row at a time. If the worker fails to load, the clouds warn and fall back to the main thread.
 
-With `'auto'`, the clouds measure the first `CLOUD_FRAME_SAMPLES` (90) frames drawn once compiled, with the volume within
-reach. While their median is slower than `CLOUD_SLOWEST_FRAME_SECONDS` (50 frames per second) they step down through
-`CLOUD_ULTRA_RESOLUTION_SCALES` (`CLOUD_LOW_RESOLUTION_SCALES` at `'high'` and on phones). Still slow at the lowest one, but
-at 25 per second or more (`CLOUD_GIVE_UP_FRAME_SECONDS`), they keep the finest resolution that was as fast. Under 25, or under 50 on
-phones, they draw 90 frames without the volume to compare: it is off the screen for those few seconds. No shorter (a display capped
-low, a busy main thread): it comes back. Shorter: it stays off for good, and `clouds.inspect().volume` reads `'off'`. No step compiles anything.
-Each is logged with the frame time behind it;
-nothing more is logged when the volume stays off.
+With `'auto'`, the clouds measure frames for as long as they show (once compiled, the volume within reach), in windows of
+`CLOUD_FRAME_SAMPLES` (90). A window slower than `CLOUD_SLOWEST_FRAME_SECONDS` (50 per second) steps down through
+`CLOUD_ULTRA_RESOLUTION_SCALES` (`CLOUD_LOW_RESOLUTION_SCALES` at `'high'` and on phones), to a sixth of the screen's width and
+height; under 0.3 they are rebuilt from 16 frames of offsets, so they stay sharp. Still slow at the lowest, at 25 per second or
+more (`CLOUD_GIVE_UP_FRAME_SECONDS`) they keep the finest resolution that was as fast; under 25 (50 on phones) they draw 90
+frames without the volume, its reach shrinking over four seconds. No shorter (a capped display, a busy main thread): it comes
+back; shorter: `clouds.inspect().volume` reads `'off'`. A window under `CLOUD_FAST_FRAME_SECONDS` (55 per second) tries one
+resolution finer, or the volume again; a try that proves slow goes back and waits `CLOUD_RETRY_WINDOWS` windows (about 12 s),
+twice as long after each failure. No step compiles anything; each is logged with its frame time.
 
 Naming a quality skips the measuring and keeps its volume however slow, so leave `'auto'` on phones. `highestQuality="high"` caps
 what `'auto'` picks, for a second layer. Layers on `'auto'` measure the same frames and step down together, so a slow device may

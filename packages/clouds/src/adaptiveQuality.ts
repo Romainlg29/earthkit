@@ -1,8 +1,10 @@
 import {
+  CLOUD_FAST_FRAME_SECONDS,
   CLOUD_FRAME_SAMPLES,
   CLOUD_QUALITY_LEVELS,
   CLOUD_GIVE_UP_FRAME_SECONDS,
   CLOUD_LOW_RESOLUTION_SCALES,
+  CLOUD_RETRY_WINDOWS,
   CLOUD_SLOWEST_FRAME_SECONDS,
   CLOUD_ULTRA_RESOLUTION_SCALES,
   type CloudQuality,
@@ -19,7 +21,7 @@ const QUALITY_ORDER: readonly CloudQuality[] = ['low', 'high', 'ultra']
 export const lowerCloudQuality = (first: CloudQuality, second: CloudQuality): CloudQuality =>
   QUALITY_ORDER.indexOf(first) < QUALITY_ORDER.indexOf(second) ? first : second
 
-/** What slow frames near the volumetric clouds lead to: a lower resolution, then the layer without its volume. */
+/** What frames near the volumetric clouds lead to: another resolution, or the layer without its volume, or the volume back. */
 export interface CloudQualityStep {
   /** The resolution scale to draw at from now on. */
   resolutionScale: number
@@ -30,6 +32,8 @@ export interface CloudQualityStep {
   withoutGain: boolean
   /** A lower resolution shortened nothing, so this finer one comes back. */
   finerAgain: boolean
+  /** Frames were quick enough to try a finer resolution, or the volume again. */
+  finer: boolean
 }
 
 /**
@@ -49,6 +53,10 @@ export const cloudQualityMessage = (step: CloudQualityStep, quality: CloudQualit
     return `Clouds: a lower resolution did not shorten the frames any further (${milliseconds}), so 'auto' draws the volumetric clouds ${resolution}.`
   }
 
+  if (step.finer) {
+    return `Clouds: frames took ${milliseconds}, so 'auto' tries the volumetric clouds ${resolution}.`
+  }
+
   if (step.volume) {
     return `Clouds: 'auto' now draws the volumetric clouds ${resolution} (frames took ${milliseconds}); pass quality="${quality}" to keep ${CLOUD_QUALITY_LEVELS[quality].resolutionScale.toFixed(2)}.`
   }
@@ -58,6 +66,8 @@ export const cloudQualityMessage = (step: CloudQualityStep, quality: CloudQualit
 
 /** A change gains something when its median frame time is under this share of the other's. */
 const GAIN_SHARE = 0.9
+/** The longest wait before trying again what proved too slow, in windows of `CLOUD_FRAME_SAMPLES` frames. */
+const LONGEST_RETRY_WINDOWS = CLOUD_RETRY_WINDOWS * 32
 
 /** The resolutions `'auto'` steps through at each quality it picks, and the frame time past which it gives the volume up at the last. */
 const AUTO_STEPS: Readonly<Record<CloudQuality, { scales: readonly number[]; giveUpSeconds: number }>> = {
@@ -68,16 +78,16 @@ const AUTO_STEPS: Readonly<Record<CloudQuality, { scales: readonly number[]; giv
 }
 
 /**
- * Decides, for `quality: 'auto'`, how the volumetric clouds are drawn on this GPU, from the times of frames drawn near them.
- * Each `CLOUD_FRAME_SAMPLES` too slow by their median lower the resolution (`AUTO_STEPS`). Slow enough at the lowest to give
- * the volume up, it draws a round without it, the only way to tell a slow GPU from a capped display or a busy main thread:
- * frame times step by a display's refresh, so a lower resolution may show no gain on a GPU that the volume does slow.
+ * Decides, for `quality: 'auto'`, how the volumetric clouds are drawn on this GPU, from the times of frames drawn near them,
+ * for as long as they show. Slow windows of `CLOUD_FRAME_SAMPLES` frames lower the resolution (`AUTO_STEPS`); slow enough at the
+ * lowest, it draws a round without the volume, the only way to tell a slow GPU from a capped display or a busy main thread. Quick
+ * windows try one step finer, and a try that proves slow waits twice as long before the next (`CLOUD_RETRY_WINDOWS`).
  *
  * @internal
  */
 export class AdaptiveCloudQuality {
-  /** Whether frames are still to be measured. */
-  deciding: boolean
+  /** Whether frames are measured: for as long as the clouds show, when `'auto'` picked the quality. */
+  readonly deciding: boolean
   /** Whether the volume is off, tried or given up. */
   withoutVolume = false
   /** The frames the round without the volume may still ask for: twice what it measures, as some are not counted. */
@@ -86,8 +96,18 @@ export class AdaptiveCloudQuality {
   protected scaleIndex = 0
   protected readonly scales: readonly number[]
   protected readonly giveUpSeconds: number
-  /** The median at each resolution tried so far, seconds. */
+  /** The median at each resolution tried on the way down, seconds, while stepping down. */
   protected readonly medians: number[] = []
+  /** What the last window tried, judged by the next: a finer resolution, or the volume back. */
+  protected trying: 'finer' | 'volume' | null = null
+  /** The windows measured so far. */
+  protected windows = 0
+  /** Per resolution, the window before which no quick window steps up to it again, and how often that proved slow. */
+  protected readonly finerRetry: Retry[]
+  /** The same for the volume's return, once given up. */
+  protected readonly volumeRetry: Retry = { at: 0, failures: 0 }
+  /** The same for stepping down, once doing so gained nothing (a display's refresh caps the frames). */
+  protected readonly lowerRetry: Retry = { at: 0, failures: 0 }
 
   /** `automatic`: whether `'auto'` picked the quality; one the app asked for keeps its resolution and its volume. */
   constructor(quality: CloudQuality, automatic: boolean) {
@@ -96,6 +116,7 @@ export class AdaptiveCloudQuality {
     this.deciding = automatic
     this.scales = scales
     this.giveUpSeconds = giveUpSeconds
+    this.finerRetry = scales.map(() => ({ at: 0, failures: 0 }))
   }
 
   /** The share of the screen's width and height the clouds are drawn at. */
@@ -114,14 +135,20 @@ export class AdaptiveCloudQuality {
     const median = samples.sort((first, second) => first - second)[samples.length >> 1]!
 
     samples.length = 0
-    if (this.withoutVolume) return this.judgeWithoutVolume(median)
+    this.windows++
+    if (this.trying !== null) return this.judgeTry(median, slow)
 
-    if (!slow) {
-      this.deciding = false
+    if (this.comparingFrames > 0) return this.judgeWithoutVolume(median)
 
-      return null
-    }
+    if (slow && !this.withoutVolume && this.windows >= this.lowerRetry.at) return this.stepDown(median)
 
+    this.medians.length = 0
+
+    return median <= CLOUD_FAST_FRAME_SECONDS ? this.tryFiner(median) : null
+  }
+
+  /** One step lower, or the round without the volume at the lowest, or settles where lower gained nothing. */
+  protected stepDown(median: number): CloudQualityStep | null {
     this.medians.push(median)
     if (this.scaleIndex < this.scales.length - 1) this.scaleIndex++
     else if (median <= this.giveUpSeconds) return this.settleOnFinest(median)
@@ -137,39 +164,110 @@ export class AdaptiveCloudQuality {
   protected judgeWithoutVolume(median: number): CloudQualityStep | null {
     const withoutGain = median >= this.medians.at(-1)! * GAIN_SHARE
 
-    this.deciding = false
     this.comparingFrames = 0
-    if (!withoutGain) return null
+    if (!withoutGain) {
+      this.medians.length = 0
+      delay(this.volumeRetry, this.windows)
+
+      return null
+    }
 
     this.withoutVolume = false
     this.scaleIndex = this.finestAsFast()
+    this.medians.length = 0
+    delay(this.lowerRetry, this.windows)
 
     return { ...this.step(median), withoutGain: true }
   }
 
   /**
-   * Too quick to give the volume up: it stays on screen, drawn as finely as costs nothing, and the measuring ends. Where the
-   * display's refresh hides what a lower resolution saves, that may leave the GPU little to spare.
+   * Too quick to give the volume up: it stays on screen, drawn as finely as costs nothing. Where the display's refresh hides
+   * what a lower resolution saves, that may leave the GPU little to spare.
    */
   protected settleOnFinest(median: number): CloudQualityStep | null {
     const finest = this.finestAsFast()
 
-    this.deciding = false
+    this.medians.length = 0
     if (finest === this.scaleIndex) return null
 
     this.scaleIndex = finest
+    delay(this.lowerRetry, this.windows)
 
     return { ...this.step(median), finerAgain: true }
   }
 
-  /** The finest resolution whose frames were no longer than the lowest's: lowering it had gained nothing. */
+  /** The finest resolution of this descent whose frames were no longer than the lowest's: lowering it had gained nothing. */
   protected finestAsFast(): number {
     const lowestMedian = this.medians.at(-1)!
+    const first = this.scaleIndex - this.medians.length + 1
 
-    return this.medians.findIndex(tried => lowestMedian >= tried * GAIN_SHARE)
+    return first + this.medians.findIndex(tried => lowestMedian >= tried * GAIN_SHARE)
+  }
+
+  /** Quick frames: the volume back at the lowest resolution, or one resolution finer, unless that proved slow lately. */
+  protected tryFiner(median: number): CloudQualityStep | null {
+    if (this.withoutVolume) {
+      if (this.windows < this.volumeRetry.at) return null
+
+      this.withoutVolume = false
+      this.trying = 'volume'
+
+      return { ...this.step(median), finer: true }
+    }
+
+    if (this.scaleIndex === 0 || this.windows < this.finerRetry[this.scaleIndex - 1]!.at) return null
+
+    this.scaleIndex--
+    this.trying = 'finer'
+
+    return { ...this.step(median), finer: true }
+  }
+
+  /** The window after a try: slow, it goes back and waits twice as long before the next. */
+  protected judgeTry(median: number, slow: boolean): CloudQualityStep | null {
+    const tried = this.trying
+
+    this.trying = null
+    if (!slow) {
+      if (tried === 'volume') this.volumeRetry.failures = 0
+      else this.finerRetry[this.scaleIndex]!.failures = 0
+
+      return null
+    }
+
+    if (tried === 'volume') {
+      delay(this.volumeRetry, this.windows)
+      this.withoutVolume = true
+    } else {
+      delay(this.finerRetry[this.scaleIndex]!, this.windows)
+      this.scaleIndex++
+    }
+
+    return this.step(median)
   }
 
   protected step(median: number): CloudQualityStep {
-    return { resolutionScale: this.resolutionScale, volume: !this.withoutVolume, medianMilliseconds: median * 1000, withoutGain: false, finerAgain: false }
+    return {
+      resolutionScale: this.resolutionScale,
+      volume: !this.withoutVolume,
+      medianMilliseconds: median * 1000,
+      withoutGain: false,
+      finerAgain: false,
+      finer: false,
+    }
   }
+}
+
+/** When a step that proved slow, or gained nothing, may be taken again. */
+interface Retry {
+  /** The window before which it is not taken. */
+  at: number
+  /** How often it proved slow in a row. */
+  failures: number
+}
+
+/** Waits twice as long as last time before taking the step again. */
+const delay = (retry: Retry, windows: number): void => {
+  retry.at = windows + Math.min(CLOUD_RETRY_WINDOWS * 2 ** retry.failures, LONGEST_RETRY_WINDOWS)
+  retry.failures++
 }

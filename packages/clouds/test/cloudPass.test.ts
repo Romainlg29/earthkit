@@ -26,7 +26,7 @@ describe('CloudPass.followResolutionScale', () => {
     const scales = () => pass.lowResolution.map(target => target.getResolutionScale())
 
     expect(scales()).toEqual([0.5, 0.5])
-    adaptive.scaleIndex = 2
+    adaptive.scaleIndex = 4
     pass.followResolutionScale()
     expect(scales()).toEqual([0.25, 0.25])
   })

@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   CLOUD_FRAME_SAMPLES,
+  CLOUD_LOW_RESOLUTION_SCALES,
+  CLOUD_RETRY_WINDOWS,
   CLOUD_ULTRA_RESOLUTION_SCALES,
   CLOUD_SLOWEST_FRAME_SECONDS,
   Clouds,
@@ -19,7 +21,7 @@ interface AdaptiveClouds {
   followVolumeRange(): void
   adaptive: { deciding: boolean; comparingFrames: number; samples: number[] }
   pass: { followResolutionScale(): void }
-  shading: { volumeRangeKilometers: { value: number } }
+  shading: { volumeRangeKilometers: { value: number }; volumeReach: { targetKilometers: number; advance(deltaSeconds: number): number } }
   cameraPositionMeters: { set(x: number, y: number, z: number): void }
   measureFrame(deltaSeconds: number): void
 }
@@ -73,9 +75,11 @@ const after = (device: 'phone' | 'desktop', milliseconds: readonly number[], opt
 
   const volume = clouds.inspect().volume === 'off' ? 'none' : clouds.resolutionScale
 
-  return internals.adaptive.deciding ? { trying: volume } : volume
+  return internals.adaptive.comparingFrames > 0 ? { trying: volume } : volume
 }
-const [half, third, quarter] = CLOUD_ULTRA_RESOLUTION_SCALES
+const repeat = (milliseconds: number, windows: number): number[] => Array.from({ length: windows }, () => milliseconds)
+const [half, finerThird, third, , , , sixth] = CLOUD_ULTRA_RESOLUTION_SCALES
+const [phoneThird, phoneFiner, phoneQuarter, , phoneSixth] = CLOUD_LOW_RESOLUTION_SCALES
 
 describe('quality: auto, slow frames', () => {
   afterEach(() => {
@@ -85,38 +89,44 @@ describe('quality: auto, slow frames', () => {
 
   it('keeps the first resolution where frames are quick, and lowers it only as far as needed', () => {
     expect(after('desktop', [16])).toBe(half)
-    expect(after('desktop', [30, 18])).toBe(third)
-    expect(after('desktop', [40, 30, 18])).toBe(quarter)
-    expect(after('phone', [16])).toBe(third)
-    expect(after('phone', [28, 18])).toBe(quarter)
+    expect(after('desktop', [30, 19])).toBe(finerThird)
+    expect(after('desktop', [40, 30, 19])).toBe(third)
+    expect(after('phone', [16])).toBe(phoneThird)
+    expect(after('phone', [28, 19])).toBe(phoneFiner)
+    expect(after('phone', [28, 28, 28, 28, 19])).toBe(phoneSixth)
   })
 
   it('still too slow at the lowest resolution, draws a round without the volume to compare', () => {
-    expect(after('desktop', [60, 50, 45])).toEqual({ trying: 'none' })
-    expect(after('phone', [40, 25])).toEqual({ trying: 'none' })
+    expect(after('desktop', [...repeat(60, 6), 45])).toEqual({ trying: 'none' })
+    expect(after('phone', [...repeat(40, 4), 25])).toEqual({ trying: 'none' })
   })
 
   it('gives the volume up where frames are shorter without it: under 25 per second on desktops, 50 on phones', () => {
-    expect(after('desktop', [60, 50, 45, 20])).toBe('none')
-    expect(after('phone', [40, 25, 16])).toBe('none')
+    expect(after('desktop', [...repeat(60, 6), 45, 20])).toBe('none')
+    expect(after('phone', [...repeat(40, 4), 25, 19])).toBe('none')
   })
 
   it('tells a phone the volume slows to every other refresh from a display capped at 30 per second', () => {
     // Both show 33 ms at each resolution: only the volume's absence tells them apart.
-    expect(after('phone', [33.3, 33.3, 16.7])).toBe('none')
-    expect(after('phone', [33.3, 33.3, 33.3])).toBe(third)
-    expect(after('desktop', [60, 60, 60, 60])).toBe(half)
+    expect(after('phone', [...repeat(33.3, 5), 16.7])).toBe('none')
+    expect(after('phone', repeat(33.3, 6))).toBe(phoneThird)
+    expect(after('desktop', repeat(60, 8))).toBe(half)
   })
 
   it('brings the volume back at the finest resolution that was as fast as the lowest', () => {
-    expect(after('desktop', [60, 45, 45, 45])).toBe(third)
-    expect(after('phone', [33.3, 25, 25])).toBe(quarter)
+    expect(after('desktop', [60, ...repeat(45, 7)])).toBe(finerThird)
+    expect(after('phone', [33.3, ...repeat(25, 5)])).toBe(phoneFiner)
   })
 
   it('never takes the volume off the screen on a desktop that draws it at 25 frames per second or more', () => {
-    expect(after('desktop', [38, 33, 28])).toBe(quarter)
-    expect(after('desktop', [50, 33.3, 33.3])).toBe(third)
-    expect(after('desktop', [33.3, 33.3, 33.3])).toBe(half)
+    expect(after('desktop', [38, ...repeat(33, 5), 28])).toBe(sixth)
+    expect(after('desktop', [50, ...repeat(33.3, 6)])).toBe(finerThird)
+    expect(after('desktop', repeat(33.3, 7))).toBe(half)
+  })
+
+  it('does not step down again soon where stepping down gained nothing', () => {
+    expect(after('desktop', [...repeat(33.3, 7), 33.3])).toBe(half)
+    expect(after('phone', [...repeat(33.3, 6), ...repeat(33.3, CLOUD_RETRY_WINDOWS - 1)])).toBe(phoneThird)
   })
 
   it('asks for the frames of the round without the volume while nothing moves, and no more', () => {
@@ -124,12 +134,50 @@ describe('quality: auto, slow frames', () => {
     vi.spyOn(console, 'info').mockImplementation(() => {})
     const { internals, frames } = nearClouds()
 
-    frames(0.03)
+    for (let window = 0; window < 4; window++) frames(0.03)
+
     expect(internals.adaptive.comparingFrames).toBe(0)
     frames(0.03)
     expect(internals.adaptive.comparingFrames).toBeGreaterThan(CLOUD_FRAME_SAMPLES)
     frames(0.03)
     expect(internals.adaptive.comparingFrames).toBe(0)
+  })
+})
+
+describe('quality: auto, quick frames', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('steps back up one resolution at a time while frames are quick', () => {
+    expect(after('phone', [28, 28, 16])).toBe(phoneFiner)
+    expect(after('phone', [28, 28, 16, 19])).toBe(phoneFiner)
+    expect(after('phone', [28, 28, 16, 16, 16])).toBe(phoneThird)
+    expect(after('desktop', [30, 30, 16, 16])).toBe(finerThird)
+    expect(after('desktop', [30, 30, 16, 16, 16])).toBe(half)
+  })
+
+  it('goes back where a finer resolution proved slow, and waits twice as long each time before trying it again', () => {
+    const failed = [28, 16, 28]
+
+    expect(after('phone', failed)).toBe(phoneFiner)
+    expect(after('phone', [...failed, ...repeat(16, CLOUD_RETRY_WINDOWS - 1)])).toBe(phoneFiner)
+    expect(after('phone', [...failed, ...repeat(16, CLOUD_RETRY_WINDOWS)])).toBe(phoneThird)
+
+    const failedTwice = [...failed, ...repeat(16, CLOUD_RETRY_WINDOWS), 28]
+
+    expect(after('phone', [...failedTwice, ...repeat(16, CLOUD_RETRY_WINDOWS * 2 - 1)])).toBe(phoneFiner)
+    expect(after('phone', [...failedTwice, ...repeat(16, CLOUD_RETRY_WINDOWS * 2)])).toBe(phoneThird)
+  })
+
+  it('tries the volume again at the lowest resolution once frames have been quick for a while', () => {
+    const givenUp = [...repeat(40, 4), 25, 19]
+
+    expect(after('phone', [...givenUp, ...repeat(16, CLOUD_RETRY_WINDOWS - 1)])).toBe('none')
+    expect(after('phone', [...givenUp, ...repeat(16, CLOUD_RETRY_WINDOWS)])).toBe(phoneSixth)
+    expect(after('phone', [...givenUp, ...repeat(16, CLOUD_RETRY_WINDOWS), 30])).toBe('none')
+    expect(after('phone', [...givenUp, ...repeat(16, CLOUD_RETRY_WINDOWS + 1)])).toBe(phoneSixth)
   })
 })
 
@@ -145,16 +193,40 @@ describe('quality: auto, steps', () => {
     const { internals, frames } = nearClouds()
     const followed = vi.spyOn(internals.pass, 'followResolutionScale')
 
-    frames(0.04)
-    frames(0.04)
-    expect(internals.shading.volumeRangeKilometers.value).toBe(0)
-    expect(followed).toHaveBeenCalledTimes(2)
+    for (let window = 0; window < 5; window++) frames(0.04)
+
+    expect(internals.shading.volumeReach.targetKilometers).toBe(0)
+    expect(followed).toHaveBeenCalledTimes(5)
+  })
+
+  it("shrinks the volume's reach over a few seconds instead of taking it off at once", () => {
+    stubPointer(true)
+    vi.spyOn(console, 'info').mockImplementation(() => {})
+    const { internals, frames } = nearClouds()
+    const range = internals.shading.volumeRangeKilometers
+    const full = range.value
+
+    for (let window = 0; window < 5; window++) frames(0.04)
+
+    expect(range.value).toBe(full)
+    expect(internals.shading.volumeReach.advance(1 / 60)).toBe(1)
+    expect(range.value).toBeLessThan(full)
+    expect(range.value).toBeGreaterThan(full * 0.9)
+
+    let frame = 0
+
+    while (internals.shading.volumeReach.advance(1 / 60) === 1) frame++
+
+    expect(range.value).toBe(0)
+    // About four seconds at 60 frames per second.
+    expect(frame).toBeGreaterThan(200)
+    expect(frame).toBeLessThan(260)
   })
 
   it('caps what auto picks at highestQuality, which slow frames still lower', () => {
     stubPointer(false)
     expect(new Clouds({ highestQuality: 'high' }).quality).toBe('high')
-    expect(after('desktop', [30, 18], { highestQuality: 'high' })).toBe(quarter)
+    expect(after('desktop', [30, 30, 19], { highestQuality: 'high' })).toBe(phoneQuarter)
     stubPointer(true)
     expect(new Clouds({ highestQuality: 'high' }).quality).toBe('low')
     expect(() => new Clouds({ highestQuality: 'best' as 'high' })).toThrow(/highestQuality must be/)

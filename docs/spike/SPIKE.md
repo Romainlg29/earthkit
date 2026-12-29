@@ -2690,6 +2690,22 @@ look like 400 even ones. The history is clamped to the 3 by 3 pixels around, not
 `'high'` vanished as the camera reached it. The volume's cost follows pixels times steps, so the lower qualities draw it in 64 and
 40 steps at a third of the width and height (a ninth of the pixels) instead of 96 at half. `'auto'` ends a slow volume by its range, a uniform, so nothing compiles again.
 
+### Clouds: a resolution that follows the GPU
+
+Measured on an Intel Iris Xe (a laptop's integrated GPU, our stand-in for a low-end device) at 1600 × 900, `'low'`, master at
+9eaa39c: the clouds cost 9 to 14 ms a frame over 5 to 7 ms for the rest. The pass that marches them is 8.2 ms of it, 1.6 ms
+without the volume; the rebuild at full resolution about 0.9 ms. Only the resolution moved the march much: 4.8 ms at a
+quarter of the screen's width and height (from a third), 2.7 ms at a sixth. 24 volume steps instead of 40 saved 1 ms;
+three cloud octaves instead of four, one sun step instead of three, and the shadows off saved nothing measurable.
+
+So `'auto'` steps the resolution in small steps down to a sixth, measures for as long as the clouds show, and steps back up
+when a window of frames is under 55 per second's time, retrying a step that proved slow after 8 windows, then 16, 32 and so on
+(a slow window is 1.5 s at 50 per second). The rebuild needs more offsets as a ray covers more pixels: under 0.3 of the screen it
+cycles 16 Halton (2, 3) offsets and keeps 1 - 1/18 of its history, about as many frames, with the march's start moving by
+(8 + 0.618) / 16 of a step a frame, so each offset's return starts 0.618 further on. Giving the volume up shrinks its reach
+(`CloudVolumeReach`) over 4 s, which brings the band where it fades into the far layer in from 140 km to the camera, rather than
+switching it off between two frames.
+
 ### Clouds: the volume's shape
 
 The clouds' density at a point of the noise, at a height in the layer, before erosion (Schneider 2015, 2017): the
