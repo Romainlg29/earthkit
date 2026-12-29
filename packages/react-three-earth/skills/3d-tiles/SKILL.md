@@ -17,6 +17,7 @@ sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/tileset/SplatDecoder.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/tileset/TilesetMaterialsPlugin.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/tileset/TilesetOptions.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/tileset/TilesetRays.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/Tileset.tsx'
   - 'Romainlg29/earthkit:apps/playground/src/examples/TilesetExample.tsx'
 requires:
@@ -179,15 +180,31 @@ declare const renderer: WebGPURenderer
 const tileset = new Tileset({ url: 'https://example.com/city/tileset.json' })
 scene.add(tileset.object)
 
-export function readRoofHeight(): number | null {
+const longitudeRadians = MathUtils.degToRad(-75.5966)
+const latitudeRadians = MathUtils.degToRad(40.0388)
+
+export function readRoof() {
   tileset.update({ camera, renderer, atmosphere: null })
-  return tileset.sampleElevation(MathUtils.degToRad(-75.5966), MathUtils.degToRad(40.0388))
+  const heightMeters = tileset.sampleElevation(longitudeRadians, latitudeRadians)
+  const errorMeters = tileset.sampleElevationErrorMeters(longitudeRadians, latitudeRadians)
+
+  return { heightMeters, errorMeters }
 }
 ```
 
-A finer tile may change the answer. Read again when `tileset.groundVersion` changes or you move the parent of
-`tileset.object`. Moving that parent leaves `groundVersion` unchanged. The last position is cached, including misses.
-Each new position inside the tileset can cost a raycast. Use `tileset.visible` to hide or show the tileset so that
+### Check how coarse the tile is
+
+`tileset.sampleElevationErrorMeters(longitudeRadians, latitudeRadians)` gives the geometric error in metres of the tile
+that supplied the height. Where a roof stands over a finer ground tile, you get the roof tile's error. It returns
+`null` if there is no hit or the error is unknown. Zero means the author made no finer tile there. Even then the
+source itself can be inaccurate.
+
+The tile's transform and those of its parent tiles combine. If the largest axis scale is 2, a tile with a 3 m
+error reports 6 m. The scale of the scene parent and the flat map's enlargement have no effect.
+
+Read the height and error in either order. The last position costs at most one raycast for both, including misses.
+A finer tile may change both answers. Read again when `tileset.groundVersion` changes or you move the parent of
+`tileset.object`. Moving that parent leaves `groundVersion` unchanged. Use `tileset.visible` to hide or show the tileset so that
 `groundVersion` changes and `earth.sampleGroundElevation` sees the change too.
 
 ### Drawing, measuring, pins

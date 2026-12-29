@@ -404,6 +404,27 @@ export class Tileset implements AttributionProvider {
   }
 
   /**
+   * Geometric error in metres of the tile that supplied the height at a position in radians. Returns null when
+   * `sampleElevation` misses or the error is unknown. The largest axis scale of the combined tile transforms counts.
+   * Zero means the tile is the finest its author made. The height can still be inaccurate.
+   * Both readings share the last ray in either order until `groundVersion` changes or the parent moves.
+   *
+   * @hot
+   * @example
+   * ```ts
+   * import type { Tileset } from '@earthkit/globe'
+   *
+   * declare const tileset: Tileset
+   *
+   * const heightMeters = tileset.sampleElevation(-Math.PI / 2, 0)
+   * const errorMeters = tileset.sampleElevationErrorMeters(-Math.PI / 2, 0)
+   * ```
+   */
+  sampleElevationErrorMeters(longitudeRadians: number, latitudeRadians: number): number | null {
+    return this.rays.sampleElevationErrorMeters(this.view, longitudeRadians, latitudeRadians)
+  }
+
+  /**
    * The nearest point of the loaded tiles a ray meets, or null. On the globe and on the flat map, where the tiles are
    * drawn. `earth.pickTileset` answers for a point of the screen, with the feature there.
    */

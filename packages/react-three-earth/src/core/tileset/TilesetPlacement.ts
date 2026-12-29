@@ -20,6 +20,8 @@ export interface TileVolume {
 export interface TileEngineData {
   scene: Object3D | null
   boundingVolume: TileVolume
+  /** The tile's transform combined with all its parent tiles' transforms. */
+  transform: Matrix4
 }
 
 /** The engine data of a tile. */
