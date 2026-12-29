@@ -16,7 +16,7 @@ import {
 } from './cloudNodes.js'
 import type { CloudPassFrame, CloudPixelRay } from './cloudPassTypes.js'
 import type { CloudShading } from './cloudShading.js'
-import { SHADOW_CLOUDS_PER_KILOMETER, SHADOW_MOST_CLOUDS, strengthAt } from './cloudShadowTransmittance.js'
+import { strengthAt } from './cloudShadowTransmittance.js'
 import { heapedCellTop, stratusDensity } from './cloudVolumeShape.js'
 import { CLOUD_ASYMMETRY } from './shell.js'
 
@@ -46,8 +46,6 @@ const SLOPE_KILOMETERS = 0.3
 const SMALLEST_WEIGHT = 0.01
 /** The narrowest footprint the noise is filtered for, kilometres. */
 const SMALLEST_FOOTPRINT_KILOMETERS = 0.01
-/** How far into the rest of the band its averaged clouds are drawn, as a share of it. */
-const REST_DISTANCE_SHARE = 0.25
 /** The most opaque a cloud the near layer meets is: under 1, so its optical depth stays finite. */
 const MOST_OPACITY = 0.999
 
@@ -78,16 +76,6 @@ export const nearLayerStepKilometers = (margin: number, along: number, growthPer
   const step = Math.max(-margin / Math.max(rate, 1e-3), SMALLEST_STEP_KILOMETERS) * (climbing ? STEP_STRIDE : 2 + along)
 
   return climbing ? step : Math.min(step, (NEAR_LAYER_MOST_DESCENT * reachKilometers) / Math.max(-along, 1e-3))
-}
-
-/**
- * How much the clouds past the last read cover, at the cells' `coverage`, over the `restKilometers` of the band after it: the chance of
- * meeting one, as the shadow averages the clouds a long ray meets.
- *
- * @internal
- */
-export const nearLayerRestCover = (coverage: number, restKilometers: number): number => {
-  return 1 - (1 - coverage) ** Math.min(Math.max(restKilometers, 0) * SHADOW_CLOUDS_PER_KILOMETER, SHADOW_MOST_CLOUDS)
 }
 
 /**
@@ -311,44 +299,18 @@ const cloudBand = (shading: CloudShading, { envelope, ray }: NearTrace, { start,
   }
 }
 
-/** Writes the clouds past the last read to `hit`, where no read met one: averaged over the rest of the band, as the shadow averages them. */
-const writeRest = (shading: CloudShading, trace: NearTrace, { from, last }: { from: Node<'float'>; last: Node<'float'> }, hit: CloudHit): void => {
-  const { coverage, top, heaping } = trace.envelope
-  const restKilometers = max(last.sub(from), 0).toConst()
-  // `nearLayerRestCover`.
-  const cloudsMet = min(restKilometers.mul(SHADOW_CLOUDS_PER_KILOMETER), SHADOW_MOST_CLOUDS)
-  const cover = float(1)
-    .sub(pow(float(1).sub(saturate(coverage)), cloudsMet))
-    .mul(coverage.greaterThan(VOLUME_SMALLEST_COVERAGE).select(1, 0))
-    .toConst()
-  const distanceKilometers = from.add(restKilometers.mul(REST_DISTANCE_SHARE)).toConst()
-  const point = trace.ray.cameraKilometers.add(trace.ray.direction.mul(distanceKilometers)).toConst()
-  const up = point.mul(shading.inverseSquaredRadii).normalize().toConst() as unknown as Node<'vec3'>
-  // A cell's mean column: half the clouds' top.
-  const depth = saturate(top.mul(0.5).div(heapedTop(heaping))).toConst()
-
-  If(cover.greaterThan(SMALLEST_WEIGHT), () => {
-    writeNearHit(
-      shading,
-      {
-        distanceKilometers: distanceKilometers as unknown as Node<'float'>,
-        point: point as unknown as Node<'vec3'>,
-        depth: depth as unknown as Node<'float'>,
-        weight: cover as unknown as Node<'float'>,
-        fromAbove: select(dot(trace.ray.direction, up).lessThan(0), saturate(depth.mul(DOME_TOP_LIGHT_GAIN)), float(0.25)) as unknown as Node<'float'>,
-        normal: up,
-      },
-      hit,
-    )
-  })
+/** Where the far layer (`findLayer`) takes over in a pixel the near layer met no cloud in: from `startKilometers`, for every pixel (`jitter` -1). */
+interface NearHandover {
+  startKilometers: Node<'float'>
+  jitter: Node<'float'>
 }
 
-/** The near layer's reads along a ray, from `first`: steps from cloud to cloud until one is met, then the rest of the band averaged. */
+/** The near layer's reads along a ray, from `first`: steps from cloud to cloud until one is met, else hands the rest of the ray to the far layer. */
 const traceClouds = (
   shading: CloudShading,
   trace: NearTrace,
-  { first, last, reachKilometers, shown }: NearBand & { shown: (distanceKilometers: Node<'float'>) => Node<'bool'> },
-  hit: CloudHit,
+  { first, reachKilometers, shown }: NearBand & { shown: (distanceKilometers: Node<'float'>) => Node<'bool'> },
+  { hit, handover }: { hit: CloudHit; handover: NearHandover },
 ): void => {
   const { envelope, ray } = trace
   const distanceKilometers = float(first).toVar()
@@ -382,21 +344,23 @@ const traceClouds = (
       stepKilometers(margin, read.along, required.growth.div(shading.thicknessKilometers) as unknown as Node<'float'>, reachKilometers),
     )
   })
-  If(hit.distanceKilometers.lessThan(0).and(shown(distanceKilometers as unknown as Node<'float'>)), () => {
-    writeRest(shading, trace, { from: distanceKilometers as unknown as Node<'float'>, last }, hit)
+  // Past the reads, the far layer's own shapes rather than an average of the cells: from the last read, so a cloud its step went past shows.
+  If(hit.distanceKilometers.lessThan(0), () => {
+    handover.startKilometers.assign(select(previous.distanceKilometers.greaterThanEqual(0), previous.distanceKilometers, first))
+    handover.jitter.assign(-1)
   })
 }
 
 /**
  * The volume's own clouds without its march, where `'auto'` draws without the volume (`volumeLookKilometers` past its reach): up to three
- * reads of the columns the shadow reads, stepping from cloud to cloud where the ray crosses them near the camera, then the clouds past
- * them averaged. Writes the first cloud met to `hit`. Why: docs/spike/SPIKE.md, "Clouds: a resolution that follows the GPU".
+ * reads of the columns the shadow reads, stepping from cloud to cloud where the ray crosses them near the camera. Writes the first cloud met
+ * to `hit`, else where the far layer takes over to `handover`. Why: docs/spike/SPIKE.md, "Clouds: a resolution that follows the GPU".
  */
 const findNearLayer = (
   shading: CloudShading,
   { view, jitter }: Pick<CloudPassFrame, 'view' | 'jitter'>,
   { direction, sceneKilometers, pixelPerKilometer }: Pick<CloudPixelRay, 'direction' | 'sceneKilometers' | 'pixelPerKilometer'>,
-  hit: CloudHit,
+  found: { hit: CloudHit; handover: NearHandover },
 ): void => {
   const { cameraKilometers } = view
   const slab = shading.slabSegment(view, direction)
@@ -421,25 +385,29 @@ const findNearLayer = (
     const shown = (distanceKilometers: Node<'float'>): Node<'bool'> =>
       distanceKilometers.lessThan(band.last).and(shading.farWeight(distanceKilometers).lessThanEqual(jitter)) as unknown as Node<'bool'>
 
-    traceClouds(shading, trace, { ...band, shown }, hit)
+    traceClouds(shading, trace, { ...band, shown }, found)
   })
 }
 
 /**
  * What draws a pixel's layer: where `'auto'` draws without the volume, the near layer first, then `findLayer` (the far layer) only where it
- * found nothing, behind it. Built only for `'auto'` (`CloudShading.drawsNearLayer`).
+ * found nothing, from where its reads stopped. Built only for `'auto'` (`CloudShading.drawsNearLayer`).
  *
  * @internal
  */
 export const nearLayerThen = (
   shading: CloudShading,
   { pass, pixel, hit }: { pass: CloudPassFrame; pixel: CloudPixelRay; hit: CloudHit },
-  findLayer: () => void,
+  findLayer: (pass: CloudPassFrame) => void,
 ): (() => void) => {
-  if (!shading.drawsNearLayer) return findLayer
+  if (!shading.drawsNearLayer) return () => findLayer(pass)
 
   return () => {
-    If(shading.volumeLookKilometers.greaterThan(shading.volumeRangeKilometers), () => findNearLayer(shading, pass, pixel, hit))
-    If(hit.distanceKilometers.lessThan(0), findLayer)
+    const handover = { startKilometers: pass.farStartKilometers.toVar(), jitter: pass.jitter.toVar() } as unknown as NearHandover
+
+    If(shading.volumeLookKilometers.greaterThan(shading.volumeRangeKilometers), () => findNearLayer(shading, pass, pixel, { hit, handover }))
+    If(hit.distanceKilometers.lessThan(0), () => {
+      findLayer({ ...pass, farStartKilometers: handover.startKilometers, jitter: handover.jitter })
+    })
   }
 }

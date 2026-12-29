@@ -9,7 +9,7 @@ import {
   VOLUME_CELL_VERTICALITY,
   heapedTopShare,
 } from '../src/cloudNodes.js'
-import { NEAR_LAYER_READS, nearLayerEdge, nearLayerRequiredStrength, nearLayerRestCover, nearLayerStepKilometers } from '../src/cloudNearLayer.js'
+import { NEAR_LAYER_READS, nearLayerEdge, nearLayerRequiredStrength, nearLayerStepKilometers } from '../src/cloudNearLayer.js'
 import { CloudVolumeReach } from '../src/cloudVolumeReach.js'
 import { CLOUD_CELLS_SIZE, cellNoise, cloudNoiseSlices, equalizeVoxels } from '../src/noiseVoxels.js'
 
@@ -117,36 +117,40 @@ const rayAt = (startHeight: number, elevationDegrees: number, { x, y, angle }: P
   return { x, y, angle, height: startHeight, slope, chord: Math.min(exit, 100) }
 }
 
-/** The near layer's reads along a ray, as the shader steps them: whether one meets a cloud, and how much of the band is left past them. */
-const trace = ({ x, y, angle, height, slope, chord }: Ray): { found: boolean; restKilometers: number } => {
+/** The near layer's reads along a ray, as the shader steps them: whether one meets a cloud, else where the far layer takes over (its last read). */
+const trace = ({ x, y, angle, height, slope, chord }: Ray): { found: boolean; handoverKilometers: number } => {
   const along = Math.sin(Math.atan(slope * thicknessKilometers))
   const reach = cellTopAt(coverage / HEAPED_CELL_SOFTNESS)
   const kilometersPerShare = 1 / Math.max(Math.abs(slope), 1e-9)
   const before = slope >= 0 ? top * VOLUME_BASE_LIFT - height : height - reach
   const last = Math.min(chord, Math.max(slope >= 0 ? reach - height : height, 0) * kilometersPerShare)
   let distance = Math.max(before, 0) * kilometersPerShare
+  let lastRead = distance
 
   for (let read = 0; read < NEAR_LAYER_READS && distance < last; read++) {
     const readHeight = height + distance * slope
+
+    lastRead = distance
     const margin = strengthAt(x + Math.cos(angle) * distance, y + Math.sin(angle) * distance, readHeight) - nearLayerRequiredStrength(readHeight, top, 1)
 
-    if (nearLayerEdge(margin, 0) > 0.01) return { found: true, restKilometers: 0 }
+    if (nearLayerEdge(margin, 0) > 0.01) return { found: true, handoverKilometers: chord }
 
     const growth = (nearLayerRequiredStrength(readHeight + 1e-4, top, 1) - nearLayerRequiredStrength(readHeight, top, 1)) / 1e-4
 
     distance += nearLayerStepKilometers(margin, along, growth / thicknessKilometers, reach * thicknessKilometers)
   }
 
-  return { found: false, restKilometers: Math.max(last - distance, 0) }
+  return { found: false, handoverKilometers: lastRead }
 }
 
 const random = (seed: { value: number }): number => (seed.value = (seed.value * 1_103_515_245 + 12_345) % 2_147_483_648) / 2_147_483_648
-const marches = (ray: Ray): boolean =>
-  marchFinds(along => cloudAt(ray.x + Math.cos(ray.angle) * along, ray.y + Math.sin(ray.angle) * along, ray.height + along * ray.slope), ray.chord)
+/** Whether the march meets a cloud along the ray, up to `lengthKilometers`. */
+const marches = (ray: Ray, lengthKilometers = ray.chord): boolean =>
+  marchFinds(along => cloudAt(ray.x + Math.cos(ray.angle) * along, ray.y + Math.sin(ray.angle) * along, ray.height + along * ray.slope), lengthKilometers)
 
 /**
- * The share of rays that meet a cloud, marched finely through the layer, and as the near layer reads them: from `startHeight` (a share of the
- * thickness: 0 from below, 1 from above) at `elevationDegrees`, the reads and the rest averaged (`nearLayerRestCover`), at most 100 km.
+ * The share of rays that meet a cloud before the far layer takes over, marched finely through the layer, and as the near layer reads them:
+ * from `startHeight` (a share of the thickness: 0 from below, 1 from above) at `elevationDegrees`, at most 100 km.
  */
 const cover = (startHeight: number, elevationDegrees: number): { marched: number; read: number } => {
   const seed = { value: 1 }
@@ -155,10 +159,10 @@ const cover = (startHeight: number, elevationDegrees: number): { marched: number
 
   for (let index = 0; index < rays; index++) {
     const ray = rayAt(startHeight, elevationDegrees, { x: random(seed) * 120, y: random(seed) * 120, angle: random(seed) * Math.PI * 2 })
-    const { found, restKilometers } = trace(ray)
+    const { found, handoverKilometers } = trace(ray)
 
-    marched += marches(ray) ? 1 : 0
-    read += found ? 1 : nearLayerRestCover(coverage, restKilometers)
+    marched += marches(ray, handoverKilometers) ? 1 : 0
+    read += found ? 1 : 0
   }
 
   return { marched: marched / rays, read: read / rays }
@@ -206,12 +210,12 @@ const stripes = (startHeight: number, elevationDegrees: number): { marched: numb
 }
 
 describe("the near layer's reads", () => {
-  it('find most of the cover a march through the same cells finds, from below and from above', () => {
-    // 98, 96 and 96 % from below; 93, 79 and 75 % from above.
+  it('find most of the cover a march through the same cells finds before the far layer takes over, from below and from above', () => {
+    // 99, 97 and 95 % from below; 96, 97 and 90 % from above.
     for (const [elevationDegrees, belowLeast, aboveLeast] of [
-      [60, 0.9, 0.85],
-      [30, 0.9, 0.75],
-      [10, 0.9, 0.7],
+      [60, 0.9, 0.9],
+      [30, 0.9, 0.9],
+      [10, 0.9, 0.85],
     ] as const) {
       for (const startHeight of [0, 1]) {
         const { marched, read } = cover(startHeight, startHeight === 0 ? elevationDegrees : -elevationDegrees)
@@ -222,8 +226,8 @@ describe("the near layer's reads", () => {
     }
   })
 
-  it('read near the camera on grazing rays and inside the layer, and average the clouds past them', () => {
-    // From the ground at 2° and 5°, from above at 3°, inside the layer level, rising and falling: 86 to 102 %.
+  it('read near the camera on grazing rays and inside the layer, and hand the rest to the far layer', () => {
+    // From the ground at 2° and 5°, from above at 3°, inside the layer level, rising and falling: 79 to 96 %.
     for (const [startHeight, elevationDegrees] of [
       [0, 2],
       [0, 5],
@@ -234,9 +238,8 @@ describe("the near layer's reads", () => {
     ] as const) {
       const { marched, read } = cover(startHeight, elevationDegrees)
 
-      expect(read / marched).toBeGreaterThan(0.8)
-      // The rest is averaged, so it may find a little more than the march.
-      expect(read).toBeLessThanOrEqual(marched * 1.05)
+      expect(read / marched).toBeGreaterThan(0.75)
+      expect(read).toBeLessThanOrEqual(marched)
     }
   })
 
