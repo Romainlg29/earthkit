@@ -9,6 +9,7 @@ import {
   Clouds,
   detectCloudQuality,
   framesTooSlow,
+  slowFrameTime,
   type CloudOptions,
 } from '../src/index.js'
 
@@ -61,12 +62,15 @@ describe('quality: auto', () => {
     expect(detectCloudQuality()).toBe('high')
   })
 
-  it('judges frames by their median', () => {
+  it('judges frames by the time a quarter of them take longer than, so frames that keep dropping count', () => {
     expect(framesTooSlow([])).toBe(false)
     const fast = Array.from({ length: 9 }, () => 1 / 60)
 
     expect(framesTooSlow([...fast, 0.09, 0.09])).toBe(false)
     expect(framesTooSlow(Array.from({ length: 9 }, () => CLOUD_SLOWEST_FRAME_SECONDS * 1.5))).toBe(true)
+    // A third of the frames at every other refresh: the median looks quick, the frames are not.
+    expect(framesTooSlow([...fast, ...fast.slice(0, 5).map(() => 1 / 30)])).toBe(true)
+    expect(slowFrameTime([0.016, 0.016, 0.017, 0.033])).toBe(0.033)
   })
 })
 
@@ -139,10 +143,10 @@ describe('quality: auto, slow frames', () => {
     expect(after('phone', repeat(33.3, 40))).toBe(phoneThird)
     // Not at once after a descent that gained nothing, nor after a single quick window.
     expect(after('desktop', [...repeat(33.3, 12), 50])).toBe(half)
-    expect(after('desktop', [...repeat(33.3, 6 + CLOUD_RETRY_WINDOWS), 50])).toBe(finerThird)
+    expect(after('desktop', [...repeat(33.3, 6 + 2 * CLOUD_RETRY_WINDOWS), 50])).toBe(finerThird)
     expect(after('desktop', [...repeat(33.3, 12), 16.7, ...repeat(33.3, 12)])).toBe(half)
     expect(after('desktop', [...repeat(33.3, 12), 19, 19, 19, 33.3])).toBe(half)
-    expect(after('desktop', [...repeat(33.3, 3 + CLOUD_RETRY_WINDOWS), 19, 19, 19, 33.3])).toBe(finerThird)
+    expect(after('desktop', [...repeat(33.3, 3 + 2 * CLOUD_RETRY_WINDOWS), 19, 19, 19, 33.3])).toBe(finerThird)
     // A descent a quick window broke still remembers the steps that gained nothing.
     expect(after('desktop', [...repeat(33.3, 3), 19, ...repeat(33.3, 10)])).toBe(half)
   })
@@ -159,6 +163,23 @@ describe('quality: auto, slow frames', () => {
     expect(internals.adaptive.comparingFrames).toBeGreaterThan(CLOUD_FRAME_SAMPLES)
     frames(0.03)
     expect(internals.adaptive.comparingFrames).toBe(0)
+  })
+})
+
+describe('quality: auto, frames that keep dropping', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('steps down where a third of the frames take twice as long, though their median is quick', () => {
+    stubPointer(true)
+    vi.spyOn(console, 'info').mockImplementation(() => {})
+    const { clouds, internals } = nearClouds()
+
+    for (let frame = 0; frame < CLOUD_FRAME_SAMPLES; frame++) internals.measureFrame(frame % 3 === 0 ? 1 / 30 : 1 / 60)
+
+    expect(clouds.resolutionScale).toBe(phoneFiner)
   })
 })
 
@@ -181,13 +202,13 @@ describe('quality: auto, quick frames', () => {
     const failed = [28, ...repeat(16, CLOUD_RETRY_WINDOWS), 28]
 
     expect(after('phone', failed)).toBe(phoneFiner)
-    expect(after('phone', [...failed, ...repeat(16, CLOUD_RETRY_WINDOWS - 1)])).toBe(phoneFiner)
-    expect(after('phone', [...failed, ...repeat(16, CLOUD_RETRY_WINDOWS)])).toBe(phoneThird)
+    expect(after('phone', [...failed, ...repeat(16, CLOUD_RETRY_WINDOWS * 2 - 1)])).toBe(phoneFiner)
+    expect(after('phone', [...failed, ...repeat(16, CLOUD_RETRY_WINDOWS * 2)])).toBe(phoneThird)
 
-    const failedTwice = [...failed, ...repeat(16, CLOUD_RETRY_WINDOWS), 28]
+    const failedTwice = [...failed, ...repeat(16, CLOUD_RETRY_WINDOWS * 2), 28]
 
-    expect(after('phone', [...failedTwice, ...repeat(16, CLOUD_RETRY_WINDOWS * 2 - 1)])).toBe(phoneFiner)
-    expect(after('phone', [...failedTwice, ...repeat(16, CLOUD_RETRY_WINDOWS * 2)])).toBe(phoneThird)
+    expect(after('phone', [...failedTwice, ...repeat(16, CLOUD_RETRY_WINDOWS * 4 - 1)])).toBe(phoneFiner)
+    expect(after('phone', [...failedTwice, ...repeat(16, CLOUD_RETRY_WINDOWS * 4)])).toBe(phoneThird)
   })
 
   it('judges a try on fewer frames than a window', () => {
@@ -207,10 +228,10 @@ describe('quality: auto, quick frames', () => {
   it('tries the volume again at the lowest resolution once frames have been quick for a while', () => {
     const givenUp = [...repeat(40, 4), 25, 19]
 
-    expect(after('phone', [...givenUp, ...repeat(16, CLOUD_RETRY_WINDOWS - 1)])).toBe('none')
-    expect(after('phone', [...givenUp, ...repeat(16, CLOUD_RETRY_WINDOWS)])).toBe(phoneSixth)
-    expect(after('phone', [...givenUp, ...repeat(16, CLOUD_RETRY_WINDOWS), 30])).toBe('none')
-    expect(after('phone', [...givenUp, ...repeat(16, CLOUD_RETRY_WINDOWS + 1)])).toBe(phoneSixth)
+    expect(after('phone', [...givenUp, ...repeat(16, CLOUD_RETRY_WINDOWS * 2 - 1)])).toBe('none')
+    expect(after('phone', [...givenUp, ...repeat(16, CLOUD_RETRY_WINDOWS * 2)])).toBe(phoneSixth)
+    expect(after('phone', [...givenUp, ...repeat(16, CLOUD_RETRY_WINDOWS * 2), 30])).toBe('none')
+    expect(after('phone', [...givenUp, ...repeat(16, CLOUD_RETRY_WINDOWS * 2 + 1)])).toBe(phoneSixth)
   })
 })
 

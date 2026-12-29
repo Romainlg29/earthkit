@@ -2707,6 +2707,8 @@ cycles 16 Halton (2, 3) offsets and keeps 1 - 1/18 of its history, about as many
 (`CloudVolumeReach`) by the same share each second, from 200 km to 0.5 km over 4 s (a linear shrink left the clouds within
 15 km, those that show, to the last 0.3 s), which brings the band where it fades into the far layer in from 140 km to the camera, rather than
 switching it off between two frames; frames are not measured while it fades, as they still pay for most of the volume.
+A window was judged by its median: on the Iris Xe at 59 Hz the clouds settled at 1/3 with a median of 17.9 ms while 29 % of
+frames took over 30 ms. It is judged by the time a quarter of its frames pass (`slowFrameTime`), so such a window is slow.
 Left open: seen from under the layer, the far layer reads as a flatter, greyer overcast than the volume it replaces, so the
 end of a fade still shows; the far layer's cover near the camera should match the volume's.
 Where lowering the resolution gained nothing (a display capped at 30 per second), the clouds climb back a step a window and

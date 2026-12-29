@@ -19,6 +19,7 @@ export {
   framesTooSlow,
   MAXIMUM_SEED,
   resolveCloudState,
+  slowFrameTime,
   type CloudOptions,
   type CloudQuality,
   type CloudQualityLevel,
