@@ -101,18 +101,17 @@ export class CloudLighting {
     const { sun, sky, moon } = atmosphere.getSunAndSkyIlluminanceNode(point, up, { overcast: false })
     const sunCosine = dot(up, this.shading.sunDirection).toConst()
     const moonDirection = atmosphere.context.nightSky.moonDirection
-    // Where the cloud shades itself, the sky's bluish light is what is left.
-    const sunLight = sunShade === undefined ? sun : sun.mul(sunShade)
     // The Moon lights the tops as a faint sun from its own direction (0 by day), so night clouds stand out against the moonlit sky.
-    const irradiance = sunLight
+    const irradiance = sun
       .mul(lightOnTop(sunCosine))
       .add(moon.mul(lightOnTop(dot(up, moonDirection))))
       .add(sky)
-    // A top lit on its own slope: the lumps' flanks turned from the sun darken, those facing it brighten.
+    // A top lit on its own slope: the lumps' flanks turned from the sun darken, those facing it brighten. Where the cloud shades itself
+    // (`sunShade`), the sky's bluish light is what is left; a base's light below already counts the cloud above it.
     const topIrradiance =
-      normal === up
+      normal === up && sunShade === undefined
         ? irradiance
-        : sunLight
+        : (sunShade === undefined ? sun : sun.mul(sunShade))
             .mul(lightOnTop(dot(normal, this.shading.sunDirection)))
             .add(moon.mul(lightOnTop(dot(normal, moonDirection))))
             .add(sky)

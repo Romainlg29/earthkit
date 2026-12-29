@@ -432,7 +432,7 @@ height; under 0.3 they are rebuilt from 16 frames of offsets, so they stay sharp
 more (`CLOUD_GIVE_UP_FRAME_SECONDS`) they keep the finest resolution that was as fast; under 25 (50 on phones) they draw 90
 frames without the volume, its reach shrinking by the same share each second for four seconds. No shorter (a capped display, a busy main thread): it comes
 back; shorter: `clouds.inspect().volume` reads `'off'`, and the volume's own cells, read from cloud to cloud along each ray without a march,
-stand in for it near the camera, meant to keep its cover, its shapes, its grey-blue bases and shaded sides, its shadows and its reflections. A window under `CLOUD_FAST_FRAME_SECONDS` (55 per second) tries one
+stand in for it near the camera at about half its cost: in its places and about its cover, sides shaded from the sun, the same shadows and reflections; tall clouds seen from a plane can look stacked. A window under `CLOUD_FAST_FRAME_SECONDS` (55 per second) tries one
 resolution finer, or the volume again, judged on `CLOUD_TRY_SAMPLES` (30) frames; a resolution left as slow waits
 `CLOUD_RETRY_WINDOWS` windows (about 30 s), twice as long after each failed try: a display's refresh hides spare GPU time. No step compiles anything; each is logged with its frame time.
 

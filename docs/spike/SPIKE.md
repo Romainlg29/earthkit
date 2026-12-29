@@ -2783,21 +2783,26 @@ on 0.01 % of the pixels, but ran out of reads on level rays: inside the layer 0.
 the same (1.6 and 1.1 ms; 1.2 ms level inside), flickered on 0.04 % (the volume 0.07 %) and brought most of the clouds back (7.2 % inside
 against 6.9 %, 24 % at 2.9 km against 44 %), but lit them flat: the deviation of the light at 3.7 km .003 against the volume's .169, the darkest
 tenth at 8 km .257 against .032, warm off-white where the volume's shaded sides are bluish. So now each hit reads the cells twice towards
-the sun (0.3 and 0.9 km) and takes the sun's light through how deep that way runs inside the cloud (`sunShadeAt`, 4 per kilometre inside):
-a head's far side and the shaded flanks keep the sky's light alone. One more read where the margins cross places the hit and its cell
-(`crossInto`), so the light of a tall cloud does not step where the read that met it changes (the plates and seams). Ten reads at most,
-each step at least 0.15 of the way read (`nearLayerStepKilometers`): level rays read 10 to 20 km out rather than 9; a larger share skipped
-small clouds (holes from above at 12°: 3.8 % at 0.2, 5.3 % at 0.3). A steep ray leaves the clouds after a few reads, a level one uses them
-all; a hit costs three more texture reads. On the CPU over the real cells
+the sun (0.3 and 0.9 km) and takes the sun's light on its top and sides through how deep that way runs inside the cloud (`sunShadeAt`, 4 per
+kilometre inside): a head's far side and the shaded flanks keep the sky's light alone. A base lit from below keeps the volume's base light
+unshaded: shading it as well made the bases from the ground too dark and blue (darkest tenth .018 against .030). One more read where the
+margins cross places the hit and its cell (`crossInto`). Ten reads at most. 4e80f90b, with these and each step at least 0.15 of the way
+read, cost about 0.2 ms more on the Iris Xe; from planes the deviation of the light was .124, .058 and .099 against the volume's .132, .170
+and .151, the darkest tenth .030, .150 and .059 against .033, .037 and .031, the shaded sides bluish. The least step broke the clouds into
+floating plates and flickered on 0.35 % of the pixels looking up in wind (0.30 % at 0.05); without it, 0.07 % as the volume, the clouds
+from the ground and from 8 km whole, and the cover about the same (25 % up 30°, 25 % at 2.9 km, 32 % at 8 km), so it is gone. A steep ray
+leaves the clouds after a few reads, a level one uses them all; a hit costs three more texture reads. On the CPU over the real cells
 (`test/nearLayer.test.ts`, a cumulus field's cells without billows, against a 50 m march through the whole chord, up to 100 km): from
 below 99, 99 and 97 % of the cover at 60°, 30° and 10° (the fixed reads: 94, 89, 78; four steps: 98, 97, 84; eight: 99, 99, 96), from
-above 93, 92 and 89 % (92, 87, 74; 93, 84, 70; 93, 93, 87); from the ground at 2° and 5°, 94 and 95 % (four steps: 73, 75; eight: 87, 89),
-from above at 3° 88 % (29; 47), inside the layer level, rising and falling at 3°, 88, 94 and 96 % (63, 69, 77; 81, 87, 90), level near the
-heads 69 % (eight: 59; the clouds missed are 8 to 18 km out). Over views 20° tall, the pixels inside an outline the reads leave clear are under
-0.3 % of the cloudy ones from the ground and inside the layer, 2.9 % from above at 12°, where the steps reach far heads;
+above 93, 93 and 94 % (92, 87, 74; 93, 84, 70; 93, 93, 87); from the ground at 2° and 5°, 93 and 94 % (four steps: 73, 75; eight: 87, 89),
+from above at 3° 58 % (29; 47), inside the layer level, rising and falling at 3°, 87, 93 and 95 % (63, 69, 77; 81, 87, 90), level near the
+heads 66 % (eight: 59). Over views 20° tall, the pixels inside an outline the reads leave clear are under 0.4 % of the cloudy ones from
+the ground and inside the layer, 3.4 % from above at 12°, where the steps reach far heads;
 in a prototype of the fixed reads over similar views they were 3 % inside the layer and 9 % from above at 12°. It hands over to the
 far layer across the volume's own fade band, so far away nothing changes. The other qualities' shader is unchanged.
-Left open: the self-shadow, the crossing read and the ten reads are not measured on a GPU yet. Billows, the detail noise and the
+Left open: this version (bases unshaded, no least step) is not measured on a GPU. The tall clouds at 2.9 km still show as stacked plates and
+the big cloud overhead has a seam between two discs, also without the least step and with the crossing read; large tops from planes are
+still flat white. Billows, the detail noise and the
 light through a cell are left out; a cloud a step goes past is lost, and grazing rays are clear between the last read and 70 % of the
 look; at a read just past
 the volume's end the whole column is counted, also the part the volume drew. `createTransmittanceAlongRay` still follows the volume's

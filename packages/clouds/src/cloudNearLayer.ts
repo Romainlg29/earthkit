@@ -33,8 +33,6 @@ const STRENGTH_RISE_PER_KILOMETER = 0.5
 /** How much farther than that a step goes: more skips the cells' thin parts, less leaves grazing rays short of the clouds. */
 const STEP_STRIDE = 1.2
 const SMALLEST_STEP_KILOMETERS = 0.2
-/** The least a step goes, as a share of the way already read: level rays reach the clouds 10 to 20 km out (`nearLayer.test.ts`), more skips small ones. */
-const SMALLEST_STEP_SHARE = 0.15
 
 /** The most a step comes down at once, as a share of the tallest cells' height: a steep ray reads their heads, then lower. */
 const NEAR_LAYER_MOST_DESCENT = 0.45
@@ -67,32 +65,20 @@ export const nearLayerRequiredStrength = (height: number, top: number, cumulus: 
   return Math.max((3 - Math.sqrt(9 - 8 * rising)) / 2, 1 - height / (top * VOLUME_BASE_LIFT))
 }
 
-/** Where a step of the near layer starts: how far along the ray, how fast the strength needed grows up there, how high the tallest cells reach. */
-interface NearStep<Value> {
-  distanceKilometers: Value
-  growthPerKilometer: Value
-  reachKilometers: Value
-}
-
 /**
  * How far the near layer steps from a read `margin` short of a cloud's strength (negative), kilometres, at the cosine `along` between the
- * ray and the up there: about as far as a cell can come nearer, at least `SMALLEST_STEP_SHARE` of the way read, and coming down, no
- * more than `NEAR_LAYER_MOST_DESCENT` of the tallest cells' reach at once, so a steep ray reads their heads and bases.
+ * ray and the up there, where the strength needed grows by `growthPerKilometer` up: about as far as a cell can come nearer, and coming
+ * down, no more than `NEAR_LAYER_MOST_DESCENT` of the tallest cells' `reachKilometers` at once, so a steep ray reads their heads and bases.
  *
  * @internal
  */
-export const nearLayerStepKilometers = (
-  margin: number,
-  along: number,
-  { distanceKilometers, growthPerKilometer, reachKilometers }: NearStep<number>,
-): number => {
+export const nearLayerStepKilometers = (margin: number, along: number, growthPerKilometer: number, reachKilometers: number): number => {
   const climbing = along >= 0
   const rise = climbing ? STRENGTH_RISE_PER_KILOMETER : Math.max(growthPerKilometer, STRENGTH_RISE_PER_KILOMETER)
   const rate = STRENGTH_GRADIENT_PER_KILOMETER * Math.sqrt(Math.max(1 - along * along, 0)) + Math.abs(along) * rise
   const step = Math.max(-margin / Math.max(rate, 1e-3), SMALLEST_STEP_KILOMETERS) * STEP_STRIDE
-  const capped = climbing ? step : Math.min(step, (NEAR_LAYER_MOST_DESCENT * reachKilometers) / Math.max(-along, 1e-3))
 
-  return Math.max(capped, distanceKilometers * SMALLEST_STEP_SHARE)
+  return climbing ? step : Math.min(step, (NEAR_LAYER_MOST_DESCENT * reachKilometers) / Math.max(-along, 1e-3))
 }
 
 /**
@@ -146,20 +132,15 @@ const requiredStrength = (height: Node<'float'>, { top, heaping }: CloudEnvelope
 }
 
 /** `nearLayerStepKilometers`. */
-const stepKilometers = (
-  margin: Node<'float'>,
-  along: Node<'float'>,
-  { distanceKilometers, growthPerKilometer, reachKilometers }: NearStep<Node<'float'>>,
-): Node<'float'> => {
+const stepKilometers = (margin: Node<'float'>, along: Node<'float'>, growthPerKilometer: Node<'float'>, reachKilometers: Node<'float'>): Node<'float'> => {
   const climbing = along.greaterThanEqual(0)
   const rise = select(climbing, float(STRENGTH_RISE_PER_KILOMETER), max(growthPerKilometer, STRENGTH_RISE_PER_KILOMETER))
   const rate = sqrt(max(float(1).sub(along.mul(along)), 0))
     .mul(STRENGTH_GRADIENT_PER_KILOMETER)
     .add(abs(along).mul(rise))
   const step = max(margin.negate().div(max(rate, 1e-3)), SMALLEST_STEP_KILOMETERS).mul(STEP_STRIDE)
-  const capped = select(climbing, step, min(step, reachKilometers.mul(NEAR_LAYER_MOST_DESCENT).div(max(along.negate(), 1e-3))))
 
-  return max(capped, distanceKilometers.mul(SMALLEST_STEP_SHARE)) as unknown as Node<'float'>
+  return select(climbing, step, min(step, reachKilometers.mul(NEAR_LAYER_MOST_DESCENT).div(max(along.negate(), 1e-3)))) as unknown as Node<'float'>
 }
 
 /** A point's height above the base, as a share of the thickness: its distance from the centre less the base's radius in its direction. */
@@ -432,11 +413,7 @@ const traceClouds = (
     previous.strength.assign(strength)
     previous.margin.assign(margin)
     distanceKilometers.addAssign(
-      stepKilometers(margin, read.along, {
-        distanceKilometers: distanceKilometers as unknown as Node<'float'>,
-        growthPerKilometer: required.growth.div(shading.thicknessKilometers) as unknown as Node<'float'>,
-        reachKilometers,
-      }),
+      stepKilometers(margin, read.along, required.growth.div(shading.thicknessKilometers) as unknown as Node<'float'>, reachKilometers),
     )
   })
 }
