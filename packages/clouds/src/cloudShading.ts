@@ -1,4 +1,5 @@
 import type { Node } from 'three/webgpu'
+import { CloudVolumeReach } from './cloudVolumeReach.js'
 import {
   Break,
   If,
@@ -156,6 +157,8 @@ export class CloudShading {
 
   /** How far from the camera the clouds are volumetric, kilometres: 0 until the noise is ready, and for a flat sheet. */
   readonly volumeRangeKilometers = uniform(0)
+  /** Sets `volumeRangeKilometers`, at once or faded as `'auto'` steps. */
+  readonly volumeReach = new CloudVolumeReach(this.volumeRangeKilometers)
 
   /** The extinction of the densest cloud in the volume, per kilometre: its optical depth through the layer's thickness. */
   readonly volumeExtinction = uniform(1)
