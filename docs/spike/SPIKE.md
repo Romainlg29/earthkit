@@ -2764,25 +2764,28 @@ cloud. A read is inside a cloud where its cell's strength passes the least stren
 (`nearLayerStepKilometers`: 1 per kilometre across the ground, the cells' mean gradient, half that up while climbing, the head's own
 growth coming down, times 1.5, or `2 - |along|` coming down so grazing rays reach the heads far out; never more than 0.45 of the tallest
 cells' height down at once, which a steep ray from above needs). The reads start where the ray rises over the lowest base or comes down
-to the tallest head and stop where it leaves them. Where they meet nothing, the far layer (`findLayer`) takes over from the last read
-on, in every pixel, with its own shapes. The second version (f93d9f70) averaged the rest of the band instead, as the shadow averages
+to the tallest head and stop where it leaves them; where they meet nothing, the ray stays clear up to the far layer's usual start. The second version (f93d9f70) averaged the rest of the band instead, as the shadow averages
 clouds: on the Iris Xe 1.5 ms from the ground and 1.0 ms inside, no flicker, and cover that matched the volume's (29 against 28 % looking
 up), but only because that average drew one smooth pale band with a hard top edge, a white wall across the view from under or inside the
-layer and a flat sheet over the horizon from the ground. Because each read's place follows the cells rather than a height, neighbouring pixels read neighbouring
+layer and a flat sheet over the horizon from the ground. Handing the rest to the far layer (`findLayer`) from the last read instead
+(01ea2892) drew that layer's own sheet up to the camera: 71 % cover looking up against the volume's 29 %, 99.5 % inside the layer against
+7 %, seams around each near cloud, and 3.8 ms on the Iris Xe (its march through the thickness near the camera). Because each read's place follows the cells rather than a height, neighbouring pixels read neighbouring
 places and a cloud's outline is one shape. The hit is placed where the margin crosses zero between the last two reads. Its light comes
 from the column above it (a head seen from above, the whole column), not scaled by the cover, which sets only the opacity; its surface
-faces out of the cloud: the strength's slope across the ground (along the ray from the read before, and one more read towards the sun)
-against how fast the strength needed grows up, so a side faces across, a head up, a base down, and the share lit as a top follows how
-much it faces up. At most four cell reads a pixel (the first version read up to five). On the CPU over the real cells
-(`test/nearLayer.test.ts`, a cumulus field's cells without billows, against a 50 m march through them up to where the far layer takes
-over): from below 99, 97 and 95 % of the cover at 60°, 30° and 10°, from above 96, 97 and 90 %; from the ground at 2° and 5°, 92 and 96 %,
-from above at 3° 79 %, inside the layer level, rising and falling at 3°, 94, 95 and 90 %. Over views 20° tall,
-the pixels inside an outline the reads leave clear are under 1.1 % of the cloudy ones from the ground, from above and inside the layer;
+faces from how high up its column the ray meets it: a base down, a side towards the camera, a head up, and the share lit as a top is
+that height. A normal from the strength's slope (between reads and one more read towards the sun) made hard light and dark patches on
+the bases that flickered on 0.5 % of the pixels (the volume: 0.08 %): it changes from pixel to pixel with where the reads fall. Four cell
+reads a pixel at most, all stepping (the first version read up to five). On the CPU over the real cells
+(`test/nearLayer.test.ts`, a cumulus field's cells without billows, against a 50 m march through the whole chord, up to 100 km): from
+below 98, 97 and 84 % of the cover at 60°, 30° and 10° (the fixed reads: 94, 89, 78), from above 93, 84 and 70 % (92, 87, 74); along
+grazing rays only what lies within the reads' few kilometres: from the ground at 2° and 5°, 73 and 75 %, from above at 3° 29 %, inside the
+layer level, rising and falling at 3°, 63, 69 and 77 %. Over views 20° tall,
+the pixels inside an outline the reads leave clear are under 2 % of the cloudy ones from the ground, from above and inside the layer;
 in a prototype of the fixed reads over similar views they were 3 % inside the layer and 9 % from above at 12°. It hands over to the
 far layer across the volume's own fade band, so far away nothing changes. The other qualities' shader is unchanged.
 Left open: how this version looks against the volume and what it costs are not measured on a GPU yet. Billows, the detail noise and the
-light through a cell are left out; a cloud a step goes past before the last read is lost, and past it the far layer's clouds are not the
-volume's (more cover, less contrast); at a read just past
+light through a cell are left out; a cloud a step goes past is lost, and grazing rays are clear between the last read and 70 % of the
+look; at a read just past
 the volume's end the whole column is counted, also the part the volume drew. `createTransmittanceAlongRay` still follows the volume's
 reach, so an effect that reads it sees no clouds while `'auto'` draws without the volume: its march would cost every pixel of the effect
 on the slow GPUs that gave the volume up.

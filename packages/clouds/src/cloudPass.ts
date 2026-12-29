@@ -199,7 +199,7 @@ export class CloudPass {
     const sheet = shellCrossing(scaledCamera, scaledOffset, direction.mul(this.shading.inverseRadii))
     const pixel: CloudPixelRay = { ...ray, sceneKilometers, pixelPerKilometer } as CloudPixelRay
 
-    const drawLayer = nearLayerThen(this.shading, { pass, pixel, hit }, frame => this.findLayer(frame, pixel, { sheet, hit, marchPixels } as CloudSheetFind))
+    const drawLayer = nearLayerThen(this.shading, { pass, pixel, hit }, () => this.findLayer(pass, pixel, { sheet, hit, marchPixels } as CloudSheetFind))
 
     If(this.shading.streaks.greaterThan(0.5), () => findCirrus(this.shading, pass, { ...pixel, depthOffsetPixels: this.depthOffsetPixels() }, hit)).Else(
       drawLayer,
@@ -351,9 +351,7 @@ export class CloudPass {
         const sceneLimitKilometers = sceneKilometers.add(depthSlackKilometers(seen, outside, this.depthOffsetPixels())).toConst()
         // The far layer takes over from the volume pixel by pixel across the fade band, so a cloud it
         // finds there never hides the clouds behind it from the pixels where the volume still counts.
-        const drawn = distanceKilometers.lessThan(sceneLimitKilometers).and(this.shading.farWeight(distanceKilometers).greaterThan(jitter))
-        // Past the near layer's last read, where it hands over (`nearLayerThen`); before that the far weight alone holds it back.
-        const inFront = this.shading.drawsNearLayer ? drawn.and(distanceKilometers.greaterThanEqual(pass.farStartKilometers)) : drawn
+        const inFront = distanceKilometers.lessThan(sceneLimitKilometers).and(this.shading.farWeight(distanceKilometers).greaterThan(jitter))
         const sampleSheet = (): void => {
           const density = this.shading.density(point, footprintKilometers, false).toConst()
 
