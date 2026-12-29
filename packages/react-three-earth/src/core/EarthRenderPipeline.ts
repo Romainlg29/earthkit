@@ -182,7 +182,7 @@ export class EarthRenderPipeline {
         const rebuild =
           state.aerialPerspectiveVolume !== previous.aerialPerspectiveVolume ||
           state.lightShafts !== previous.lightShafts ||
-          state.starFieldRevision !== previous.starFieldRevision
+          state.nightSkyRevision !== previous.nightSkyRevision
 
         if (rebuild) this.invalidate()
       }) ?? null

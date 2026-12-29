@@ -34,7 +34,7 @@ import { getGreenwichMeanSiderealTime, getMoonPositionECEF, MOON_RADIUS_KILOMETE
  * The Moon's albedo in the Lommel-Seeliger law (radiance = irradiance × albedo × cos i / (cos i + cos e)), set so that
  * the full moon has the radiance of its geometric albedo, 0.12: a flat disk without limb darkening, as the real one.
  */
-const MOON_LOMMEL_SEELIGER_ALBEDO = (2 * 0.12) / Math.PI
+export const MOON_LOMMEL_SEELIGER_ALBEDO = (2 * 0.12) / Math.PI
 
 /** The Moon's geometric albedo: the full moon's light is the sun's times this times (Moon radius / distance)². */
 const MOON_GEOMETRIC_ALBEDO = 0.12
@@ -138,6 +138,62 @@ export interface StarFieldInputs {
  */
 export interface StarField {
   getRadiance(inputs: StarFieldInputs): Node<'vec3'>
+}
+
+/**
+ * Where the Moon is, from a plugin (`NightSky.moonEphemeris`): `@earthkit/moon` gives it to a few arcseconds, where the
+ * built-in ephemeris is good to about 0.3°. The Moon's disk, its phase and its light on the ground all follow it.
+ *
+ * @example
+ * ```ts
+ * import type { MoonEphemeris } from '@earthkit/globe/atmosphere'
+ * import { getMoonPositionECEF } from '@earthkit/globe/atmosphere'
+ *
+ * // The built-in ephemeris, as a plugin would wrap its own.
+ * const ephemeris: MoonEphemeris = { getPositionECEF: (date, target) => getMoonPositionECEF(date, target) }
+ * ```
+ */
+export interface MoonEphemeris {
+  /** The Moon's centre relative to the Earth's, ECEF, kilometres, for a date. Writes into `target`. Called every frame. */
+  getPositionECEF(date: Date, target: Vector3): Vector3
+}
+
+/** What a `MoonSurface` shades: one point of the Moon's disk. All directions are unit vectors, ECEF axes. */
+export interface MoonSurfaceInputs {
+  /** The surface's normal: from the Moon's centre to the point seen. */
+  normal: Node<'vec3'>
+  /** Towards the sun. */
+  sunDirection: Node<'vec3'>
+  /** From the point towards the camera. */
+  viewDirection: Node<'vec3'>
+  /** The angle of the Moon's sphere, seen from its centre, that a pixel covers: for a map's level of detail. */
+  footprintRadians: Node<'float'>
+}
+
+/**
+ * The Moon's disk from a plugin (`NightSky.moonSurface`) in place of the built-in uniform grey: `@earthkit/moon` adds the
+ * surface's map, the libration and earthshine. `getReflectance` returns the radiance a point sends to the camera over the
+ * sun's irradiance above the atmosphere; the built-in one is Lommel-Seeliger, `MOON_LOMMEL_SEELIGER_ALBEDO × cos i /
+ * (cos i + cos e)`, so keep its mean albedo to keep the disk as bright as the moonlight.
+ *
+ * @example
+ * ```ts
+ * import { MOON_LOMMEL_SEELIGER_ALBEDO, type MoonSurface } from '@earthkit/globe/atmosphere'
+ * import { max, vec3 } from 'three/tsl'
+ *
+ * // The built-in grey Moon, as a plugin would start its own.
+ * const greyMoon: MoonSurface = {
+ *   getReflectance: ({ normal, sunDirection, viewDirection }) => {
+ *     const incidence = max(normal.dot(sunDirection), 0)
+ *     const emergence = max(normal.dot(viewDirection), 1e-3)
+ *
+ *     return vec3(incidence.div(incidence.add(emergence)).mul(MOON_LOMMEL_SEELIGER_ALBEDO))
+ *   },
+ * }
+ * ```
+ */
+export interface MoonSurface {
+  getReflectance(inputs: MoonSurfaceInputs): Node<'vec3'>
 }
 
 /**
@@ -271,8 +327,8 @@ const toSunScratch = /*#__PURE__*/ new Vector3()
 const observerScratch = /*#__PURE__*/ new Vector3()
 
 /**
- * Stars and the Moon behind the atmosphere. The Moon is placed by a low-precision ephemeris (about 0.3°), seen from the
- * camera (so its parallax, up to 1°, is right), lit by the sun with its phase, at its physical brightness (Lommel-Seeliger
+ * Stars and the Moon behind the atmosphere. The Moon is placed by a low-precision ephemeris (about 0.3°) or a plugin's
+ * `moonEphemeris`, seen from the camera (so its parallax, up to 1°, is right), lit by the sun with its phase, at its physical brightness (Lommel-Seeliger
  * reflection, so the full moon is a flat disk): about half the daytime sky's at full moon, so it shows faintly by day and clearly at night. Stars are drawn far brighter than
  * their physical light, as a dark-adapted eye sees them, and fade out as the sky behind them brightens.
  *
@@ -312,7 +368,11 @@ export class NightSky {
   readonly starMap: Texture | null
   /** The plugin's stars drawn in place of the procedural ones or the star map, or null. Set through `starField`. */
   protected _starField: StarField | null = null
-  protected _starFieldRevision = 0
+  /** The plugin's surface for the Moon's disk, or null. Set through `moonSurface`. */
+  protected _moonSurface: MoonSurface | null = null
+  protected _revision = 0
+  /** Where the Moon is: a plugin's precise ephemeris (`@earthkit/moon`), or null for the built-in one (about 0.3°). Read by `update`. */
+  moonEphemeris: MoonEphemeris | null = null
   /** Radiance of the star map's 1, from its texel size: follows the image, so that a map loaded later is scaled right. */
   protected readonly starMapScale: UniformNode<'float', number>
 
@@ -346,7 +406,8 @@ export class NightSky {
    * @hot
    */
   update(date: Date, sunDirection?: Vector3): void {
-    const moon = getMoonPositionECEF(date, this.moonPosition.value)
+    const moon =
+      this.moonEphemeris === null ? getMoonPositionECEF(date, this.moonPosition.value) : this.moonEphemeris.getPositionECEF(date, this.moonPosition.value)
     const distance = moon.length()
 
     this.moonDirection.value.copy(moon).divideScalar(distance)
@@ -366,7 +427,7 @@ export class NightSky {
 
   /**
    * Stars from a plugin (`@earthkit/stars`) drawn in place of the procedural ones or `starMap`, or null for those. Read
-   * when the shaders are built: a render pipeline builds them again when it changes (`Atmosphere.store`'s `starFieldRevision`).
+   * when the shaders are built: a render pipeline builds them again when it changes (`Atmosphere.store`'s `nightSkyRevision`).
    */
   get starField(): StarField | null {
     return this._starField
@@ -376,16 +437,35 @@ export class NightSky {
     if (value === this._starField) return
 
     this._starField = value
-    this._starFieldRevision++
-    this.onStarFieldChange?.()
+    this.changed()
   }
 
-  /** Called after `starField` changed: the atmosphere updates its store. */
-  onStarFieldChange: (() => void) | null = null
+  /**
+   * A plugin's surface for the Moon's disk (`@earthkit/moon`: its map, libration and earthshine) in place of the built-in
+   * uniform grey, or null. Read when the shaders are built, as `starField`.
+   */
+  get moonSurface(): MoonSurface | null {
+    return this._moonSurface
+  }
 
-  /** Counts the changes of `starField`: the shaders read it when they are built, so a change builds them again. */
-  get starFieldRevision(): number {
-    return this._starFieldRevision
+  set moonSurface(value: MoonSurface | null) {
+    if (value === this._moonSurface) return
+
+    this._moonSurface = value
+    this.changed()
+  }
+
+  /** Called after `starField` or `moonSurface` changed: the atmosphere updates its store. */
+  onChange: (() => void) | null = null
+
+  /** Counts the changes of `starField` and `moonSurface`: the shaders read them when they are built, so a change builds them again. */
+  get revision(): number {
+    return this._revision
+  }
+
+  protected changed(): void {
+    this._revision++
+    this.onChange?.()
   }
 
   /** Moonlight as a share of sunlight, as drawn now: what `moonlight` takes before the next render. */
@@ -446,9 +526,12 @@ export class NightSky {
           .mul(sqrt(float(1).sub(sine.mul(sine))))
           .add(sidewaysUnit.mul(sine))
           .toConst()
-        const incidence = max(normal.dot(sunDirection), 0).toConst()
-        const emergence = max(normal.dot(towardsCamera), 1e-3)
-        const reflectance = incidence.div(incidence.add(emergence)).mul(MOON_LOMMEL_SEELIGER_ALBEDO)
+        const reflectance = this.getMoonReflectance({
+          normal,
+          sunDirection,
+          viewDirection: towardsCamera,
+          footprintRadians: pixelAngleRadians.div(max(angularRadiusSine, 1e-9)),
+        })
 
         moon.assign(vec4(sunIrradiance.mul(reflectance), 1).mul(coverage))
       })
@@ -458,6 +541,16 @@ export class NightSky {
     const moon = seen.toConst()
 
     return { radiance: moon.rgb, coverage: moon.a }
+  }
+
+  /** The plugin's surface, else Lommel-Seeliger with the Moon's mean albedo. */
+  protected getMoonReflectance(inputs: MoonSurfaceInputs): Node<'vec3'> {
+    if (this._moonSurface !== null) return this._moonSurface.getReflectance(inputs)
+
+    const incidence = max(inputs.normal.dot(inputs.sunDirection), 0).toConst()
+    const emergence = max(inputs.normal.dot(inputs.viewDirection), 1e-3)
+
+    return vec3(incidence.div(incidence.add(emergence)).mul(MOON_LOMMEL_SEELIGER_ALBEDO))
   }
 
   /**

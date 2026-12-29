@@ -4,6 +4,7 @@ export {
   getEarthRotationAngle,
   getEarthVelocity,
   getJulianEpoch,
+  getMeanEclipticToCelestialMatrix,
   getMeanObliquity,
   getNutation,
   getPrecessionNutationMatrix,

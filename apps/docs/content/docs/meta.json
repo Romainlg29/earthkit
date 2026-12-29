@@ -17,6 +17,7 @@
     "scatter",
     "weather",
     "stars",
+    "moon",
     "postprocessing",
     "controls",
     "baked-atmosphere"

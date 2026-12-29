@@ -139,7 +139,7 @@ export class Atmosphere {
     return {
       ready: this.context.texturesReady.value === 1,
       stars: this.starIntensity > 0,
-      starFieldRevision: this.context.nightSky.starFieldRevision,
+      nightSkyRevision: this.context.nightSky.revision,
       heightFog: this.context.heightFog.enabled,
       objectShadows: this.context.objectShadows.enabled,
       lightShafts: this._lightShafts,
@@ -188,7 +188,7 @@ export class Atmosphere {
     this.textureCache = resolveCache(cache)
     this.precomputed = new PrecomputedTextures(precomputedTextures ?? null, parameters)
     this.hazeStaging = new HazeStaging(this.context)
-    this.context.heightFog.onChange = this.context.nightSky.onStarFieldChange = () => this.syncStore()
+    this.context.heightFog.onChange = this.context.nightSky.onChange = () => this.syncStore()
     this.objectShadows.set(objectShadows)
     this.objectShadows.onChange = () => this.syncStore()
     this.store = createStore(this.computeFeatures())
