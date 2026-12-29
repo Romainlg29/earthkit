@@ -290,7 +290,7 @@ Multiply colour and opacity for premultiplied light. Each call reads the clouds 
 march. The ray is the rendered pixel's, so per vertex pass its direction too:
 `varying(through(positionView.length(), positionWorld.sub(cameraPosition).normalize()))`. The 6 reads suit an effect within a few hundred
 metres; farther, raise `{ steps }` so that the distance over `steps` stays under the size of a cloud. It is 1 where the clouds draw
-without their volume. With two layers, multiply both.
+without their volume, also while `'auto'` has given it up: an effect then sees clear air through the clouds that still draw. With two layers, multiply both.
 
 ### The cloud around a point
 
@@ -432,7 +432,7 @@ height; under 0.3 they are rebuilt from 16 frames of offsets, so they stay sharp
 more (`CLOUD_GIVE_UP_FRAME_SECONDS`) they keep the finest resolution that was as fast; under 25 (50 on phones) they draw 90
 frames without the volume, its reach shrinking by the same share each second for four seconds. No shorter (a capped display, a busy main thread): it comes
 back; shorter: `clouds.inspect().volume` reads `'off'`, and the volume's own cells, read from cloud to cloud along each ray without a march,
-stand in for it near the camera at about half its cost: in its places and about its cover, sides shaded from the sun, the same shadows and reflections; tall clouds seen from a plane can look stacked. A window under `CLOUD_FAST_FRAME_SECONDS` (55 per second) tries one
+stand in for it near the camera at about half its cost, with its shadows and reflections; from a plane, level rays are clear past 10 to 25 km. A window under `CLOUD_FAST_FRAME_SECONDS` (55 per second) tries one
 resolution finer, or the volume again, judged on `CLOUD_TRY_SAMPLES` (30) frames; a resolution left as slow waits
 `CLOUD_RETRY_WINDOWS` windows (about 30 s), twice as long after each failed try: a display's refresh hides spare GPU time. No step compiles anything; each is logged with its frame time.
 
