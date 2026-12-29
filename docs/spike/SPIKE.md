@@ -2699,12 +2699,16 @@ quarter of the screen's width and height (from a third), 2.7 ms at a sixth. 24 v
 three cloud octaves instead of four, one sun step instead of three, and the shadows off saved nothing measurable.
 
 So `'auto'` steps the resolution in small steps down to a sixth, measures for as long as the clouds show, and steps back up
-when a window of frames is under 55 per second's time, retrying a step that proved slow after 8 windows, then 16, 32 and so on
-(a window is 1.5 s at 60 per second, 1.8 s at 50). The rebuild needs more offsets as a ray covers more pixels: under 0.3 of the screen it
+when a window of frames is under 55 per second's time, retrying a step that proved slow after 20 windows, then 40, 80 and so on
+(a window is 1.5 s at 60 per second, 1.8 s at 50), and judging a try on 30 frames. On the Iris Xe at 59 Hz a try of 0.42 from 1/3
+ran at 35 ms a frame: frames held at the display's 17.8 ms look quick whatever the GPU has left, so a try is the only test. The rebuild needs more offsets as a ray covers more pixels: under 0.3 of the screen it
 cycles 16 Halton (2, 3) offsets and keeps 1 - 1/18 of its history, about as many frames, with the march's start moving by
 (8 + 0.618) / 16 of a step a frame, so each offset's return starts 0.618 further on. Giving the volume up shrinks its reach
-(`CloudVolumeReach`) over 4 s, which brings the band where it fades into the far layer in from 140 km to the camera, rather than
+(`CloudVolumeReach`) by the same share each second, from 200 km to 0.5 km over 4 s (a linear shrink left the clouds within
+15 km, those that show, to the last 0.3 s), which brings the band where it fades into the far layer in from 140 km to the camera, rather than
 switching it off between two frames; frames are not measured while it fades, as they still pay for most of the volume.
+Left open: seen from under the layer, the far layer reads as a flatter, greyer overcast than the volume it replaces, so the
+end of a fade still shows; the far layer's cover near the camera should match the volume's.
 Where lowering the resolution gained nothing (a display capped at 30 per second), the clouds climb back a step a window and
 do not step down again at that frame time until a window is quick. Leaving a resolution as too slow, or a try of it that proves
 slow, delays the next try of it, so a scene that costs more one way than the other does not switch back and forth.

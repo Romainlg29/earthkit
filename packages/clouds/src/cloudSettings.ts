@@ -308,10 +308,13 @@ export const CLOUD_GIVE_UP_FRAME_SECONDS = 1 / 25
  */
 export const CLOUD_FAST_FRAME_SECONDS = 1 / 55
 /**
- * How many windows of `CLOUD_FRAME_SAMPLES` frames `quality: 'auto'` waits before trying again a step that proved too slow
- * (about 12 seconds at 60 frames per second), twice as long after each failure.
+ * How many windows of `CLOUD_FRAME_SAMPLES` frames `quality: 'auto'` waits before trying a finer step again after leaving it as
+ * too slow (about 30 seconds at 60 frames per second), twice as long after each try that proved slow. Frame times step by the
+ * display's refresh, so a quick window cannot tell how much the GPU has to spare: a try is the only way to know.
  */
-export const CLOUD_RETRY_WINDOWS = 8
+export const CLOUD_RETRY_WINDOWS = 20
+/** How many frames `quality: 'auto'` judges a try of a finer step on: fewer than a window, as a slow try shows. */
+export const CLOUD_TRY_SAMPLES = 30
 /** How many frames near the clouds `quality: 'auto'` measures before each decision: too slow, quick, or neither. */
 export const CLOUD_FRAME_SAMPLES = 90
 /**

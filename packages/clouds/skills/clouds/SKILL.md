@@ -428,10 +428,10 @@ With `'auto'`, the clouds measure frames for as long as they show (once compiled
 `CLOUD_ULTRA_RESOLUTION_SCALES` (`CLOUD_LOW_RESOLUTION_SCALES` at `'high'` and on phones), to a sixth of the screen's width and
 height; under 0.3 they are rebuilt from 16 frames of offsets, so they stay sharp. Still slow at the lowest, at 25 per second or
 more (`CLOUD_GIVE_UP_FRAME_SECONDS`) they keep the finest resolution that was as fast; under 25 (50 on phones) they draw 90
-frames without the volume, its reach shrinking over four seconds. No shorter (a capped display, a busy main thread): it comes
+frames without the volume, its reach shrinking by the same share each second for four seconds. No shorter (a capped display, a busy main thread): it comes
 back; shorter: `clouds.inspect().volume` reads `'off'`. A window under `CLOUD_FAST_FRAME_SECONDS` (55 per second) tries one
-resolution finer, or the volume again; a try that proves slow goes back and waits `CLOUD_RETRY_WINDOWS` windows (about 12 s),
-twice as long after each failure. No step compiles anything; each is logged with its frame time.
+resolution finer, or the volume again, judged on `CLOUD_TRY_SAMPLES` (30) frames; a resolution left as slow waits
+`CLOUD_RETRY_WINDOWS` windows (about 30 s), twice as long after each failed try: a display's refresh hides spare GPU time. No step compiles anything; each is logged with its frame time.
 
 Naming a quality skips the measuring and keeps its volume however slow, so leave `'auto'` on phones. `highestQuality="high"` caps
 what `'auto'` picks, for a second layer. Layers on `'auto'` measure the same frames and step down together, so a slow device may

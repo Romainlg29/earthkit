@@ -3,6 +3,7 @@ import {
   CLOUD_FRAME_SAMPLES,
   CLOUD_LOW_RESOLUTION_SCALES,
   CLOUD_RETRY_WINDOWS,
+  CLOUD_TRY_SAMPLES,
   CLOUD_ULTRA_RESOLUTION_SCALES,
   CLOUD_SLOWEST_FRAME_SECONDS,
   Clouds,
@@ -19,7 +20,7 @@ const stubPointer = (coarse: boolean): void => {
 interface AdaptiveClouds {
   volumeNoiseReady: boolean
   followVolumeRange(): void
-  adaptive: { deciding: boolean; comparingFrames: number; samples: number[] }
+  adaptive: { deciding: boolean; comparingFrames: number; samples: number[]; windows: number }
   pass: { followResolutionScale(): void }
   shading: { volumeRangeKilometers: { value: number }; volumeReach: { targetKilometers: number; advance(deltaSeconds: number): number } }
   cameraPositionMeters: { set(x: number, y: number, z: number): void }
@@ -34,13 +35,13 @@ const nearClouds = (options: CloudOptions = {}) => {
   internals.volumeNoiseReady = true
   internals.followVolumeRange()
   internals.cameraPositionMeters.set(6_378_137 + 1000, 0, 0)
+  /** Frames of `seconds` until a window of them is judged: a try's is shorter. */
   const frames = (seconds: number): void => {
-    let frame = 0
+    const { windows } = internals.adaptive
 
     // As the plugin's frame does: the volume's reach fades first, and frames are not measured until it is there.
-    while (frame < CLOUD_FRAME_SAMPLES) {
-      if (internals.shading.volumeReach.advance(seconds) === 0) frame++
-
+    for (let frame = 0; internals.adaptive.windows === windows && frame < 10_000; frame++) {
+      internals.shading.volumeReach.advance(seconds)
       internals.measureFrame(seconds)
     }
   }
@@ -138,9 +139,10 @@ describe('quality: auto, slow frames', () => {
     expect(after('phone', repeat(33.3, 40))).toBe(phoneThird)
     // Not at once after a descent that gained nothing, nor after a single quick window.
     expect(after('desktop', [...repeat(33.3, 12), 50])).toBe(half)
-    expect(after('desktop', [...repeat(33.3, 14), 50])).toBe(finerThird)
+    expect(after('desktop', [...repeat(33.3, 6 + CLOUD_RETRY_WINDOWS), 50])).toBe(finerThird)
     expect(after('desktop', [...repeat(33.3, 12), 16.7, ...repeat(33.3, 12)])).toBe(half)
-    expect(after('desktop', [...repeat(33.3, 12), 19, 19, 19, 33.3])).toBe(finerThird)
+    expect(after('desktop', [...repeat(33.3, 12), 19, 19, 19, 33.3])).toBe(half)
+    expect(after('desktop', [...repeat(33.3, 3 + CLOUD_RETRY_WINDOWS), 19, 19, 19, 33.3])).toBe(finerThird)
     // A descent a quick window broke still remembers the steps that gained nothing.
     expect(after('desktop', [...repeat(33.3, 3), 19, ...repeat(33.3, 10)])).toBe(half)
   })
@@ -186,6 +188,20 @@ describe('quality: auto, quick frames', () => {
 
     expect(after('phone', [...failedTwice, ...repeat(16, CLOUD_RETRY_WINDOWS * 2 - 1)])).toBe(phoneFiner)
     expect(after('phone', [...failedTwice, ...repeat(16, CLOUD_RETRY_WINDOWS * 2)])).toBe(phoneThird)
+  })
+
+  it('judges a try on fewer frames than a window', () => {
+    stubPointer(true)
+    vi.spyOn(console, 'info').mockImplementation(() => {})
+    const { clouds, internals, frames } = nearClouds()
+
+    frames(0.028)
+    for (let window = 0; window < CLOUD_RETRY_WINDOWS; window++) frames(0.016)
+
+    expect(clouds.resolutionScale).toBe(phoneThird)
+    for (let frame = 0; frame < CLOUD_TRY_SAMPLES; frame++) internals.measureFrame(0.028)
+
+    expect(clouds.resolutionScale).toBe(phoneFiner)
   })
 
   it('tries the volume again at the lowest resolution once frames have been quick for a while', () => {
@@ -235,6 +251,11 @@ describe('quality: auto, steps', () => {
 
     let frame = 0
 
+    // By the same share each second: halfway through, the reach is about 10 km, where the clouds that show most still are.
+    for (; frame < 120; frame++) internals.shading.volumeReach.advance(1 / 60)
+
+    expect(range.value).toBeGreaterThan(5)
+    expect(range.value).toBeLessThan(20)
     while (internals.shading.volumeReach.advance(1 / 60) === 1) frame++
 
     expect(range.value).toBe(0)

@@ -6,6 +6,7 @@ import {
   CLOUD_LOW_RESOLUTION_SCALES,
   CLOUD_RETRY_WINDOWS,
   CLOUD_SLOWEST_FRAME_SECONDS,
+  CLOUD_TRY_SAMPLES,
   CLOUD_ULTRA_RESOLUTION_SCALES,
   type CloudQuality,
   framesTooSlow,
@@ -146,7 +147,8 @@ export class AdaptiveCloudQuality {
     const { samples } = this
 
     samples.push(deltaSeconds)
-    if (samples.length < CLOUD_FRAME_SAMPLES) return null
+    // A try is judged on fewer frames: on a display that frame times cannot see past, a slow try shows for a second or so.
+    if (samples.length < (this.trying === null ? CLOUD_FRAME_SAMPLES : CLOUD_TRY_SAMPLES)) return null
 
     const slow = framesTooSlow(samples)
     const median = samples.sort((first, second) => first - second)[samples.length >> 1]!

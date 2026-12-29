@@ -4,10 +4,13 @@ import type { UniformNode } from 'three/webgpu'
 const VOLUME_REACH_FADE_SECONDS = 4
 /** The longest frame a fade moves by, seconds: a hitch or a pause does not end it at once. */
 const LONGEST_FADE_FRAME_SECONDS = 0.1
+/** Where a fade to nothing ends, or one from nothing starts, kilometres: the reach shrinks by a share each second down to it. */
+const NEAREST_REACH_KILOMETERS = 0.5
 
 /**
  * How far from the camera the clouds are volumetric (`CloudShading.volumeRangeKilometers`), set at once or faded towards: as
- * it shrinks, the band where the volume fades into the far layer comes towards the camera, so the volume leaves gently.
+ * it shrinks, the band where the volume fades into the far layer comes towards the camera, by the same share each second,
+ * so the near clouds, which show most, take as long to go as the far ones.
  *
  * @internal
  */
@@ -15,8 +18,8 @@ export class CloudVolumeReach {
   protected readonly range: UniformNode<'float', number>
   /** Where the reach is going, kilometres. */
   targetKilometers = 0
-  /** How far it moves in a second, kilometres; 0 jumps. */
-  protected kilometersPerSecond = 0
+  /** The share of the reach kept per second of a fade down, over `VOLUME_REACH_FADE_SECONDS` from the full reach to `NEAREST_REACH_KILOMETERS`. */
+  protected sharePerSecond = 1
 
   constructor(range: UniformNode<'float', number>) {
     this.range = range
@@ -35,19 +38,28 @@ export class CloudVolumeReach {
     const fading = this.fading
 
     this.targetKilometers = kilometers
-    if (fadeKilometers > 0) this.kilometersPerSecond = fadeKilometers / VOLUME_REACH_FADE_SECONDS
+    if (fadeKilometers > 0) this.sharePerSecond = (NEAREST_REACH_KILOMETERS / fadeKilometers) ** (1 / VOLUME_REACH_FADE_SECONDS)
     else if (!fading) this.range.value = kilometers
   }
 
   /** Moves the reach towards its target over a frame: 1 while it moves, else 0. @hot */
   advance(deltaSeconds: number): number {
-    const gap = this.targetKilometers - this.range.value
+    const target = this.targetKilometers
+    const reach = this.range.value
 
-    if (gap === 0) return 0
+    if (target === reach) return 0
 
-    const most = this.kilometersPerSecond * Math.min(Math.max(deltaSeconds, 0), LONGEST_FADE_FRAME_SECONDS)
+    const share = this.sharePerSecond ** Math.min(Math.max(deltaSeconds, 0), LONGEST_FADE_FRAME_SECONDS)
 
-    this.range.value = Math.abs(gap) <= most ? this.targetKilometers : this.range.value + Math.sign(gap) * most
+    if (target < reach) {
+      const shrunk = reach * share
+
+      this.range.value = shrunk <= Math.max(target, NEAREST_REACH_KILOMETERS) ? target : shrunk
+    } else {
+      const grown = Math.max(reach, NEAREST_REACH_KILOMETERS * share) / share
+
+      this.range.value = grown >= target ? target : grown
+    }
 
     return 1
   }
