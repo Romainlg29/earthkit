@@ -166,8 +166,11 @@ export class CloudShading {
   /** Sets `volumeRangeKilometers`, at once or faded as `'auto'` steps, and `volumeLookKilometers`. */
   readonly volumeReach = new CloudVolumeReach(this.volumeRangeKilometers, this.volumeLookKilometers)
 
-  /** Whether the near layer stands in for the volume when `'auto'` gives it up, read when a shader is built: a field of placed storms keeps its own far layer. */
-  readonly drawsNearLayer: boolean = true
+  /**
+   * Whether the near layer stands in for the volume when `'auto'` gives it up, read when a shader is built: only with `'auto'` (`Clouds` sets
+   * it), and never for a field of placed storms, which keeps its own far layer.
+   */
+  drawsNearLayer = true
 
   /** The extinction of the densest cloud in the volume, per kilometre: its optical depth through the layer's thickness. */
   readonly volumeExtinction = uniform(1)

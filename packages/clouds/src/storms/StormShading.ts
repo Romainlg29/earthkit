@@ -89,7 +89,7 @@ export class StormShading extends CloudShading {
   /** A ray is narrowed to the storms it meets (`cloudySpan`): the quality's steps are enough for all of it. */
   override readonly nearStretchKilometers = 1e6
   /** Without the volume, the storms' own far layer draws right up to the camera. */
-  override readonly drawsNearLayer = false
+  override drawsNearLayer = false
 
   override weatherAlongRay(): (distanceKilometers: Float) => Float {
     return () => float(1) as unknown as Float

@@ -2750,17 +2750,26 @@ step's slow frame time, which no longer steps down.
 Without the volume, the far layer (the 2D fractal field) drawn up to the camera was another cloud field altogether: on master
 1134f82, RTX, looking up 30°, it covered 85 % of the sky where the volume covered 29 % (76 % against 44 % at the horizon), at a
 quarter to half the contrast, its darkest tenth 2.5 to 2.8 times too bright and warm where the volume's bases are grey-blue; from a
-plane near the layer it was hidden (`layerNearFade`), and the shadows and the reflections switched with the reach. So within the
-volume's reach (`volumeLookKilometers`, kept when `'auto'` gives the volume up) the near layer (`findNearLayer`) reads the volume's own
-columns, as the shadow does, at three points where the ray crosses the layer (near the bases, then higher from below; among the heads,
-then lower from above), with one envelope read between them and one cell read each, no march: the first cloud met is a sheet hit, as deep
-as its cell's column, its head's normal tilted by one more read towards the sun, its base lit by the sky and the ground rather than the
-sun through it (`volumeBaseLight`). On the CPU over the real cells, three reads find 85 to 95 % of the cover a fine march through the
-same cells finds at 30° and steeper, three quarters at 10° (`test/nearLayer.test.ts`). It hands over to the far layer across the same
-fade band as the volume, so far away nothing changes, and the volume's reach fades into it as it did into the far layer. In the
-clouds' shader it adds about 450 lines of WGSL to 2,900 (`'ultra'`, no atmosphere), behind a uniform branch the volume skips.
-Left open: measured on a GPU against the volume (cover, contrast, the bases' colour, from the ground and from a plane), and its cost on
-the Iris Xe; billows, the detail noise and the light through a cell's sides are left out.
+plane near the layer it was hidden (`layerNearFade`), and the shadows and the reflections switched with the reach. So, built only for
+`'auto'` (a named quality never gives the volume up), within the volume's reach (`volumeLookKilometers`, kept when `'auto'` gives it up)
+the near layer (`cloudNearLayer.ts`) reads the volume's own columns, as the shadow does, with no march. Its span starts where the volume
+ends (the reach fades into it with no gap) and ends at the look's end, the layer's or the scene's. One envelope read where the span starts
+(the weather, the type, the clouds' noise), then three cell reads: from below near the bases then higher, from above among the heads then
+lower, at shares of the span that aim at those heights, but from below and inside no farther than 1, 4 and 16 km from its start, so a
+grazing ray or one inside the layer reads near the camera; past the last read, the clouds more than 4 km on are averaged as the shadow
+averages them (`nearLayerRestCover`). The first cloud met is a sheet hit as deep as its cell's column, a head's normal tilted by one more
+read towards the sun, its base lit by the sky and the ground rather than the sun through it (`volumeBaseLight`, built with the near layer
+only). Stratus is taken at its lumps' mean, with no texture read. On the CPU over the real cells (`test/nearLayer.test.ts`, a cumulus
+field's cells without billows, against a 50 m march through them): from below and above, the reads find 94 and 92 % of the cover at 60°,
+89 and 87 % at 30°, 78 and 74 % at 10°; with the rest averaged, from the ground at 2° and 5°, 96 and 87 %, from above at 3° 60 % (the
+heads it meets are 10 to 25 km out), inside the layer level, rising and falling at 3°, 96, 88 and 73 %. It hands over to the far layer across
+the volume's own fade band, so far away nothing changes. In the clouds' shader for `'auto'` it adds about 320 non-blank lines of WGSL to
+1,870 (no atmosphere), behind a uniform branch the volume skips; the other qualities' shader is unchanged.
+Left open: how it looks against the volume and what it costs are not measured on a GPU yet (cover, contrast, the bases' colour, from the
+ground and from a plane; the Iris Xe's frame time). Billows, the detail noise and the light through a cell's sides are left out, and at a read
+just past the volume's end the whole column is counted, also the part the volume drew. `createTransmittanceAlongRay` still follows the
+volume's reach, so an effect that reads it sees no clouds while `'auto'` draws without the volume: its march would cost every pixel of the
+effect on the slow GPUs that gave the volume up.
 Where lowering the resolution gained nothing (a display capped at 30 per second), the clouds climb back a step a window and
 do not step down again at that frame time until a window is quick. Leaving a resolution as too slow, or a try of it that proves
 slow, delays the next try of it, so a scene that costs more one way than the other does not switch back and forth.

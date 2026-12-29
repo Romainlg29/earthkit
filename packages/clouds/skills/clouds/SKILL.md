@@ -431,8 +431,8 @@ A window slower than `CLOUD_SLOWEST_FRAME_SECONDS` (50 per second) steps down th
 height; under 0.3 they are rebuilt from 16 frames of offsets, so they stay sharp. Still slow at the lowest, at 25 per second or
 more (`CLOUD_GIVE_UP_FRAME_SECONDS`) they keep the finest resolution that was as fast; under 25 (50 on phones) they draw 90
 frames without the volume, its reach shrinking by the same share each second for four seconds. No shorter (a capped display, a busy main thread): it comes
-back; shorter: `clouds.inspect().volume` reads `'off'`, and a sheet read off the volume's own cells without a march stands in for it,
-with about its cover, its grey-blue bases, its shadows and its reflections, so the switch barely shows. A window under `CLOUD_FAST_FRAME_SECONDS` (55 per second) tries one
+back; shorter: `clouds.inspect().volume` reads `'off'`, and a sheet read off the volume's own cells without a march stands in for it near
+the camera, meant to keep its cover, its grey-blue bases, its shadows and its reflections (not yet measured on a GPU). A window under `CLOUD_FAST_FRAME_SECONDS` (55 per second) tries one
 resolution finer, or the volume again, judged on `CLOUD_TRY_SAMPLES` (30) frames; a resolution left as slow waits
 `CLOUD_RETRY_WINDOWS` windows (about 30 s), twice as long after each failed try: a display's refresh hides spare GPU time. No step compiles anything; each is logged with its frame time.
 
@@ -452,7 +452,7 @@ const finest = new Clouds({ quality: 'ultra' })
 
 A flat layer (`thicknessMeters` under 100) reads as a sheet up close, so it fades out as the camera comes within about a kilometre of
 the layer (`CLOUD_FADE_END_METERS` to `CLOUD_FADE_START_METERS`), above or below it, and is hidden inside it. Volumes
-(and the sheet that stands in for one under `'auto'`) and cirrus stay, to fly through. All fade out on the way to the flat map (`earth.setView('2d')`).
+(and, under `'auto'`, the sheet that stands in for one) and cirrus stay, to fly through. All fade out on the way to the flat map (`earth.setView('2d')`).
 
 ## Common Mistakes
 

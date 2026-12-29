@@ -167,6 +167,7 @@ export class Clouds implements EarthPlugin {
     this.createNoiseWorker = createNoiseWorker
     this.qualityValue = quality === 'auto' ? lowerCloudQuality(detectCloudQuality(), highestQuality) : quality
     this.adaptive = new AdaptiveCloudQuality(this.qualityValue, quality === 'auto')
+    this.shading.drawsNearLayer &&= quality === 'auto'
     this.setSettings(settings)
   }
 
@@ -195,9 +196,7 @@ export class Clouds implements EarthPlugin {
    * and once `'auto'` found that too slow.
    */
   get resolutionScale(): number {
-    const scale = this.adaptive.resolutionScale
-
-    return this.stateValue.cloudType === 'cirrus' ? Math.min(scale, CIRRUS_RESOLUTION_SCALE) : scale
+    return this.stateValue.cloudType === 'cirrus' ? Math.min(this.adaptive.resolutionScale, CIRRUS_RESOLUTION_SCALE) : this.adaptive.resolutionScale
   }
 
   /** The settings as given, as passed to the constructor or `setSettings`. */
@@ -260,9 +259,9 @@ export class Clouds implements EarthPlugin {
    * `fade` over seconds, as `'auto'` steps.
    */
   protected followVolumeRange(fade = false): void {
-    const kilometers = this.volumeNoiseReady && this.hasVolume ? this.volumeRangeMeters / 1000 : 0
+    const range = this.volumeNoiseReady && this.hasVolume ? this.volumeRangeMeters / 1000 : 0
 
-    this.shading.volumeReach.follow(this.adaptive.withoutVolume ? 0 : kilometers, fade ? kilometers : 0, this.shading.drawsNearLayer ? kilometers : 0)
+    this.shading.volumeReach.follow(this.adaptive.withoutVolume ? 0 : range, fade ? this.volumeRangeMeters / 1000 : 0, this.shading.drawsNearLayer ? range : 0)
   }
 
   /**

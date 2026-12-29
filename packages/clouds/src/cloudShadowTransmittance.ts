@@ -33,10 +33,14 @@ const LOWEST_SUN_SINE = 0.1
 const SHADOW_HEIGHTS = 8
 const SHADOW_HEIGHTS_POWER = 1.5
 const SHADOW_SPREAD_KILOMETERS: readonly [number, number] = [2, 4]
+
 /** How many more clouds a ray meets for each kilometre of that way past the first ones, for the average shade: fitted to rays through the cells. */
-const SHADOW_CLOUDS_PER_KILOMETER = 0.3
+/** @internal */
+export const SHADOW_CLOUDS_PER_KILOMETER = 0.3
 const SHADOW_ONE_CLOUD_KILOMETERS = 1
-const SHADOW_MOST_CLOUDS = 4.5
+
+/** @internal */
+export const SHADOW_MOST_CLOUDS = 4.5
 
 /** Where a ray towards the light meets the middle of the layer, the way up there, and how wide the shadow's texel is. */
 interface CloudShadowRay {
