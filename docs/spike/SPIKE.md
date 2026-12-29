@@ -2758,11 +2758,11 @@ cells at fixed shares of the span aimed at fixed heights; on the Iris Xe its low
 inside the layer (the far layer 3.2 ms, the volume 3.4 ms at a sixth of the screen), but each tall cloud showed as two or three stacked
 flat discs with blue lines between them (each read height draws its own cross-section), bases four times too bright and warm from just
 below (the column's depth was scaled by the pixel's cover, so thin edges lit as thin cloud), and a plane's walls lit as heads. So now:
-one envelope read where the span starts (the weather, the type, the clouds' noise), then up to three cell reads that step from cloud to
+one envelope read where the span starts (the weather, the type, the clouds' noise), then up to eight cell reads that step from cloud to
 cloud. A read is inside a cloud where its cell's strength passes the least strength a cell needs to stand at that height
 (`nearLayerRequiredStrength`: over its base, under its head); short of it, the ray steps as far as that margin lets a cell come nearer
 (`nearLayerStepKilometers`: 1 per kilometre across the ground, the cells' mean gradient, half that up while climbing, the head's own
-growth coming down, times 1.5, or `2 - |along|` coming down so grazing rays reach the heads far out; never more than 0.45 of the tallest
+growth coming down, times 1.2 (more skipped the cells' thin parts from above, as slices); never more than 0.45 of the tallest
 cells' height down at once, which a steep ray from above needs). The reads start where the ray rises over the lowest base or comes down
 to the tallest head and stop where it leaves them; where they meet nothing, the ray stays clear up to the far layer's usual start. The second version (f93d9f70) averaged the rest of the band instead, as the shadow averages
 clouds: on the Iris Xe 1.5 ms from the ground and 1.0 ms inside, no flicker, and cover that matched the volume's (29 against 28 % looking
@@ -2772,15 +2772,20 @@ layer and a flat sheet over the horizon from the ground. Handing the rest to the
 7 %, seams around each near cloud, and 3.8 ms on the Iris Xe (its march through the thickness near the camera). Because each read's place follows the cells rather than a height, neighbouring pixels read neighbouring
 places and a cloud's outline is one shape. The hit is placed where the margin crosses zero between the last two reads. Its light comes
 from the column above it (a head seen from above, the whole column), not scaled by the cover, which sets only the opacity; its surface
-faces from how high up its column the ray meets it: a base down, a side towards the camera, a head up, and the share lit as a top is
-that height. A normal from the strength's slope (between reads and one more read towards the sun) made hard light and dark patches on
-the bases that flickered on 0.5 % of the pixels (the volume: 0.08 %): it changes from pixel to pixel with where the reads fall. Four cell
-reads a pixel at most, all stepping (the first version read up to five). On the CPU over the real cells
+faces from how high up its column the ray meets it: a base down, a side towards the camera and halfway to the sun, a head up; a side is
+lit as a top by the square root of that height, a head seen from above in full however thin (lit by its depth, thin heads from 8 km were
+dark blue). Its opacity is its cell's edge across the ground, so its inside is solid however near its surface the read falls (by the
+margin alone, cores showed the ground), and its light is read at the cell where the ray crossed in, between the reads, so it does not jump
+where the read that met it changes. A normal from the strength's slope (between reads and one more read towards the sun) made hard light and dark patches on
+the bases that flickered on 0.5 % of the pixels (the volume: 0.08 %): it changes from pixel to pixel with where the reads fall. 4cdedc0f, with
+four reads, cost 1.6 ms looking up and 1.1 ms inside on the Iris Xe at 'low' (the volume at half that resolution 3.3 and 2.3 ms), flickered
+on 0.01 % of the pixels, but ran out of reads on level rays: inside the layer 0.9 % cover against 6.9 %. Now eight reads at most, all
+stepping; a steep ray leaves the clouds after a few, a level one uses them all (the first version read up to five). On the CPU over the real cells
 (`test/nearLayer.test.ts`, a cumulus field's cells without billows, against a 50 m march through the whole chord, up to 100 km): from
-below 98, 97 and 84 % of the cover at 60°, 30° and 10° (the fixed reads: 94, 89, 78), from above 93, 84 and 70 % (92, 87, 74); along
-grazing rays only what lies within the reads' few kilometres: from the ground at 2° and 5°, 73 and 75 %, from above at 3° 29 %, inside the
-layer level, rising and falling at 3°, 63, 69 and 77 %. Over views 20° tall,
-the pixels inside an outline the reads leave clear are under 2 % of the cloudy ones from the ground, from above and inside the layer;
+below 99, 99 and 96 % of the cover at 60°, 30° and 10° (the fixed reads: 94, 89, 78; four steps: 98, 97, 84), from above 93, 93 and 87 %
+(92, 87, 74; 93, 84, 70); from the ground at 2° and 5°, 87 and 89 % (four steps: 73, 75), from above at 3° 47 % (29), inside the layer level,
+rising and falling at 3°, 81, 87 and 90 % (63, 69, 77). Over views 20° tall, the pixels inside an outline the reads leave clear are under
+0.3 % of the cloudy ones from the ground and inside the layer, 2.9 % from above at 12°, where the steps reach far heads;
 in a prototype of the fixed reads over similar views they were 3 % inside the layer and 9 % from above at 12°. It hands over to the
 far layer across the volume's own fade band, so far away nothing changes. The other qualities' shader is unchanged.
 Left open: how this version looks against the volume and what it costs are not measured on a GPU yet. Billows, the detail noise and the

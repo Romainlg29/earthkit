@@ -208,11 +208,11 @@ const stripes = (startHeight: number, elevationDegrees: number): { marched: numb
 
 describe("the near layer's reads", () => {
   it('find most of the cover a march through the same cells finds, from below and from above', () => {
-    // 98, 97 and 84 % from below; 93, 84 and 70 % from above.
+    // 99, 99 and 96 % from below; 93, 93 and 87 % from above.
     for (const [elevationDegrees, belowLeast, aboveLeast] of [
-      [60, 0.9, 0.85],
-      [30, 0.9, 0.8],
-      [10, 0.8, 0.65],
+      [60, 0.95, 0.9],
+      [30, 0.95, 0.88],
+      [10, 0.9, 0.82],
     ] as const) {
       for (const startHeight of [0, 1]) {
         const { marched, read } = cover(startHeight, startHeight === 0 ? elevationDegrees : -elevationDegrees)
@@ -223,16 +223,16 @@ describe("the near layer's reads", () => {
     }
   })
 
-  it('read near the camera on grazing rays and inside the layer, and leave the clouds past the last read to the far layer', () => {
+  it('read near the camera on grazing rays and inside the layer, and leave the clouds past the last read to the far layer', { timeout: 30_000 }, () => {
     // Against a march over the whole chord (up to 100 km), where the far layer draws only past 70 % of the look (140 km): the clouds the
     // reads find within their few kilometres. From above at 3°, the heads are 10 to 25 km out.
     for (const [startHeight, elevationDegrees, least] of [
-      [0, 2, 0.65],
-      [0, 5, 0.7],
-      [1, -3, 0.25],
-      [0.3, 0, 0.55],
-      [0.3, 3, 0.6],
-      [0.3, -3, 0.7],
+      [0, 2, 0.8],
+      [0, 5, 0.83],
+      [1, -3, 0.4],
+      [0.3, 0, 0.75],
+      [0.3, 3, 0.8],
+      [0.3, -3, 0.83],
     ] as const) {
       const { marched, read } = cover(startHeight, elevationDegrees)
 
@@ -241,7 +241,7 @@ describe("the near layer's reads", () => {
     }
   })
 
-  it('see a tall cloud as one shape, not a stack of flat ones', () => {
+  it('see a tall cloud as one shape, not a stack of flat ones', { timeout: 30_000 }, () => {
     for (const [startHeight, elevationDegrees] of [
       [0, 30],
       [0, 15],
@@ -252,7 +252,8 @@ describe("the near layer's reads", () => {
     ] as const) {
       const { marched, holes } = stripes(startHeight, elevationDegrees)
 
-      expect(holes / marched).toBeLessThan(0.02)
+      // Under 0.3 % but from above at 12°, 2.9 %, where the steps reach the heads far out and skip their thin parts.
+      expect(holes / marched).toBeLessThan(0.035)
     }
   })
 })

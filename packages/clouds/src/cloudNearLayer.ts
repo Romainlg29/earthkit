@@ -26,12 +26,12 @@ import { CLOUD_ASYMMETRY } from './shell.js'
  *
  * @internal
  */
-export const NEAR_LAYER_READS = 4
+export const NEAR_LAYER_READS = 8
 /** How fast a cell's strength may change per kilometre across the ground (the cells' texture: 1.1 on average, 2.8 in 99 % of it), and up. */
 const STRENGTH_GRADIENT_PER_KILOMETER = 1
 const STRENGTH_RISE_PER_KILOMETER = 0.5
-/** How much farther than that a step goes, climbing or level; coming down, `2 - |along|`, as a grazing ray meets the heads far out. */
-const STEP_STRIDE = 1.5
+/** How much farther than that a step goes: more skips the cells' thin parts, less leaves grazing rays short of the clouds. */
+const STEP_STRIDE = 1.2
 const SMALLEST_STEP_KILOMETERS = 0.2
 
 /** The most a step comes down at once, as a share of the tallest cells' height: a steep ray reads their heads, then lower. */
@@ -44,6 +44,8 @@ const MOST_BLUR = 0.5
 const SMALLEST_WEIGHT = 0.01
 /** The narrowest footprint the noise is filtered for, kilometres. */
 const SMALLEST_FOOTPRINT_KILOMETERS = 0.01
+/** How far a side's surface turns from the camera towards the sun. */
+const SIDE_SUN_SHARE = 0.5
 /** The most opaque a cloud the near layer meets is: under 1, so its optical depth stays finite. */
 const MOST_OPACITY = 0.999
 
@@ -71,7 +73,7 @@ export const nearLayerStepKilometers = (margin: number, along: number, growthPer
   const climbing = along >= 0
   const rise = climbing ? STRENGTH_RISE_PER_KILOMETER : Math.max(growthPerKilometer, STRENGTH_RISE_PER_KILOMETER)
   const rate = STRENGTH_GRADIENT_PER_KILOMETER * Math.sqrt(Math.max(1 - along * along, 0)) + Math.abs(along) * rise
-  const step = Math.max(-margin / Math.max(rate, 1e-3), SMALLEST_STEP_KILOMETERS) * (climbing ? STEP_STRIDE : 2 + along)
+  const step = Math.max(-margin / Math.max(rate, 1e-3), SMALLEST_STEP_KILOMETERS) * STEP_STRIDE
 
   return climbing ? step : Math.min(step, (NEAR_LAYER_MOST_DESCENT * reachKilometers) / Math.max(-along, 1e-3))
 }
@@ -133,7 +135,7 @@ const stepKilometers = (margin: Node<'float'>, along: Node<'float'>, growthPerKi
   const rate = sqrt(max(float(1).sub(along.mul(along)), 0))
     .mul(STRENGTH_GRADIENT_PER_KILOMETER)
     .add(abs(along).mul(rise))
-  const step = max(margin.negate().div(max(rate, 1e-3)), SMALLEST_STEP_KILOMETERS).mul(select(climbing, float(STEP_STRIDE), along.add(2)))
+  const step = max(margin.negate().div(max(rate, 1e-3)), SMALLEST_STEP_KILOMETERS).mul(STEP_STRIDE)
 
   return select(climbing, step, min(step, reachKilometers.mul(NEAR_LAYER_MOST_DESCENT).div(max(along.negate(), 1e-3)))) as unknown as Node<'float'>
 }
@@ -200,7 +202,8 @@ interface NearFound {
   distanceKilometers: Node<'float'>
   strength: Node<'float'>
   margin: Node<'float'>
-  weight: Node<'float'>
+  /** How opaque the cloud is: its cell's edge across the ground, so its inside is solid however near its surface the read is. */
+  opacity: Node<'float'>
   previous: { distanceKilometers: Node<'float'>; strength: Node<'float'>; margin: Node<'float'> }
 }
 
@@ -212,15 +215,22 @@ interface NearTrace {
 
 /**
  * The cloud's surface where the ray meets it, from how high up its column that is (`rise`, 0 at its base, 1 at its head): a base faces
- * down, a side towards the camera, a head up. Read off the column alone, not a slope between reads, so neighbouring pixels agree.
+ * down, a side towards the camera and partly the sun (light spreads through a cell's flank), a head up. Read off the column alone, not a
+ * slope between reads, so neighbouring pixels agree.
  */
 const surfaceNormal = (
+  shading: CloudShading,
   { up, along }: NearRead,
   direction: Node<'vec3'>,
   { rise, lumpiness }: { rise: Node<'float'>; lumpiness: Node<'float'> },
 ): Node<'vec3'> => {
-  const flat = direction.sub(up.mul(along)).toConst()
-  const towardsCamera = flat.div(max(flat.length(), 1e-3)).negate()
+  const flat = direction.sub(up.mul(along)).negate()
+  const towardsSun = shading.sunDirection.sub(up.mul(dot(shading.sunDirection, up)))
+  const across = flat
+    .div(max(flat.length(), 1e-3))
+    .add(towardsSun.div(max(towardsSun.length(), 1e-3)).mul(SIDE_SUN_SHARE))
+    .toConst()
+  const towardsCamera = across.div(max(across.length(), 1e-3))
   const upwards = rise.mul(2).sub(1).toConst()
   const side = towardsCamera.mul(sqrt(max(float(1).sub(upwards.mul(upwards)), 0))).add(up.mul(upwards))
 
@@ -231,15 +241,17 @@ const surfaceNormal = (
 const writeCloud = (shading: CloudShading, found: NearFound, trace: NearTrace, hit: CloudHit): void => {
   const { read, distanceKilometers, strength, margin, previous } = found
   const { top, lumpiness, heaping } = trace.envelope
-  const { up, along, height } = read
+  const { along, height } = read
   const crossing = saturate(previous.margin.div(min(previous.margin.sub(margin), -1e-4)))
   const metKilometers = select(
     previous.distanceKilometers.greaterThanEqual(0),
     mix(previous.distanceKilometers, distanceKilometers, crossing),
     distanceKilometers,
   ).toConst()
-  const cellTop = cellTopAt(strength, trace.envelope)
-  const cellBase = top.mul(VOLUME_BASE_LIFT).mul(float(1).sub(saturate(strength)))
+  // The cell where the ray crossed into it, between the reads, so its light does not jump where the read that met it changes.
+  const metStrength = select(previous.distanceKilometers.greaterThanEqual(0), mix(previous.strength, strength, crossing), strength).toConst()
+  const cellTop = cellTopAt(metStrength as unknown as Node<'float'>, trace.envelope)
+  const cellBase = top.mul(VOLUME_BASE_LIFT).mul(float(1).sub(saturate(metStrength)))
   const descending = along.lessThan(0)
   const point = trace.ray.cameraKilometers.add(trace.ray.direction.mul(metKilometers)).toConst() as unknown as Node<'vec3'>
   const rise = saturate(
@@ -250,9 +262,13 @@ const writeCloud = (shading: CloudShading, found: NearFound, trace: NearTrace, h
   // A head seen from above is lit through its whole column; a base or a side, through the part above it.
   const column = select(descending, mix(top, cellTop.sub(cellBase), lumpiness), mix(top, cellTop, lumpiness).sub(height))
   const depth = saturate(max(column, 0).div(heapedTop(heaping))).toConst()
-  const normal = surfaceNormal(read, trace.ray.direction, { rise, lumpiness })
-  // Lit as a top as far up its column as it is met: a base not at all.
-  const facing = saturate(dot(normal, up).mul(0.5).add(0.5))
+  // A head seen from above is a top, however thin, barely turned to the camera; from below, a side is lit more the higher up it is, a base
+  // not at all.
+  const normal = surfaceNormal(shading, read, trace.ray.direction, {
+    rise: select(descending, mix(float(1), rise, 0.3), rise) as unknown as Node<'float'>,
+    lumpiness,
+  })
+  const sideLit = sqrt(rise).mul(lumpiness)
 
   writeNearHit(
     shading,
@@ -260,8 +276,8 @@ const writeCloud = (shading: CloudShading, found: NearFound, trace: NearTrace, h
       distanceKilometers: metKilometers as unknown as Node<'float'>,
       point,
       depth: depth as unknown as Node<'float'>,
-      weight: found.weight,
-      fromAbove: select(descending, saturate(depth.mul(DOME_TOP_LIGHT_GAIN)).mul(facing), facing.mul(lumpiness)) as unknown as Node<'float'>,
+      weight: found.opacity,
+      fromAbove: select(descending, mix(saturate(depth.mul(DOME_TOP_LIGHT_GAIN)), saturate(rise.add(0.5)), lumpiness), sideLit) as unknown as Node<'float'>,
       normal,
     },
     hit,
@@ -318,9 +334,17 @@ const traceClouds = (
     // Stratus is taken at its lumps' mean, with no read of its noise.
     const deck = saturate(stratusDensity(float(SHAPE_NOISE_MEAN) as unknown as Node<'float'>, read.height, envelope))
     const weight = mix(deck, edge, envelope.lumpiness).mul(covered).toConst() as unknown as Node<'float'>
+    const solid = saturate(strength.add(read.blur).div(read.blur.mul(2).add(1 / HEAPED_FLANK_DENSITY)))
 
     If(weight.greaterThan(SMALLEST_WEIGHT), () => {
-      const found = { read, distanceKilometers: distanceKilometers as unknown as Node<'float'>, strength, margin, weight, previous }
+      const found = {
+        read,
+        distanceKilometers: distanceKilometers as unknown as Node<'float'>,
+        strength,
+        margin,
+        opacity: mix(deck, max(edge, solid), envelope.lumpiness).mul(covered),
+        previous,
+      }
 
       writeCloud(shading, found as unknown as NearFound, trace, hit)
       Break()
@@ -335,8 +359,8 @@ const traceClouds = (
 }
 
 /**
- * The volume's own clouds without its march, where `'auto'` draws without the volume (`volumeLookKilometers` past its reach): up to four
- * reads of the columns the shadow reads, stepping from cloud to cloud where the ray crosses them near the camera. Writes the first cloud met
+ * The volume's own clouds without its march, where `'auto'` draws without the volume (`volumeLookKilometers` past its reach): up to eight
+ * reads (a steep ray leaves the clouds after a few) of the columns the shadow reads, stepping from cloud to cloud where the ray crosses them near the camera. Writes the first cloud met
  * to `hit`. Why: docs/spike/SPIKE.md, "Clouds: a resolution that follows the GPU".
  */
 const findNearLayer = (
