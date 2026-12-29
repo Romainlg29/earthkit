@@ -79,6 +79,8 @@ export const useMoonMap = (url: string | null): Texture | null => {
     return () => {
       cancelled = true
       made?.dispose()
+      // Forget the texture just disposed, so a return to this URL loads it again.
+      setLoaded(current => (current?.map === made ? null : current))
     }
   }, [url])
 

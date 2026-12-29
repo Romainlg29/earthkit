@@ -37,6 +37,23 @@ describe('Moon', () => {
     expect(nightSky.moonSurface).toBeNull()
   })
 
+  it('takes the sky back when a second Moon that replaced it is removed', () => {
+    const nightSky = new NightSky()
+    const atmosphere = atmosphereWith(nightSky, new Vector3(1, 0, 0))
+    const first = new TestMoon()
+    const second = new TestMoon()
+
+    first.attach(atmosphere)
+    second.attach(atmosphere)
+    expect(nightSky.moonSurface).toBe(second)
+    first.attach(atmosphere)
+    expect(nightSky.moonSurface).toBe(second)
+    second.attach(null)
+    first.attach(atmosphere)
+    expect(nightSky.moonSurface).toBe(first)
+    expect(nightSky.moonEphemeris).toBe(first)
+  })
+
   it('lights the night side with earthshine near new moon, not at full moon', () => {
     const nightSky = new NightSky()
     const moon = new TestMoon()

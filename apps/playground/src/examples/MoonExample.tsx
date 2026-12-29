@@ -76,7 +76,11 @@ export const MoonExample = () => {
   const lookAtMoon = () => {
     if (moon.current === null || earth === null) return
 
-    void earth.camera.flyTo({ ...place.view, ...moonFrom(moon.current, place) })
+    // From wherever the camera stands now, so after a place is picked too.
+    const { center } = earth.camera.getView()
+    const here: Place = { name: '', view: { ...place.view, center } }
+
+    void earth.camera.flyTo({ ...here.view, ...moonFrom(moon.current, here) })
   }
 
   useEffect(() => {

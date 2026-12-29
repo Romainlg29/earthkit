@@ -93,8 +93,12 @@ export class Moon implements EarthPlugin, MoonEphemeris, MoonSurface {
     this.mapWidth = uniform(1024).onRenderUpdate(() => (this.map?.image as { width?: number } | null | undefined)?.width ?? 1024)
   }
 
+  protected disposed = false
+
   install(context: PluginContext): void {
     context.onUpdate(({ earth }) => {
+      if (this.disposed) return
+
       this.update(earth.date)
       this.follow(earth.atmosphere)
     })
@@ -183,7 +187,8 @@ export class Moon implements EarthPlugin, MoonEphemeris, MoonSurface {
   protected follow(atmosphere: Atmosphere | null): void {
     if (atmosphere !== null) this.updateEarthshine(atmosphere.sunDirectionECEF)
 
-    if (atmosphere === this.atmosphere) return
+    // A second Moon plugin that took the slots and was removed leaves them empty: take them back.
+    if (atmosphere === this.atmosphere && atmosphere?.context.nightSky.moonSurface !== null) return
 
     const previous = this.atmosphere?.context.nightSky
 
@@ -196,7 +201,7 @@ export class Moon implements EarthPlugin, MoonEphemeris, MoonSurface {
 
     const nightSky = atmosphere.context.nightSky
 
-    if (nightSky.moonSurface !== null && nightSky.moonSurface !== this) {
+    if (nightSky.moonSurface !== null && nightSky.moonSurface !== this && previous !== nightSky) {
       console.warn(`${this.name}: the atmosphere already draws another Moon; this one replaces it. Install one Moon plugin per earth.`)
     }
 
@@ -206,6 +211,7 @@ export class Moon implements EarthPlugin, MoonEphemeris, MoonSurface {
 
   /** Takes the Moon off the sky. The map is the app's: dispose of it yourself. */
   dispose(): void {
+    this.disposed = true
     this.follow(null)
   }
 }

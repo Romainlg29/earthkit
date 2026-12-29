@@ -29,10 +29,11 @@ The atmosphere draws a Moon by default: the right phase and brightness, placed t
 `@earthkit/moon` replaces it with the real one:
 
 - its place from ERFA's `moon98` (Meeus' series with Simon's arguments: 3″ RMS, 18″ at worst against the full lunar
-  theory from 1950 to 2100), turned to the sky of date by IAU 2006 precession, IAU 2000B nutation and the Earth
+  theory from 1950 to 2100; dates before 2017 add up to 0.55″ for each second TT − UTC was below today's 69.184 s,
+  about 13″ in 1975), turned to the sky of date by IAU 2006 precession, IAU 2000B nutation and the Earth
   rotation angle (from `@earthkit/stars`), and seen from the camera, so its parallax (up to 1°) is right;
 - its orientation from the IAU's rotation model, so the face it shows nods by its libration (up to 8° in longitude and
-  7° in latitude) and its terminator tilts as it does in the sky;
+  7° in latitude) and its axis leans as it does in the sky;
 - a map of its surface when the app passes one, or a made-up mottled surface;
 - earthshine: the sunlit Earth lighting the Moon's night side, strongest at a thin crescent.
 
@@ -48,8 +49,8 @@ pnpm add -E @earthkit/moon @earthkit/stars @earthkit/globe three@0.187.0
 The map is an equirectangular image of the whole Moon in selenographic coordinates: longitude 0 (the middle of the near
 side) at the centre, east to the right, north at the top. NASA's CGI Moon Kit `lroc_color_poles_1k.jpg` (1024 × 512,
 136 kB, from the LRO camera's mosaic) is one; check its terms and credit it as the page asks. Serve it with the app: the
-library fetches nothing, `useMoonMap` downloads the URL the app passes. A 1024-pixel map is enough below a field of
-view of about 3°; the Moon is half a degree wide.
+library fetches nothing, `useMoonMap` downloads the URL the app passes. A 1024-pixel map is sharp down to a field of view of
+about 2° (the Moon is half a degree wide); use a 2k or 4k map for a narrower telescope view. Pass a loaded texture.
 
 ```tsx
 import { Canvas } from '@react-three/fiber'
@@ -136,7 +137,7 @@ declare const earth: Earth
 const moon = new Moon({ map: await new TextureLoader().loadAsync('/lroc_color_poles_1k.jpg'), ut1MinusUtcSeconds: 0.05 })
 
 earth.addPlugin(moon)
-// Later: earth.removePlugin(moon) puts the atmosphere's Moon back; moon.dispose() takes it off the sky; the map is the app's to dispose of.
+// Later: earth.removePlugin(moon) puts the atmosphere's Moon back; moon.dispose() after that; the map is the app's to dispose of.
 ```
 
 ### The numbers on their own
