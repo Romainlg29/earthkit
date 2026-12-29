@@ -75,7 +75,7 @@ const starScratch = /*#__PURE__*/ new Vector3()
 /**
  * Bins unit directions (x, y, z per star) into a `StarGrid`. Each star goes to its own cell and to every cell that a
  * point at `marginRadians` from it falls in, so a pixel's cell holds every star whose image (narrower than the margin)
- * reaches it. The margin must stay under half a cell (the samples on its circle then miss none of them). A cell lists its
+ * reaches it. The margin must stay under half a cell (the samples on the polygon round its circle then miss at most a sliver at its rim, where an image is under 1 % of its peak). A cell lists its
  * stars in `order` (the stars' indices; default: as given).
  *
  * @internal

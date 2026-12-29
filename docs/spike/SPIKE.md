@@ -1471,8 +1471,9 @@ Nutation, polar motion and the difference between UT1, UTC and TT are ignored: e
 
 - Proper motion: to first order, in the shader (each record holds its motion in radians a year, the uniform the years
   since the catalogue's epoch), so a new date uploads nothing. The second-order terms reach a milliarcsecond only for
-  the fastest few stars over a century. The cells are binned at the catalogue's epoch: within a few centuries of it the
-  fastest stars (Arcturus, 2.3″ a year) stay well inside the 0.2° margin.
+  the fastest few stars over a century. The cells are binned at the catalogue's epoch, so a star stays in them while it has
+  moved less than the 0.2° margin: 102 years for the shipped catalogue's fastest (HR 4550, 7.06″ a year), so 1898 to
+  2102; the plugin warns once past that. A sky for another century needs a catalogue at an epoch nearer it.
 - Annual aberration: first order, from the Earth's velocity, the numerical derivative of the sun's orbit (Meeus ch. 25)
   turned into the GCRS. Within 0.05″ of ERFA's barycentric velocity. In the shader the view ray is aberrated backwards,
   so the catalogue's places are looked up directly.

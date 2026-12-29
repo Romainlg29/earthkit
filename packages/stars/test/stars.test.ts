@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 
 import { Vector3 } from 'three'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { StarCatalogue } from '../src/StarCatalogue.js'
 import { Stars } from '../src/Stars.js'
@@ -53,5 +53,18 @@ describe('Stars', () => {
     const writes = stars.inspect()
 
     expect(writes).toMatchObject({ stars: 9096, faintestMagnitude: 100 })
+  })
+
+  it('warns once when the date is too far for its fastest stars to stay in their cells', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const far = new Stars({ catalogue: shipped() })
+
+    far.update(new Date('2090-01-01T00:00:00Z'))
+    expect(warn).not.toHaveBeenCalled()
+    far.update(new Date('2110-01-01T00:00:00Z'))
+    far.update(new Date('2120-01-01T00:00:00Z'))
+    expect(warn).toHaveBeenCalledTimes(1)
+    warn.mockRestore()
+    far.dispose()
   })
 })

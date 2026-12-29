@@ -96,7 +96,8 @@ The Earth's rotation follows UT1, which drifts from UTC by up to 0.9 s: 13.5″ 
 IERS Bulletin A as `ut1MinusUtcSeconds` when that matters (a telescope's field of view, a comparison with photographs).
 Left out: polar motion (under 0.5″), the stars' parallax (under 0.8″) and the sun's light deflection (milliarcseconds
 away from the sun). The model is within 0.1″ of ERFA; the shipped positions are good to about 1″ (the catalogue's
-rounding), within a few centuries of J2000 (the lookup grid is binned at the catalogue's epoch).
+rounding), from about 1900 to 2100: the lookup grid is binned at the catalogue's epoch, and past 102 years its fastest
+star (HR 4550, 7″ a year) slips out of its cells. For another century, build a catalogue at a nearer epoch (`fromStars(stars, epoch)`).
 
 ### Vanilla
 

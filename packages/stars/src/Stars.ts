@@ -90,6 +90,9 @@ export class Stars implements EarthPlugin, StarField {
   /** The date and UT1 − UTC of the last `update`, to skip a frame on the same date. */
   protected updatedTime = Number.NaN
   protected updatedUt1MinusUtcSeconds = Number.NaN
+  /** The fastest star's proper motion, radians a year: past the margin's worth of years, it slips out of its cells. */
+  protected readonly fastestMotionRadiansPerYear: number
+  protected driftWarned = false
   /** The atmosphere whose stars these are, while installed. */
   protected atmosphere: Atmosphere | null = null
 
@@ -107,12 +110,13 @@ export class Stars implements EarthPlugin, StarField {
     this.grid = buildStarGrid(catalogue.directions, CELLS_PER_FACE, MARGIN_RADIANS, brightestFirst)
     if (this.grid.largestCount > LARGEST_CELL_RECORDS) {
       console.warn(
-        `${this.name}: a cell of the sky holds ${this.grid.largestCount} stars and only the brightest ${LARGEST_CELL_RECORDS} are drawn; pass a sparser catalogue or a lower faintestMagnitude.`,
+        `${this.name}: a cell of the sky holds ${this.grid.largestCount} stars and only the brightest ${LARGEST_CELL_RECORDS} are drawn; pass a catalogue without its faintest stars.`,
       )
     }
 
     this.cellTexture = this.createCellTexture()
     this.recordTexture = this.createRecordTexture()
+    this.fastestMotionRadiansPerYear = getFastestMotion(catalogue)
   }
 
   install(context: PluginContext): void {
@@ -158,6 +162,15 @@ export class Stars implements EarthPlugin, StarField {
     this.earthVelocity.copy(this.velocity.value)
     this.epoch = getJulianEpoch(date)
     this.years.value = this.epoch - this.catalogue.epoch
+    if (!this.driftWarned && Math.abs(this.years.value) * this.fastestMotionRadiansPerYear > MARGIN_RADIANS) this.warnDrift()
+  }
+
+  /** Warns once that the date is too far from the catalogue's epoch for its fastest stars. */
+  protected warnDrift(): void {
+    this.driftWarned = true
+    console.warn(
+      `${this.name}: ${this.epoch.toFixed(0)} is too far from the catalogue's epoch (${this.catalogue.epoch}) and its fastest stars slip out of the sky's lookup cells; make a catalogue at an epoch nearer the date.`,
+    )
   }
 
   /**
@@ -327,6 +340,20 @@ export class Stars implements EarthPlugin, StarField {
     this.cellTexture.dispose()
     this.recordTexture.dispose()
   }
+}
+
+/** The largest proper motion of a catalogue's stars, radians a year. */
+const getFastestMotion = (catalogue: StarCatalogue): number => {
+  let fastest = 0
+
+  for (let star = 0; star < catalogue.count; star++) {
+    const eastward = catalogue.properMotions[star * 2]!
+    const northward = catalogue.properMotions[star * 2 + 1]!
+
+    fastest = Math.max(fastest, Math.sqrt(eastward * eastward + northward * northward))
+  }
+
+  return fastest * MILLIARCSECONDS_TO_RADIANS
 }
 
 /** A star's proper motion as a vector of radians a year, as `StarCatalogue.getDirection` moves it (east and north at its place). */
