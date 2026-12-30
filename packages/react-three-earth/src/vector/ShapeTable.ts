@@ -21,7 +21,11 @@ export type { ShapePrecision, ShapeTableTransferable } from './shapes/types.js'
  * ```
  */
 export interface ShapeTableOptions {
-  /** `'centimeter'` (the default) takes 8 bytes per position and is within 1 cm; `'full'` takes 16 and is exact. */
+  /**
+   * `'centimeter'` (the default) takes 8 bytes per position and is within 1 cm; `'full'` takes 16 and is exact.
+   * Heights are 32-bit floats at `'centimeter'`, read to the millimetre (exact up to about 16 km); satellite altitudes
+   * need `'full'`.
+   */
   precision?: ShapePrecision
 }
 
@@ -63,8 +67,7 @@ const checkAttached = (data: ShapeArrays): void => {
 /**
  * Map shapes and their properties in typed arrays, several times smaller than GeoJSON objects and movable to a worker
  * without a copy. Third coordinates, ids and properties are kept, nested values as JSON; `bbox` and other foreign
- * members are not. A `GeometryCollection` or a position with more than three numbers throws. At `'centimeter'`
- * precision heights are 32-bit floats.
+ * members are not. A `GeometryCollection` or a position with more than three numbers throws.
  *
  * @example
  * ```ts
@@ -172,7 +175,7 @@ export class ShapeTable {
     return this.propertyReader.read(index, name)
   }
 
-  /** The data as GeoJSON again: the same kind of object as the input, with `'centimeter'` coordinates rounded. */
+  /** The data as GeoJSON again: the same kind of object as the input, with `'centimeter'` positions rounded. */
   toGeoJson(): GeoJSON {
     const { root } = this.arrays
 

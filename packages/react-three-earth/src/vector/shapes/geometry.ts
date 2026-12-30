@@ -184,6 +184,10 @@ class Writer implements GeometrySink {
   protected height(value: unknown): void {
     if (!Number.isFinite(value)) this.walker.fail('has a position with a height that is not a finite number.')
 
+    if (this.isCentimeter && !Number.isFinite(Math.fround(value as number))) {
+      this.walker.fail("has a height too large for 32 bits; build the table with precision: 'full'.")
+    }
+
     const Heights = this.isCentimeter ? Float32Array : Float64Array
 
     this.heights ??= new Heights(this.coordinates.length / 2).fill(Number.NaN)
@@ -250,9 +254,14 @@ const decodePosition = (table: ShapeArrays, at: number): Position => {
   // Dividing gives the nearest double to the decimal; multiplying by 1e-7 does not
   const longitude = table.coordinates[at * 2]! / scale
   const latitude = table.coordinates[at * 2 + 1]! / scale
-  const height = table.heights?.[at]
+  const stored = table.heights?.[at]
 
-  return height === undefined || Number.isNaN(height) ? [longitude, latitude] : [longitude, latitude, height]
+  if (stored === undefined || Number.isNaN(stored)) return [longitude, latitude]
+
+  // Rounding to the millimetre gives 12.3 back from its 32-bit float, 12.300000190734863
+  const height = table.precision === 'centimeter' ? Math.round(stored * 1000) / 1000 : stored
+
+  return [longitude, latitude, height]
 }
 
 const decodeRing = (table: ShapeArrays, ring: number): Position[] => {

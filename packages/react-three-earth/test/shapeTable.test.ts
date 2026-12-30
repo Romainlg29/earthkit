@@ -86,6 +86,26 @@ describe('ShapeTable geometry', () => {
     expect(arraysOf(ShapeTable.fromGeoJson(line)).heights).toBeInstanceOf(Float32Array)
     expect(arraysOf(ShapeTable.fromGeoJson(line, { precision: 'full' })).heights).toBeInstanceOf(Float64Array)
   })
+
+  it('reads centimeter heights to the millimetre', () => {
+    const line = feature({
+      type: 'LineString',
+      coordinates: [
+        [0, 0, 12.3],
+        [1, 1, -431.768],
+        [2, 2, 16_000.001],
+      ],
+    })
+
+    expect(ShapeTable.fromGeoJson(line).toGeoJson()).toStrictEqual(line)
+  })
+
+  it("rejects a height past 32 bits, which 'full' holds", () => {
+    const far = feature({ type: 'Point', coordinates: [0, 0, 1e39] })
+
+    expect(() => ShapeTable.fromGeoJson(far)).toThrow(/height too large.*precision: 'full'/)
+    expect(ShapeTable.fromGeoJson(far, { precision: 'full' }).toGeoJson()).toStrictEqual(far)
+  })
 })
 
 describe('ShapeTable coordinates', () => {
@@ -252,7 +272,21 @@ describe('ShapeTable memory', () => {
     expect(columnOf(table, 'tag1').rows).toHaveLength(10)
   })
 
+  it('reads a few rare names by search, in column order', () => {
+    const data = sparseData(60, 3)
+    const table = ShapeTable.fromGeoJson(data)
+
+    expect(columnOf(table, 'tag1').rows).not.toBeNull()
+    expect(table.toGeoJson()).toStrictEqual(data)
+  })
+
   it.each([
+    ['bytes', [-128, 0, 127], Int8Array],
+    ['a number above a byte', [128], Int16Array],
+    ['a number below a byte', [-129], Int16Array],
+    ['16-bit numbers', [-32768, 32767], Int16Array],
+    ['a number above 16 bits', [32768], Int32Array],
+    ['a number below 16 bits', [-32769], Int32Array],
     ['whole numbers', [1, -2147483648, 2147483647], Int32Array],
     ['a fraction', [1, 1.5], Float64Array],
     ['a negative zero', [1, -0], Float64Array],
@@ -269,10 +303,20 @@ describe('ShapeTable memory', () => {
 })
 
 describe('ShapeTable column widths', () => {
+  it('codes a column of nulls alone', () => {
+    const data = collection(feature(null, { value: null }), feature(null, {}), feature(null, { value: null }))
+    const table = ShapeTable.fromGeoJson(data)
+    const column = columnOf(table, 'value')
+
+    expect(column.kind === 'dictionary' && column.codes).toBeInstanceOf(Uint8Array)
+    expect(table.toGeoJson()).toStrictEqual(data)
+  })
+
   it.each([
-    [200, Uint8Array],
-    [300, Uint16Array],
-    [70_000, Uint32Array],
+    [254, Uint8Array],
+    [255, Uint16Array],
+    [65_534, Uint16Array],
+    [65_535, Uint32Array],
   ])('codes a dictionary of %d values', (count, type) => {
     const data = collection(...Array.from({ length: count }, (_unused, i) => feature(null, { name: `n${i}` })))
     const table = ShapeTable.fromGeoJson(data)

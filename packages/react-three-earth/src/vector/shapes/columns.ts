@@ -89,6 +89,13 @@ const codeArrayFor = (largest: number): Uint8ArrayConstructor | Uint16ArrayConst
   return largest <= 0xffff ? Uint16Array : Uint32Array
 }
 
+/** The smallest signed array that holds whole numbers from `smallest` to `largest`. */
+const integerArrayFor = (smallest: number, largest: number): Int8ArrayConstructor | Int16ArrayConstructor | Int32ArrayConstructor => {
+  if (smallest >= -0x80 && largest <= 0x7f) return Int8Array
+
+  return smallest >= -0x8000 && largest <= 0x7fff ? Int16Array : Int32Array
+}
+
 /** One column: `measure` sees every value first, then `write` sees them again in the same order. */
 export class ColumnWriter {
   readonly name: string
@@ -96,12 +103,17 @@ export class ColumnWriter {
   protected size = 0
   protected isNumeric = true
   protected isInt32 = true
+  /** False for a column of nulls alone, which takes less as dictionary codes. */
+  protected hasNumber = false
+  /** The range of the numbers, which sets their width while all are whole. */
+  protected smallest = 0
+  protected largest = 0
   protected hasNull = false
   protected written = 0
   /** The feature of each value; null when every feature has one. */
   protected rows: Uint32Array | null = null
   protected presence: Uint8Array | null = null
-  protected numbers: Int32Array | Float64Array | null = null
+  protected numbers: Int8Array | Int16Array | Int32Array | Float64Array | null = null
   protected codes: Uint32Array | null = null
   protected readonly dictionary = new Dictionary()
 
@@ -113,21 +125,30 @@ export class ColumnWriter {
     this.size++
 
     if (value === null) this.hasNull = true
-    // False for fractions, NaN, -0 and anything past 32 bits
-    else if (typeof value === 'number') this.isInt32 &&= Object.is(value | 0, value)
+    else if (typeof value === 'number') this.measureNumber(value)
     else this.isNumeric = false
+  }
+
+  protected measureNumber(value: number): void {
+    this.hasNumber = true
+    // False for fractions, NaN, -0 and anything past 32 bits
+    this.isInt32 &&= Object.is(value | 0, value)
+
+    if (value < this.smallest) this.smallest = value
+
+    if (value > this.largest) this.largest = value
   }
 
   /** Makes the arrays, once every value of `count` features has been measured. */
   allocate(count: number): void {
-    if (!this.isNumeric) {
+    if (!this.isNumeric || !this.hasNumber) {
       this.codes = new Uint32Array(this.size)
       if (this.size < count) this.rows = new Uint32Array(this.size)
 
       return
     }
 
-    const Values = this.isInt32 ? Int32Array : Float64Array
+    const Values = this.isInt32 ? integerArrayFor(this.smallest, this.largest) : Float64Array
     const width = Values.BYTES_PER_ELEMENT
     const isPartial = this.size < count || this.hasNull
     const isSparse = this.size * (4 + width + (this.hasNull ? 1 : 0)) < count * (width + (isPartial ? 1 : 0))

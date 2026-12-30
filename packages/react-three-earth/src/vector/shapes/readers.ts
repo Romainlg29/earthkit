@@ -11,6 +11,9 @@ const MAXIMUM_CACHED_TEXTS = 4096
 // A leading U+FEFF is part of the value, not a byte order mark
 const decoder = new TextDecoder('utf-8', { ignoreBOM: true })
 
+/** Up to this many sparse columns, searching each costs less than building the per-feature index. */
+const MAXIMUM_SEARCHED_COLUMNS = 8
+
 /** The slot of a feature in an ascending row list, or -1. */
 const findRow = (rows: Uint32Array, row: number): number => {
   let low = 0
@@ -167,12 +170,21 @@ export class PropertyReader {
       if (value !== undefined) assign(properties, reader.column.name, value)
     }
 
-    if (this.sparse.length > 0) this.readSparse(row, properties)
+    if (this.sparse.length > MAXIMUM_SEARCHED_COLUMNS) this.readIndexed(row, properties)
+    else this.searchSparse(row, properties)
 
     return properties
   }
 
-  protected readSparse(row: number, properties: NonNullable<GeoJsonProperties>): void {
+  protected searchSparse(row: number, properties: NonNullable<GeoJsonProperties>): void {
+    for (const reader of this.sparse) {
+      const value = reader.read(row)
+
+      if (value !== undefined) assign(properties, reader.column.name, value)
+    }
+  }
+
+  protected readIndexed(row: number, properties: NonNullable<GeoJsonProperties>): void {
     const { offsets, columns, slots } = (this.index ??= indexByRow(this.sparse, this.count))
 
     for (let at = offsets[row]!; at < offsets[row + 1]!; at++) {

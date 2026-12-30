@@ -60,7 +60,7 @@ interface ColumnSlots {
  */
 export type ShapeColumn = ColumnSlots &
   (
-    | { kind: 'number'; presence: Uint8Array | null; values: Int32Array | Float64Array }
+    | { kind: 'number'; presence: Uint8Array | null; values: Int8Array | Int16Array | Int32Array | Float64Array }
     | { kind: 'dictionary'; codes: Uint8Array | Uint16Array | Uint32Array; entryKinds: Uint8Array; entryEnds: Uint32Array; bytes: Uint8Array }
   )
 

@@ -2,7 +2,7 @@
 
 import type { ShapeColumn } from './types.js'
 
-type Column = Uint8Array | Uint16Array | Uint32Array | Int32Array | Float64Array
+type Column = Uint8Array | Uint16Array | Uint32Array | Int8Array | Int16Array | Int32Array | Float64Array
 
 /** Every view starts on a multiple of this, which suits each element type. */
 const ALIGNMENT = 8
