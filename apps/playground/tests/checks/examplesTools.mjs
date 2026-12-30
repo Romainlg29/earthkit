@@ -2,7 +2,7 @@
 import { writeFileSync } from 'node:fs'
 
 import { galleryExample } from './examples.mjs'
-import { BASE, OUT, analyse, collectErrors, idleAfterTiles, open, results, session } from './harness.mjs'
+import { BASE, OUT, analyse, collectErrors, open, results, session } from './harness.mjs'
 
 // The street map (beige) before the line, the fixture imagery (green checker) after it: green per band of the screen.
 const greenShares = async (page, idle, bands) => {
@@ -320,15 +320,23 @@ export const bottomSheetExample = async () => {
   const page = await context.newPage()
   const errors = collectErrors(page)
 
+  // The map draws nothing: on a software GPU its frames take seconds, and the sheet needs none of them
+  await page.addInitScript(() => {
+    window.nextFrame = window.requestAnimationFrame.bind(window)
+    window.requestAnimationFrame = () => 0
+  })
   await page.goto(`${BASE}/?fixtures&atmosphere=0&example=earth`)
   await page.waitForSelector('.example-card')
-  await idleAfterTiles(page)()
   const cdp = await context.newCDPSession(page)
   const touch = (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points })
   const read = () =>
     page.evaluate(async () => {
       // A slow frame would show the scroll as it was: read after two new ones
-      for (let frame = 0; frame < 2; frame++) await new Promise(resolve => requestAnimationFrame(resolve))
+      for (let frame = 0; frame < 2; frame++) {
+        await new Promise(resolve => {
+          window.nextFrame(resolve)
+        })
+      }
 
       return {
         cardTop: Math.round(document.querySelector('.example-card').getBoundingClientRect().top),
