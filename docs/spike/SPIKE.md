@@ -2992,6 +2992,32 @@ That alone changed nothing measurable: the imagery overlays also split a loaded 
 after the job's first `await`, where the queue does not see it. Once the first view has loaded `TileSplitQueue` keeps those
 for the next frames, 4 ms each and one tile at least; the tile is drawn whole meanwhile.
 
+### Tile splitting: cutting only what a split crosses
+
+A CPU profile on an M4 (dev build, panning the weather example) put 3DTilesRenderer's `GeometryClipper` at 11.2 ms a frame
+under `TileSplitQueue.run` (1.4 ms in the terrain example): one split always runs, and one alone was over the 4 ms budget.
+For each of the four children it ran every triangle through its general clip: three split callbacks per triangle and split,
+three small arrays per cut, a string hash per vertex, every value pushed to a plain array. `splitTileForImagery` is a copy
+of its `expandVirtualChildren` (0.5.4) with `TileSplitClipper` in place of the clipper:
+
+- Each vertex's split values are taken once per tile for the four children, with the callback's arithmetic in its order.
+- A triangle on one side of every split is copied (its vertices shared) or dropped; only those a split crosses are cut, with
+  upstream's own `splitTriangle`. A triangle a split crosses is dropped at once when a later split leaves all of it more than
+  1 mm on the far side, where upstream cuts it and drops the pieces.
+- Cut vertices are merged by upstream's rule (every attribute rounded to 1e-5), keyed by integers instead of a string.
+- The material clone upstream's `constructMesh` made per child, and threw away, is gone (each about 30 µs for a node
+  material); the child's own clone stays.
+
+The children are the same to the last bit: indices, every attribute, bounding volumes, errors (`tileSplitClipper.test.ts`, on
+grids and on the playground's quantized-mesh tiles with skirts, and along splits through vertices). Upstream's private keys
+on split tiles are module symbols, read once off a one-triangle tile it splits (`findSplitKeys`); without them upstream splits.
+
+Medians of one split in Node on the cloud VM (noisy: rounds vary by a third), upstream then ours: a 32 × 32 grid 10.0 to 12.7 ms
+and 1.2 to 2.3 ms, 64 × 64 (a raster DEM tile's size) 35 to 42 ms and 3.2 to 4.5 ms, a quantized-mesh fixture tile of 2,304
+triangles 10.5 to 16.7 ms and 1.4 to 2.6 ms: 5 to 11 times faster. What is left: about 60% clipping, a fifth the children's
+regions (upstream's `getMeshesCartographicRange`, one ellipsoid conversion per vertex: caching it per source vertex saved
+nothing, each vertex being in one child), the rest cloning and bounds. Not measured in a browser yet.
+
 ### Frame cost: where it goes, and what the scene pass leaves behind
 
 Measured on a Mac mini (M4, Chrome, 2880×1800) with the Metal tools: fragment work is nearly the whole frame, vertex work

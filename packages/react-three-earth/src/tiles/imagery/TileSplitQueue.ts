@@ -4,9 +4,10 @@ import type { Object3D } from 'three'
 const SPLIT_BUDGET_MILLISECONDS = 4
 
 /**
- * Tiles waiting to be split for their imagery's detail. 3DTilesRenderer cuts each into four as it finishes loading, about
- * 6 ms of main thread on a desktop, so tiles that finished together dropped frames as the camera turned. Once `defer` was
- * called they wait here, drawn whole, and split a few milliseconds a frame: one always does, so a slow device keeps up.
+ * Tiles waiting to be split for their imagery's detail. 3DTilesRenderer cuts each into four as it finishes loading (its own
+ * clipper took about 6 ms of main thread on a desktop; `TileSplitClipper` 5 to 11 times less), so tiles that finished together
+ * dropped frames as the camera turned. Once `defer` was called they wait here, drawn whole, and split a few milliseconds a
+ * frame: one always does, so a slow device keeps up.
  *
  * @internal
  */
