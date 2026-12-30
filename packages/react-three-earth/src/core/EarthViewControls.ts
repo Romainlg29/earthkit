@@ -59,6 +59,8 @@ export class EarthViewControls<Globe extends CameraController = GlobeController,
   protected domElement: HTMLElement | null = null
   /** Where the last press on the map started, in client pixels: a drag farther than a tap from it ends a follow. */
   protected pressPosition: { xPixels: number; yPixels: number } | null = null
+  /** Whether a pointer is down on the map, so moves anywhere on the window ask for frames. */
+  protected pointerPressed = false
   /** The element's accessibility attributes before `attach`, put back by `detach`. */
   protected savedAttributes = new Map<string, string | null>()
 
@@ -109,6 +111,12 @@ export class EarthViewControls<Globe extends CameraController = GlobeController,
     // On the window, as the controllers follow a drag that leaves the element.
     window.addEventListener('pointermove', this.handlePointerMove)
     window.addEventListener('pointerup', this.handlePointerUp)
+    window.addEventListener('pointercancel', this.handlePointerUp)
+    // Input moves the camera in the next frame, which `frameloop="demand"` draws only when asked for.
+    domElement.addEventListener('pointermove', this.handleHover, { passive: true })
+    domElement.addEventListener('wheel', this.handleInput, { capture: true, passive: true })
+    domElement.addEventListener('keydown', this.handleInput, { capture: true })
+    domElement.addEventListener('touchmove', this.handleInput, { capture: true, passive: true })
     // First, so the gestures see each touch before the controllers do.
     this.touchGestures.attach(domElement)
     this.globe.attach(domElement)
@@ -126,9 +134,15 @@ export class EarthViewControls<Globe extends CameraController = GlobeController,
       this.domElement.removeEventListener('pointerdown', this.handlePointerDown, { capture: true })
       window.removeEventListener('pointermove', this.handlePointerMove)
       window.removeEventListener('pointerup', this.handlePointerUp)
+      this.domElement.removeEventListener('pointermove', this.handleHover)
+      window.removeEventListener('pointercancel', this.handlePointerUp)
+      this.domElement.removeEventListener('wheel', this.handleInput, { capture: true })
+      this.domElement.removeEventListener('keydown', this.handleInput, { capture: true })
+      this.domElement.removeEventListener('touchmove', this.handleInput, { capture: true })
     }
 
     this.pressPosition = null
+    this.pointerPressed = false
     this.touchGestures.detach()
     // In the reverse order of `attach`, so the element's own `touch-action` is the one put back last.
     this.flatMap.detach()
@@ -152,11 +166,27 @@ export class EarthViewControls<Globe extends CameraController = GlobeController,
 
   protected readonly handlePointerDown = (event: { clientX: number; clientY: number }): void => {
     this.pressPosition = { xPixels: event.clientX, yPixels: event.clientY }
+    this.pointerPressed = true
+    this.earth.requestFrame()
+  }
+
+  /** Asks for a frame on input over the map, so the controllers move the camera with `frameloop="demand"` too. */
+  protected readonly handleInput = (): void => {
+    this.earth.requestFrame()
+  }
+
+  /** A move with a button held asks for a frame; a hover does not, so a still map under the pointer draws nothing. */
+  protected readonly handleHover = (event: { buttons: number }): void => {
+    if (event.buttons !== 0) this.earth.requestFrame()
   }
 
   /** A mouse or one-finger drag that pans the map ends a follow; a tap, a double tap, a zoom or a turn does not. */
-  protected readonly handlePointerMove = (event: { clientX: number; clientY: number }): void => {
+  protected readonly handlePointerMove = (event: { clientX: number; clientY: number; buttons: number }): void => {
     const press = this.pressPosition
+
+    // A drag that left the element still moves the camera; a release outside it (no pointerup here) ends the press.
+    if (event.buttons === 0) this.pointerPressed = false
+    else if (this.pointerPressed) this.earth.requestFrame()
 
     if (press === null || this.earth.camera.trackingMode !== 'follow') return
 
@@ -169,6 +199,9 @@ export class EarthViewControls<Globe extends CameraController = GlobeController,
   }
 
   protected readonly handlePointerUp = (): void => {
+    if (this.pointerPressed) this.earth.requestFrame()
+
+    this.pointerPressed = false
     this.pressPosition = null
   }
 

@@ -1,6 +1,6 @@
 import { HalfFloatType, RenderTarget, RGBAFormat, Vector3, type Camera, type Texture } from 'three'
 import { clamp, float, floor, Fn, fract, max, min, mix, mrt, screenUV, select, sqrt, struct, texture, uniform, vec2, vec3, vec4 } from 'three/tsl'
-import { NodeMaterial, QuadMesh, type Node, type Renderer, type UniformNode } from 'three/webgpu'
+import { NodeMaterial, QuadMesh, VarNode, type Node, type Renderer, type UniformNode } from 'three/webgpu'
 
 import { createScreenCameraNodes, screenViewDirection, viewToWorldDirection } from '../core/screenNodes.js'
 import type { AerialPerspectiveNodes, AtmosphereCameraNodes, AtmosphereContext } from './AtmosphereContext.js'
@@ -156,8 +156,10 @@ export class AerialPerspectiveVolume {
       const between = this.context.getAerialPerspective(this.cameraNodes, worldDirection, distance)
 
       return AerialPerspectiveStruct(between.radiance, between.transmittance)
-    })() as unknown as { toVar(name: string): { get(member: 'radiance' | 'transmittance'): Node<'vec3'> } }
-    const between = evaluation.toVar('aerialPerspective')
+    })()
+    // Not `toVar`: it adds itself to the current TSL stack, which is the composite's while it builds this volume, and
+    // the composite then ran the whole fill per pixel and discarded it (docs/spike/SPIKE.md, "Atmosphere composite cost").
+    const between = new VarNode(evaluation, 'aerialPerspective') as unknown as { get(member: 'radiance' | 'transmittance'): Node<'vec3'> }
     const material = new NodeMaterial()
 
     material.name = 'Aerial perspective volume'

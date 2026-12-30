@@ -1,12 +1,15 @@
-import { DirectionalLight, type Material } from 'three'
+import { DirectionalLight, InterpolationSamplingMode, InterpolationSamplingType, type Material } from 'three'
 import {
   cameraViewMatrix,
   cameraWorldMatrix,
   dot,
+  exp2,
   float,
   Fn,
   If,
+  log2,
   luminance,
+  max,
   mix,
   normalView,
   normalWorld,
@@ -15,6 +18,8 @@ import {
   roughness,
   select,
   smoothstep,
+  varying,
+  varyingProperty,
   vec3,
   vec4,
 } from 'three/tsl'
@@ -110,10 +115,13 @@ export class AtmosphereLightNode extends AnalyticLightNode<AtmosphereLight> {
     // from the 64-bit model-view matrix), rotated to world axes and added to the camera's ECEF position.
     const offsetWorld = cameraWorldMatrix.mul(vec4(positionView, 0)).xyz
     const positionKilometers = this.camera.positionKilometers.add(offsetWorld.div(LENGTH_UNIT_METERS)).toConst()
-    const { sun, sky: ambient, moon } = context.getSunAndSkyIlluminance(positionKilometers, normalWorld)
+    // What depends on the point alone changes over kilometres: looked up per vertex, the sky tilted by the normal per pixel.
+    const { sun, moon, skyFacingUp, altitudeKilometers } = lightsPerPixel.has(builder.material)
+      ? getIlluminancePerPixel(context, positionKilometers)
+      : getIlluminancePerVertex(context, positionKilometers, `${light.id}`)
+    const ambient = context.getSkyIlluminanceOnNormal(skyFacingUp, context.ellipsoidNormal(positionKilometers), normalWorld)
     // What stands between the fragment and the sun (`earth.sunShadows`: clouds) dims the direct light only. Read from the
     // atmosphere's sun shadow map, the same in every lit shader whatever the shadows: registering one recompiles nothing.
-    const altitudeKilometers = context.toAtmosphereFrame(positionKilometers).length().sub(context.model.bottomRadiusKilometers)
     const direct = sun
       .mul(context.sunShadowMap.transmittance(positionKilometers, altitudeKilometers))
       .mul(context.objectShadows.transmittance(positionView, normalView))
@@ -144,6 +152,90 @@ export class AtmosphereLightNode extends AnalyticLightNode<AtmosphereLight> {
       lightColor: direct.add(moon).mul(this.colorNode),
     }
   }
+}
+
+/**
+ * What `getIlluminancePerVertex` gives: `AtmosphereContext.getIlluminanceFacingUp`'s light, the sun and the sky interpolated
+ * from the vertices in two of the shader's 15 (WebGL 2) or 16 (WebGPU) interpolants, the Moon per pixel.
+ */
+interface IlluminancePerVertex {
+  sun: Node<'vec3'>
+  moon: Node<'vec3'>
+  skyFacingUp: Node<'vec3'>
+  /** The altitude over the ground, kilometres, for the sun shadow map. */
+  altitudeKilometers: Node<'float'>
+}
+
+/** The least sunlight interpolated in log space: far under the faintest moonlight drawn, far above float32's smallest number. */
+const LEAST_LOGARITHM_SUNLIGHT = 2 ** -60
+
+/**
+ * The light at a surface's points that does not depend on its normal, looked up in the vertex stage and read per pixel.
+ * The sunlight is interpolated as a logarithm (the air's transmittance is exponential: a low sun reddens between vertices
+ * kilometres apart), at the centroid (extrapolated past a silhouette, its exponential would flare). One function in the
+ * vertex stage, whose own stack keeps the lookups' constants out of the fragment shader (`toConst` adds to the current stack).
+ * Details: docs/spike/SPIKE.md, "Atmosphere light per vertex".
+ *
+ * @param key Makes the varyings' names unique to one light.
+ *
+ * @internal
+ */
+export const getIlluminancePerVertex = (context: AtmosphereContext, positionKilometers: Node<'vec3'>, key: string): IlluminancePerVertex => {
+  const skyFacingUp = varyingProperty('vec3', `v_atmosphereSky${key}`)
+  // The sun carries the other varyings: every lit shader reads it, so the function always reaches the vertex stage. The
+  // altitude rides in its fourth component: a varying takes a whole vec4 slot whatever its size.
+  const logarithmSunAndAltitude = varying(
+    Fn(() => {
+      const facingUp = context.getIlluminanceFacingUp(positionKilometers)
+      const altitude = context.toAtmosphereFrame(positionKilometers).length().sub(context.model.bottomRadiusKilometers)
+
+      skyFacingUp.assign(facingUp.skyFacingUp)
+
+      return vec4(log2(max(facingUp.sun, LEAST_LOGARITHM_SUNLIGHT)), altitude)
+    })(),
+  ).setInterpolation(InterpolationSamplingType.PERSPECTIVE, InterpolationSamplingMode.CENTROID) as unknown as Node<'vec4'>
+
+  // The Moon per pixel, in a uniform branch skipped while its light is off: a third varying overflowed instanced materials.
+  const moon = context.getMoonIlluminance(positionKilometers)
+
+  return { sun: exp2(logarithmSunAndAltitude.xyz), moon, skyFacingUp, altitudeKilometers: logarithmSunAndAltitude.w } as unknown as IlluminancePerVertex
+}
+
+/** The light of `getIlluminancePerVertex`, looked up per pixel, for a material marked by `lightWithAtmospherePerPixel`. */
+const getIlluminancePerPixel = (context: AtmosphereContext, positionKilometers: Node<'vec3'>): IlluminancePerVertex => {
+  const { sun, moon, skyFacingUp } = context.getIlluminanceFacingUp(positionKilometers)
+  const altitudeKilometers = context.toAtmosphereFrame(positionKilometers).length().sub(context.model.bottomRadiusKilometers)
+
+  return { sun, moon, skyFacingUp, altitudeKilometers } as unknown as IlluminancePerVertex
+}
+
+/** The materials `lightWithAtmospherePerPixel` marked. */
+const lightsPerPixel = new WeakSet<object>()
+
+/**
+ * Has `AtmosphereLight` look its light up per pixel on `material`, instead of per vertex through two interpolants: for a
+ * material whose own varyings leave fewer than two of the 15 (WebGL 2) or 16 (WebGPU) a shader has, which then fails to
+ * compile ("location too large"). Costs the six transmittance and irradiance lookups per pixel. Mark before the first
+ * render; a clone is not marked.
+ *
+ * @example
+ * ```ts
+ * import { lightWithAtmospherePerPixel } from '@earthkit/globe/nodes'
+ * import { MeshStandardNodeMaterial } from 'three/webgpu'
+ *
+ * const impostors = lightWithAtmospherePerPixel(new MeshStandardNodeMaterial())
+ * ```
+ */
+export const lightWithAtmospherePerPixel = <MaterialType extends Material>(material: MaterialType): MaterialType => {
+  if (lightsPerPixel.has(material)) return material
+
+  lightsPerPixel.add(material)
+  // In the program's key: else a marked and an unmarked material with the same nodes share whichever program built first.
+  const readKey = material.customProgramCacheKey.bind(material)
+
+  material.customProgramCacheKey = () => `${readKey()}|atmosphereLightPerPixel`
+
+  return material
 }
 
 /**

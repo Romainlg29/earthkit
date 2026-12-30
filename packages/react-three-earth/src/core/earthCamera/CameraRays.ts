@@ -5,7 +5,7 @@ import { mercatorScaleFactor, WEB_MERCATOR_HALF_EXTENT_METERS } from '../../view
 import type { Earth } from '../Earth.js'
 import type { EarthCamera } from '../EarthCamera.js'
 import type { ElevatedTuple, GroundedTuple } from '../geographicTuple.js'
-import { wrapLongitudeDegrees, type ScreenPosition } from '../projection.js'
+import { intersectEllipsoid, wrapLongitudeDegrees, type ScreenPosition } from '../projection.js'
 import type { Terrain } from '../Terrain.js'
 import type { EarthTilesets } from '../tileset/EarthTilesets.js'
 
@@ -76,7 +76,7 @@ export class CameraRays {
       return point === null ? null : this.flatToPosition(point)
     }
 
-    const point = this.intersectTerrain(ray, surfacePoint) ?? (WGS84_ELLIPSOID.intersectRay(ray, surfacePoint) as Vector3 | null)
+    const point = this.intersectTerrain(ray, surfacePoint) ?? intersectEllipsoid(ray, surfacePoint)
 
     if (point === null) return null
 
@@ -159,7 +159,7 @@ export class CameraRays {
       return [MathUtils.radToDeg(longitudeRadians), MathUtils.radToDeg(latitudeRadians)]
     }
 
-    if (WGS84_ELLIPSOID.intersectRay(ray, surfacePoint) === null) return null
+    if (intersectEllipsoid(ray, surfacePoint) === null) return null
 
     WGS84_ELLIPSOID.getPositionToCartographic(surfacePoint, cartographic)
 

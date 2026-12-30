@@ -121,6 +121,8 @@ export class Earth extends Group<EarthEventMap> {
 
   /** Main-thread time of the last `update()`, in milliseconds. */
   lastUpdateMilliseconds = 0
+  /** Seconds since the previous `update()` if that one asked for this frame (returned true), else NaN: the gap was a pause. */
+  frameIntervalSeconds = Number.NaN
   /** The installed plugins, in install order. Add and remove them with `addPlugin` and `removePlugin`. */
   readonly plugins: PluginManager = new PluginManager(this)
   /** Custom style layer types plugins registered (`context.registerStyleLayerType`), drawn by map style sources. */
@@ -163,6 +165,7 @@ export class Earth extends Group<EarthEventMap> {
   protected readonly attributions = new EarthAttributions(() => this.dispatchEvent({ type: 'attributionchange' }))
   /** `performance.now()` at the last `update()`, for the morph's clock. NaN before the first: a field that only holds numbers is not boxed. */
   protected lastUpdateTimestamp = Number.NaN
+  protected askedForNextFrame = false
   /** The ellipsoid view `updateSymbols` read in this update, for `sampleView` (null outside an update, or when it read none). */
   protected frameEllipsoidView: MapView | null = null
   /** Whether the camera moved while nobody listened to `viewStore`. */
@@ -456,6 +459,7 @@ export class Earth extends Group<EarthEventMap> {
     const now = performance.now()
     const delta = deltaSeconds ?? (Number.isNaN(this.lastUpdateTimestamp) ? 0 : (now - this.lastUpdateTimestamp) / 1000)
 
+    this.frameIntervalSeconds = this.askedForNextFrame ? (now - this.lastUpdateTimestamp) / 1000 : Number.NaN
     this.lastUpdateTimestamp = now
     this.frameEllipsoidView = null
     this.prepareFrame(camera, renderer)
@@ -487,7 +491,8 @@ export class Earth extends Group<EarthEventMap> {
     this.lastUpdateMilliseconds = performance.now() - now
 
     // After a move, one more frame tells whether the camera stopped (`moveend`).
-    return morphing || this.view.transitioning || cameraMoved || animating || pluginsNeedFrame || symbolsNeedFrame || atmosphereNeedsFrame
+    return (this.askedForNextFrame =
+      morphing || this.view.transitioning || cameraMoved || animating || pluginsNeedFrame || symbolsNeedFrame || atmosphereNeedsFrame)
   }
 
   /** Keeps the camera within its limits: after the animation and the controls (which ran before this update), so every move does. */
@@ -535,12 +540,9 @@ export class Earth extends Group<EarthEventMap> {
 
     if (terrain === null || (!terrain.hasScreenSymbols && !terrain.hasExtrusions) || !this.camera.ready) return false
 
-    const view = this.camera.readEllipsoidView()
-
     // The camera does not move for the rest of this update: `sampleView` reads this view too.
-    this.frameEllipsoidView = view
-
-    this.symbolsFrame.setCamera(camera, view)
+    this.frameEllipsoidView = this.camera.readEllipsoidView()
+    this.symbolsFrame.setCamera(camera, this.frameEllipsoidView)
     this.symbolsFrame.setTime(deltaSeconds, timeMilliseconds)
 
     return this.symbolsFrame.update(terrain, this.atmosphere?.sunDirectionECEF ?? null)
