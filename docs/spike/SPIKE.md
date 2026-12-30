@@ -3133,8 +3133,8 @@ composite compiles (it then draws twice). A window of 60 frames is judged by the
 refresh, the shortest tenth-fastest interval seen, and not under 1/60 s) for two windows tries one step finer, judged on 30
 frames; a failed try waits 20 windows, then twice as long each time (up to 640). A scale a try reached is averaged over 5
 windows: past 1.05 times the refresh (or 1/60 s, if longer), about 55 frames per second as each window leaves its slowest
-frames out, it steps back as a failed try, and a step down from it just past the slow line counts as one too; after 20 quick
-windows in a row it counts as settled. Before this, on the Mac mini (Earth at Retina), a try of full resolution measured
+frames out, it steps back as a failed try, and a step down from it just past the slow line counts as one too; after 20
+windows in a row that are not slow it counts as settled. Before this, on the Mac mini (Earth at Retina), a try of full resolution measured
 18.7 ms and was kept under the 1/50 s slow line, holding 54 frames per second instead of 0.85's 60. A scale reached by a
 descent, or settled, is still judged only by the slow line, so a scene at full resolution at 54 frames per second is never
 compared with 0.85. A descent whose lowest step is not 15 % quicker than where it started is not the GPU's: it goes back
