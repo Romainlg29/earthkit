@@ -288,6 +288,9 @@ export class EarthCamera {
     this.tracker.end()
   }
 
+  /** True while the camera controls hold a press, so `moveend` waits for its release. Written by `EarthViewControls`. */
+  pressHeld = false
+
   /**
    * What the controls call on user input (`<EarthControls>` and `EarthViewControls` do it for you): stops a running
    * animation and an `orbit`. A `follow` keeps going while the user zooms, turns and tilts around the target, and

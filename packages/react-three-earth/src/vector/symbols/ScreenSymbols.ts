@@ -1,3 +1,4 @@
+import { releaseRenderObjects } from '../../core/releaseRenderObjects.js'
 import { Group, Matrix4, Vector2, type Mesh } from 'three'
 import type { MeshBasicNodeMaterial } from 'three/webgpu'
 
@@ -567,6 +568,7 @@ export class ScreenSymbols {
     if (tile.mesh !== null) {
       this.object.remove(tile.mesh)
       tile.mesh.geometry.dispose()
+      releaseRenderObjects(tile.mesh)
       tile.mesh = null
     }
 

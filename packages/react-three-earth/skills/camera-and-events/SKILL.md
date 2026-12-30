@@ -354,7 +354,7 @@ The camera and loading events fire from `earth.update`, at most once per frame e
 | `zoomstart` / `zoom` / `zoomend` | the scale at the centre (ground metres per pixel) changes, or stops |
 | `rotatestart` / `rotate` / `rotateend` | the heading changes, or stops |
 | `pitchstart` / `pitch` / `pitchend` | the pitch changes, or stops |
-| `moveend` | the first frame it holds still |
+| `moveend` | the first frame it holds still; for a drag or a pinch, its release (a pause ends neither it nor `zoomend`, `rotateend`, `pitchend`) |
 | `load` | once, the first time the Earth is idle |
 | `idle` | camera still, no morph, no terrain or imagery loading or waiting, atmosphere generated (or failed), no plugin loading, no shader compiling in the background |
 | `update` | the end of every `earth.update`: camera, morph and tiles are final for the frame about to draw. Anchored elements place themselves here; see `anchors` |

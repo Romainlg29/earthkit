@@ -1,3 +1,4 @@
+import { releaseRenderObjects } from '../core/releaseRenderObjects.js'
 import {
   BufferAttribute,
   BufferGeometry,
@@ -487,6 +488,16 @@ export class BucketMeshes {
 
   dispose(): void {
     for (const geometry of this.geometries) geometry.dispose()
+
+    for (const { mesh } of this.shapes) releaseRenderObjects(mesh)
+
+    for (const { mesh } of this.custom) releaseRenderObjects(mesh)
+
+    if (this.text !== null) releaseRenderObjects(this.text)
+
+    for (const copies of this.copies.values()) for (const copy of copies) releaseRenderObjects(copy)
+
+    this.copies.clear()
   }
 }
 

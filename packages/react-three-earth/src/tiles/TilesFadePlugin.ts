@@ -17,6 +17,11 @@ interface UpdateDispatcher {
   removeEventListener(type: 'update-after', listener: () => void): void
 }
 
+interface DisposeDispatcher {
+  addEventListener(type: 'dispose-model', listener: (event: { tile: Tile }) => void): void
+  removeEventListener(type: 'dispose-model', listener: (event: { tile: Tile }) => void): void
+}
+
 /** The plugin hooks 3DTilesRenderer's fade implements and leaves out of its types. */
 const inherited = TilesFadePluginBase.prototype as unknown as {
   init(tiles: TilesRenderer): void
@@ -44,6 +49,11 @@ export class TilesFadePlugin extends TilesFadePluginBase {
   declare tiles: TilesRenderer | null
   protected warmUps: FadeWarmUps | null = null
   protected updateListener: (() => void) | null = null
+  declare protected _quickFadeTiles: Set<Tile>
+  /** Forgets an unloaded tile that upstream kept to finish its fade quickly: it never shows again, so it leaked (3 MB a minute in weather). */
+  protected readonly forgetDisposedTile = ({ tile }: { tile: Tile }): void => {
+    this._quickFadeTiles.delete(tile)
+  }
 
   constructor(...args: ConstructorParameters<typeof TilesFadePluginBase>) {
     super(...args)
@@ -57,6 +67,7 @@ export class TilesFadePlugin extends TilesFadePluginBase {
     this.warmUps = warmUps
     this.updateListener = () => warmUps.update()
     ;(tiles as unknown as UpdateDispatcher).addEventListener('update-after', this.updateListener)
+    ;(tiles as unknown as DisposeDispatcher).addEventListener('dispose-model', this.forgetDisposedTile)
   }
 
   /** 3DTilesRenderer calls it as a tile shows or hides: true keeps the tile drawn while it fades. */
@@ -83,6 +94,8 @@ export class TilesFadePlugin extends TilesFadePluginBase {
 
   dispose(): void {
     if (this.updateListener !== null) (this.tiles as unknown as UpdateDispatcher).removeEventListener('update-after', this.updateListener)
+
+    ;(this.tiles as unknown as DisposeDispatcher | null)?.removeEventListener('dispose-model', this.forgetDisposedTile)
 
     this.warmUps?.dispose()
     this.warmUps = null

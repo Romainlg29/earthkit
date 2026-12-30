@@ -386,3 +386,22 @@ describe('the fade of tiles, changes and exceptions', () => {
     expect(() => tiles.emit('update-after')).not.toThrow()
   })
 })
+
+describe('the tiles a fade finishes quickly', () => {
+  it('forgets a tile once it unloads, so it is not kept for good', () => {
+    const { tiles, plugin, load } = setUp()
+    const parent = load(new Mesh())
+    const child = load(new Mesh())
+
+    ;(child as unknown as { parent: Tile }).parent = parent
+    tiles.visibleTiles.add(child)
+    const quick = (plugin as unknown as { _quickFadeTiles: Set<Tile> })._quickFadeTiles
+
+    tiles.emit('dispose-model', { tile: child, scene: (child as unknown as { engineData: { scene: Object3D } }).engineData.scene })
+    expect(quick.has(parent)).toBe(true)
+
+    tiles.emit('dispose-model', { tile: parent, scene: (parent as unknown as { engineData: { scene: Object3D } }).engineData.scene })
+    expect(quick.has(parent)).toBe(false)
+    plugin.dispose()
+  })
+})
