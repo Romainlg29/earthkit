@@ -109,8 +109,9 @@ On a phone or an integrated GPU (Intel Iris Xe) the scene pass and the composite
 on `<RenderPipeline>` (`resolutionScale: 'auto'` on `EarthRenderPipeline`) measures the frames the earth asked for (a camera
 move, an animation; not pauses, not before the first view loads, not while shaders compile) a second at a time and steps
 through `AUTO_RESOLUTION_SCALES` (1, 0.85, 0.7, 0.6) while they are slower than 50 per second, trying a step finer once they
-are quick again (waiting longer after each try that fails). When the lowest scale shortened nothing (the main thread or a
-30 Hz display sets the frame rate), it goes back to full resolution and stays. A change resizes render targets only, never a
+are quick again and keeping it only while it holds about 55 per second (waiting longer after each try that fails). When
+the lowest scale shortened nothing (the main thread or a 30 Hz display sets the frame rate), it goes back to full
+resolution and stays. A change resizes render targets only, never a
 shader. The console tells of each step. Clouds keep their own `quality: 'auto'` on top of it. A number fixes the scale.
 
 ```tsx
