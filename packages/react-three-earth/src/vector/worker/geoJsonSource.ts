@@ -28,6 +28,8 @@ import {
   type TileEntry,
 } from './geoJsonTiles.js'
 import type { MercatorRectangle } from './rectangles.js'
+import { TableClusters, type ClusterSettings } from './table/tableClusters.js'
+import type { TableRowsOptions } from './table/tableRows.js'
 import { TableSource } from './table/tableSource.js'
 import type { VectorTileLike, VectorTileProvider, VectorTileProviderFactory } from './tileProviders.js'
 import { resolveUrl, type FetcherContext } from './tileSources.js'
@@ -78,10 +80,10 @@ export class GeoJsonTileSource implements VectorTileProvider {
   ready: Promise<void> = Promise.resolve()
   protected readonly options: ResolvedOptions
   /**
-   * Data given as a `ShapeTable`, cut from its arrays (`features`, `base` and the overlay stay empty then). Clustering,
-   * line metrics and `updateData` rebuild it into features and take the paths below.
+   * Data given as a `ShapeTable`, cut or clustered from its arrays (`features` and the indexes below stay empty then).
+   * `updateData` rebuilds it into features and takes the paths below.
    */
-  protected table: TableSource | null = null
+  protected table: TableSource | TableClusters | null = null
   /** Every feature of the data, before the source `filter`. */
   protected features: Feature[] = []
   /** Clustered points: supercluster over every point, made again on each change (points cluster fast). */
@@ -154,7 +156,6 @@ export class GeoJsonTileSource implements VectorTileProvider {
       const table = shapeTableOf(loaded)
 
       if (table === null) this.buildIndex(toFeatures(loaded as GeoJSON))
-      else if (this.options.cluster || this.options.lineMetrics) this.buildIndex(toFeatures(toGeoJsonData(table)))
       else this.useTable(table)
 
       // The old and the new data, one box each: clusters never leave the box of their points.
@@ -172,21 +173,26 @@ export class GeoJsonTileSource implements VectorTileProvider {
   }
 
   protected useTable(table: ShapeTable): void {
-    const { bufferPixels, tolerancePixels, maximumZoom, promoteId, generateId } = this.options
-    const source = new TableSource(table, {
+    const { promoteId, generateId } = this.options
+    const rows: TableRowsOptions = { layerName: GEOJSON_LAYER, promoteId, generateId, filter: this.filter, filterExpression: this.options.filter }
+    // Built before anything is forgotten: data that cannot be read changes nothing
+    const index = this.options.cluster ? new TableClusters(table, { ...rows, ...this.clusterSettings() }) : this.cutTable(table, rows)
+
+    this.reset([])
+    this.table = index
+  }
+
+  protected cutTable(table: ShapeTable, rows: TableRowsOptions): TableSource {
+    const { bufferPixels, tolerancePixels, maximumZoom, lineMetrics } = this.options
+
+    return new TableSource(table, {
+      ...rows,
       extent: TILE_EXTENT,
       buffer: bufferPixels * UNITS_PER_PIXEL,
       tolerance: tolerancePixels * UNITS_PER_PIXEL,
       maximumZoom,
-      promoteId,
-      generateId,
-      filter: this.filter,
-      filterExpression: this.options.filter,
-      layerName: GEOJSON_LAYER,
+      lineMetrics,
     })
-
-    this.reset([])
-    this.table = source
   }
 
   /**
@@ -317,7 +323,7 @@ export class GeoJsonTileSource implements VectorTileProvider {
     this.hiddenTileIds = this.tileIdsOf(next)
     if (changed.size === 0) return { rectangles: [], marginTiles: this.marginTiles }
 
-    if (this.options.cluster) return { rectangles: boxOf(this.drawnFeatures(this.features)), marginTiles: this.marginTiles }
+    if (this.options.cluster) return { rectangles: this.dataRectangles(), marginTiles: this.marginTiles }
 
     if (this.table !== null) return { rectangles: featureRectangles(this.table.featuresToggled(previous, next)), marginTiles: this.marginTiles }
 
@@ -437,7 +443,7 @@ export class GeoJsonTileSource implements VectorTileProvider {
   /** Answers a cluster query (`getClusterExpansionZoom`, `getClusterChildren`, `getClusterLeaves`). */
   async query(query: GeoJsonSourceQuery): Promise<unknown> {
     await this.ready
-    const clusters = this.clusters
+    const clusters = this.table instanceof TableClusters ? this.table : this.clusters
 
     if (clusters === null) {
       throw new Error(`GeoJsonSource: source "${this.sourceId}" does not cluster its points; set \`cluster: true\` on it to query clusters.`)
@@ -516,18 +522,30 @@ export class GeoJsonTileSource implements VectorTileProvider {
   }
 
   protected clusterIndex(drawn: readonly Feature[]): Supercluster {
-    const options = this.options
     const points = drawn.flatMap(feature => clusterablePoints(feature))
+    const { supercluster, map } = this.clusterSettings()
 
-    return new Supercluster({
-      minZoom: 0,
-      maxZoom: Math.max(options.clusterMaximumZoom, 0),
-      minPoints: options.clusterMinimumPoints,
-      radius: options.clusterRadiusPixels * UNITS_PER_PIXEL,
-      extent: TILE_EXTENT,
-      generateId: options.generateId,
-      ...(options.clusterProperties !== undefined ? compileClusterProperties(options.clusterProperties, this.sourceId) : {}),
-    }).load(points as never)
+    return new Supercluster({ ...supercluster, ...(map === undefined ? {} : { map }) } as never).load(points as never)
+  }
+
+  /** Supercluster's options from the source's, shared by features and tables. */
+  protected clusterSettings(): ClusterSettings {
+    const options = this.options
+    const properties = options.clusterProperties === undefined ? undefined : compileClusterProperties(options.clusterProperties, this.sourceId)
+
+    return {
+      supercluster: {
+        minZoom: 0,
+        maxZoom: Math.max(options.clusterMaximumZoom, 0),
+        minPoints: options.clusterMinimumPoints,
+        radius: options.clusterRadiusPixels * UNITS_PER_PIXEL,
+        extent: TILE_EXTENT,
+        generateId: options.generateId,
+        ...(properties === undefined ? {} : { reduce: properties.reduce }),
+      },
+      map: properties?.map,
+      mapExpressions: Object.values(options.clusterProperties ?? {}).map(([, map]) => map),
+    }
   }
 
   /** A geojson-vt index over features, with the source's options. */

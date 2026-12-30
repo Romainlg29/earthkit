@@ -4,12 +4,13 @@
  */
 
 import { offsetAt, type ShapeArrays } from '../../shapes/types.js'
+import { boxRuns, LONG_RING_POSITIONS } from './runBoxes.js'
 import { KEEP, simplifyRing } from './simplifyRing.js'
 
 export const POINT = 1
 export const POLYGON = 3
 
-const LINE = 2
+export const LINE = 2
 
 /** The tile type of each table type code. */
 const TILE_TYPES = [0, POINT, LINE, POLYGON, POINT, LINE, POLYGON] as const
@@ -32,6 +33,7 @@ interface StorageOptions {
   buffer: number
   tolerance: number
   maximumZoom: number
+  lineMetrics: boolean
 }
 
 /** geojson-vt's choice: 32-bit integers while the deepest zoom's units fit, else fractions of the world in 64-bit. */
@@ -54,6 +56,10 @@ export interface ProjectedShapes {
   shifts: Uint32Array | null
   /** Per ring, sqrt-linear signed area (polygons) or length (lines), in storage units. */
   ringSizes: Coordinates
+  /** Per ring, a line's length in full, which `ringSizes` cuts off; null without line metrics. */
+  lineLengths: Float64Array | null
+  /** For long rings, a box per run of positions (see `runBoxes`). */
+  runs: Map<number, Coordinates>
   /** The rows with positions, ascending: the items of `boxes`. */
   rows: Uint32Array
   /** Minimum x, minimum y, maximum x, maximum y per item. */
@@ -75,7 +81,7 @@ export const tileTypeOf = (table: ShapeArrays, row: number): number => TILE_TYPE
 const ringStart = (table: ShapeArrays, part: number): number => offsetAt(table.partOffsets, part)
 
 /** The first position of a row, or one past the last row's. */
-const positionStart = (table: ShapeArrays, row: number): number => offsetAt(table.ringOffsets, ringStart(table, offsetAt(table.featureOffsets, row)))
+export const positionStart = (table: ShapeArrays, row: number): number => offsetAt(table.ringOffsets, ringStart(table, offsetAt(table.featureOffsets, row)))
 
 /** How many positions a row has. */
 const positionsOf = (table: ShapeArrays, row: number): number => positionStart(table, row + 1) - positionStart(table, row)
@@ -170,11 +176,18 @@ class Projector {
       size = -size
     }
 
+    if (type === LINE && this.shapes.lineLengths !== null) this.shapes.lineLengths[ring] = size
+
     ringSizes[ring] = type === POLYGON ? Math.sign(size) * Math.min(Math.sqrt(Math.abs(size)), KEEP) : Math.min(size, KEEP)
     largest[this.item] = Math.max(largest[this.item]!, Math.abs(ringSizes[ring]!))
     coordinates[start * 3 + 2] = KEEP
     simplifyRing(coordinates, start * 3, (end - 1) * 3, storage.tolerance * storage.tolerance)
     coordinates[(end - 1) * 3 + 2] = KEEP
+
+    // A measured line adds up every segment's length, so it has none to pass over
+    const isMeasured = type === LINE && this.shapes.lineLengths !== null
+
+    if (end - start >= LONG_RING_POSITIONS && !isMeasured) this.shapes.runs.set(ring, boxRuns(coordinates, start, end, storage.Values))
   }
 }
 
@@ -242,6 +255,8 @@ export const projectShapes = (table: ShapeArrays, drawn: Uint32Array | null, opt
     coordinates: new storage.Values(positions * 3),
     shifts,
     ringSizes: new storage.Values(ringCount),
+    lineLengths: options.lineMetrics ? new Float64Array(ringCount) : null,
+    runs: new Map(),
     rows,
     boxes: new storage.Values(items * 4),
     largest: new storage.Values(items),

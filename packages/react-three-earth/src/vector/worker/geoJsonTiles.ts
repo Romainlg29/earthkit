@@ -192,7 +192,7 @@ export class GeoJsonTile implements VectorTileLike {
   }
 }
 
-const toTileFeature = (feature: LegacyFeature, id: unknown): VectorTileFeatureLike => {
+export const toTileFeature = (feature: LegacyFeature, id: unknown): VectorTileFeatureLike => {
   const properties = (feature.tags ?? {}) as Record<string, number | string | boolean>
   const loadGeometry = (): Point[][] =>
     feature.type === 1 ? feature.geometry.map(([x, y]) => [{ x, y }]) : feature.geometry.map(ring => ring.map(([x, y]) => ({ x, y })))
