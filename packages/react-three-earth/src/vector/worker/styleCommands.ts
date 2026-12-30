@@ -98,8 +98,11 @@ const forgetSource = ({ style, rawTiles }: CommandContext, sourceId: string, bat
 
 type GeoJsonCommand = Extract<StyleCommand, { command: 'setGeoJSONSourceData' | 'updateGeoJSONSourceData' | 'setGeoJSONSourceHiddenFeatures' }>
 
-/** `adoptTable` once an update has applied, unless a later one changed the data meanwhile (it adopts itself). */
-const keepOneTable = (document: StyleDocument, sourceId: string, provider: GeoJsonTileSource): (() => void) => {
+/**
+ * `adoptTable` once new data or an update has applied, unless a later one changed the data meanwhile (it adopts itself)
+ * or another provider took the source over (its load would take the adopted table for a removal).
+ */
+const keepOneTable = ({ document, fetchers }: StyleState, sourceId: string, provider: GeoJsonTileSource): (() => void) => {
   const data = (document.sources[sourceId] as { data?: unknown } | undefined)?.data
 
   // Edits change an `EditedTable` in place; any other data is replaced
@@ -109,7 +112,7 @@ const keepOneTable = (document: StyleDocument, sourceId: string, provider: GeoJs
   return () => {
     const current = (document.sources[sourceId] as { data?: unknown } | undefined)?.data
 
-    if (current === data && revisionOf() === revision) adoptTable(document, sourceId, provider)
+    if (fetchers.get(sourceId) === provider && current === data && revisionOf() === revision) adoptTable(document, sourceId, provider)
   }
 }
 
@@ -122,7 +125,7 @@ const changeGeoJson = ({ style, rawTiles }: CommandContext, command: GeoJsonComm
   if (!(provider instanceof GeoJsonTileSource)) return
 
   rawTiles.dropSource(sourceId)
-  const settle = keepOneTable(style.document, sourceId, provider)
+  const settle = command.command === 'setGeoJSONSourceHiddenFeatures' ? null : keepOneTable(style, sourceId, provider)
   const change =
     command.command === 'setGeoJSONSourceData'
       ? provider.setData(command.args[1])
@@ -134,7 +137,7 @@ const changeGeoJson = ({ style, rawTiles }: CommandContext, command: GeoJsonComm
     change.then(
       ({ rectangles, marginTiles }) => {
         batch.areas.push({ sourceId, rectangles, marginTiles })
-        settle()
+        settle?.()
       },
       (error: unknown) => {
         const message = `MapStyleSource: the data of source "${sourceId}" did not change, it keeps the previous data. ${(error as Error).message}`

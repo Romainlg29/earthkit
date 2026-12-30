@@ -31,6 +31,7 @@ import {
   GEOJSON_LAYER,
   GeoJsonTile,
   joinTiles,
+  checkPrecision,
   readData,
   resolveOptions,
   UNITS_PER_PIXEL,
@@ -122,6 +123,7 @@ export class GeoJsonTileSource implements VectorTileProvider {
     source: GeoJsonSourceSpecification,
     protected readonly context: FetcherContext,
   ) {
+    checkPrecision(source.precision, sourceId)
     this.options = resolveOptions(source)
     this.maximumZoom = this.options.maximumZoom
     if (typeof source.attribution === 'string') this.attribution = source.attribution
@@ -157,7 +159,7 @@ export class GeoJsonTileSource implements VectorTileProvider {
    */
   setData(data: GeoJSON | string | ShapeTable): Promise<GeoJsonDataChange> {
     return this.enqueue(async () => {
-      const loaded = await readData(data, this.options.precision, this.sourceId, this.context)
+      const loaded = await readData(data, this.options.precision, this.context)
       const before = this.dataRectangles()
 
       this.load(loaded)
@@ -181,8 +183,8 @@ export class GeoJsonTileSource implements VectorTileProvider {
     return this.edits === null ? (this.table?.table ?? null) : null
   }
 
-  /** A copy of the changes held, when they are over another table than `table`: the data was folded since. */
-  editsSince(table: ShapeTable): EditedTable | null {
+  /** A copy of the changes held, when they are over another table than `table`: one this source made since. */
+  editsSince(table: ShapeTable | null): EditedTable | null {
     return this.edits !== null && this.edits.table !== table ? this.edits.fork() : null
   }
 

@@ -1,10 +1,11 @@
 import type { Feature, FeatureCollection } from 'geojson'
 import { describe, expect, it } from 'vitest'
 
+import { EditedTable } from '../src/vector/shapes/editedTable.js'
 import { ShapeTable } from '../src/vector/ShapeTable.js'
 import { GeoJsonTileSource, type GeoJsonSourceSpecification } from '../src/vector/worker/geoJsonSource.js'
 import type { MapStyleProcessor } from '../src/vector/worker/MapStyleProcessor.js'
-import { createProcessor, point } from './helpers/geojsonFixtures.js'
+import { collection, createProcessor, point } from './helpers/geojsonFixtures.js'
 
 const parcels = (count: number, propertyCount = 3): FeatureCollection => ({
   type: 'FeatureCollection',
@@ -54,6 +55,7 @@ describe('GeoJSON objects a source is given', () => {
     ['1,000 features with few properties', parcels(1000), true],
     ['fewer features', parcels(999), false],
     ['many properties per feature', parcels(1000, 17), false],
+    ['many properties in the later features only', collection(...parcels(500, 0).features, ...parcels(1500, 40).features), false],
   ])('become a table when that draws sooner: %s', async (_name, data, isTable) => {
     expect((await create(data)).wholeTable !== null).toBe(isTable)
   })
@@ -62,8 +64,8 @@ describe('GeoJSON objects a source is given', () => {
     const data = parcels(1000)
     const table = await create(data)
     // One feature with a geometry no table holds keeps the others as objects
-    const collection = { type: 'GeometryCollection' as const, geometries: [{ type: 'Point' as const, coordinates: [-100, 0] }] }
-    const objects = await create({ ...data, features: [...data.features, { type: 'Feature', id: 1000, properties: {}, geometry: collection }] })
+    const geometry = { type: 'GeometryCollection' as const, geometries: [{ type: 'Point' as const, coordinates: [-100, 0] }] }
+    const objects = await create({ ...data, features: [...data.features, { type: 'Feature', id: 1000, properties: {}, geometry }] })
 
     expect(objects.wholeTable).toBeNull()
     expect((await read(table)).length).toBeGreaterThan(0)
@@ -95,6 +97,38 @@ describe("the worker's style document", () => {
     expect(dataOf(processor)).toStrictEqual(parcels(10))
   })
 
+  it('holds the objects of its first style nowhere', async () => {
+    let data: FeatureCollection | null = parcels(1000)
+    const feature = new WeakRef(data.features[0]!)
+    const processor = await start(data)
+
+    data = null
+    await new Promise<void>(resolve => {
+      setTimeout(resolve, 0)
+    })
+    ;(globalThis as unknown as { gc(): void }).gc()
+
+    expect(feature.deref()).toBeUndefined()
+    expect(dataOf(processor)).toBeInstanceOf(ShapeTable)
+  })
+
+  it('still loads a source whose options change right after its data', async () => {
+    const processor = await start(parcels(10))
+    const data = parcels(1000)
+
+    await processor.applyCommands([
+      { command: 'setGeoJSONSourceData', args: ['shapes', data] },
+      { command: 'setSource', args: ['shapes', { type: 'geojson', data, maxzoom: 12 }] },
+    ] as never)
+    const found = await processor.querySourceFeatures({
+      sourceId: 'shapes',
+      sourceLayer: null,
+      tiles: [{ sourceId: 'shapes', x: 258, y: 177, z: 9, zoom: 9 }],
+    } as never)
+
+    expect(found.length).toBeGreaterThan(0)
+  })
+
   it('keeps data and changes that arrive together', async () => {
     const processor = await start(parcels(10))
 
@@ -110,6 +144,7 @@ describe("the worker's style document", () => {
 
     expect(ids.some(({ id }) => id === 5000)).toBe(true)
     expect(ids.some(({ id }) => id === 0)).toBe(false)
+    expect(dataOf(processor)).toBeInstanceOf(EditedTable)
 
     await processor.applyCommands([{ command: 'updateGeoJSONSourceData', args: ['shapes', { remove: [5000] }] }] as never)
     const data = dataOf(processor) as { toGeoJson?: () => FeatureCollection } & FeatureCollection

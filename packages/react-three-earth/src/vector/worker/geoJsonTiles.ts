@@ -226,7 +226,7 @@ const tableOrData = (data: GeoJSON, precision: ShapePrecision | undefined): GeoJ
 }
 
 /** Caught here: `tableOrData` would take the table's own error for data it cannot hold. */
-const checkPrecision = (precision: unknown, sourceId: string): void => {
+export const checkPrecision = (precision: unknown, sourceId: string): void => {
   if (precision !== undefined && precision !== 'centimeter' && precision !== 'full') {
     throw new Error(`GeoJsonSource: source "${sourceId}" has an unknown precision ${JSON.stringify(precision)}; use 'centimeter' or 'full'.`)
   }
@@ -236,12 +236,9 @@ const checkPrecision = (precision: unknown, sourceId: string): void => {
 export const readData = async (
   data: GeoJSON | string | ShapeTable,
   precision: ShapePrecision | undefined,
-  sourceId: string,
   context: FetcherContext,
 ): Promise<GeoJSON | ShapeTable> => {
   if (typeof data !== 'string' && (data instanceof ShapeTable || !drawsSoonerAsTable(data))) return data
-
-  checkPrecision(precision, sourceId)
 
   return tableOrData(typeof data === 'string' ? await fetchGeoJson(data, context) : data, precision)
 }

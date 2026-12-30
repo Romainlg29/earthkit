@@ -21,7 +21,7 @@ export const adoptTable = (document: StyleDocument, sourceId: string, provider: 
 
   if (!isObjects(data)) return
 
-  const table = provider.wholeTable ?? (data instanceof EditedTable ? provider.editsSince(data.table) : null)
+  const table = provider.wholeTable ?? provider.editsSince(data instanceof EditedTable ? data.table : null)
 
   if (table !== null) document.sources[sourceId] = { ...source, data: table } as never
 }

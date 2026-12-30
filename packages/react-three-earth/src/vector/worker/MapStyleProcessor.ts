@@ -6,7 +6,7 @@ import { FeatureQueries, sortQueryHits } from './featureQueries.js'
 import { FeatureColorTable } from './featureState.js'
 import { GeoJsonTileSource } from './geoJsonSource.js'
 import { GlyphProvider } from './glyphs.js'
-import { NO_STATE, StyleState, type MapStyleProcessorHooks } from './styleState.js'
+import { NO_STATE, StyleState, type MapStyleProcessorHooks, type StyleStateOptions } from './styleState.js'
 import { RawTileCache } from './rawTileCache.js'
 import { decodeImageInBrowser, StyleImages } from './sprites.js'
 import { decodeRasterImageInBrowser, decodeRasterTile, rasterTileByteLength, type DemEncoding, type DemSourceSpecification } from '../raster/rasterTiles.js'
@@ -74,7 +74,7 @@ const headersToRecord = (headers: HeadersInit | undefined): Record<string, strin
 
 interface GlyphProviderInputs {
   document: StyleDocument
-  options: MapStyleProcessorOptions
+  options: StyleStateOptions
   hooks: MapStyleProcessorHooks
   glyphRoute: { processor: MapStyleProcessor }
 }
@@ -128,8 +128,8 @@ export class MapStyleProcessor {
   protected readonly shapes: ShapeLayers
   protected readonly queries: FeatureQueries
 
-  protected constructor(options: MapStyleProcessorOptions, hooks: MapStyleProcessorHooks, previous?: MapStyleProcessor) {
-    const document = copyStyleDocument(options.style)
+  protected constructor({ style, ...options }: MapStyleProcessorOptions, hooks: MapStyleProcessorHooks, previous?: MapStyleProcessor) {
+    const document = copyStyleDocument(style)
 
     this.networkFetch = hooks.fetch ?? globalThis.fetch.bind(globalThis)
     for (const [name, value] of Object.entries(options.globalState ?? {})) this.globalState.overrides.set(name, value)

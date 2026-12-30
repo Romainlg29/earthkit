@@ -46,9 +46,12 @@ const asFeatureId = (value: unknown): string | number | undefined => {
 const promotedValue = (feature: VectorTileFeatureLike, name: string): unknown =>
   feature.property === undefined ? feature.properties[name] : feature.property(name)
 
+/** Without the style they came with: it would hold the GeoJSON objects a source has turned into a table. */
+export type StyleStateOptions = Omit<MapStyleProcessorOptions, 'style'>
+
 interface StyleStateInputs {
   document: StyleDocument
-  options: MapStyleProcessorOptions
+  options: StyleStateOptions
   hooks: MapStyleProcessorHooks
   glyphs: GlyphProvider
   colorTable: FeatureColorTable
@@ -61,7 +64,7 @@ interface StyleStateInputs {
 export class StyleState {
   /** The worker's own copy of the style: commands edit it in place. */
   readonly document: StyleDocument
-  readonly options: MapStyleProcessorOptions
+  readonly options: StyleStateOptions
   readonly hooks: MapStyleProcessorHooks
   readonly glyphs: GlyphProvider
   readonly colorTable: FeatureColorTable
