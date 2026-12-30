@@ -4,6 +4,7 @@ import type { GeoJsonProperties } from 'geojson'
 
 import { assignProperty } from '../../shapes/readers.js'
 import type { ShapeTable } from '../../ShapeTable.js'
+import { ringPoints, type FlatRings } from '../flatRings.js'
 import type { Point } from '../ShapeBuilder.js'
 import { tileFeatureGeometry, type VectorTileFeatureLike, type VectorTileLike } from '../tileProviders.js'
 import { TILE_EXTENT } from '../types.js'
@@ -72,21 +73,18 @@ class CutFeature extends TableRowFeature {
   }
 
   loadGeometry(): Point[][] {
-    const { coordinates, ringEnds, featureEnds } = this.tile
-    const first = this.index === 0 ? 0 : featureEnds[this.index - 1]!
-    const last = featureEnds[this.index]!
-    const rings = new Array<Point[]>(last - first)
+    const flat = this.flatRings()
+    const rings = new Array<Point[]>(flat.end - flat.first)
 
-    for (let ring = first; ring < last; ring++) {
-      const start = ring === 0 ? 0 : ringEnds[ring - 1]!
-      const points = new Array<Point>((ringEnds[ring]! - start) / 2)
-
-      for (let i = 0; i < points.length; i++) points[i] = { x: coordinates[start + i * 2]!, y: coordinates[start + i * 2 + 1]! }
-
-      rings[ring - first] = points
-    }
+    for (let index = 0; index < rings.length; index++) rings[index] = ringPoints(flat, flat.first + index)
 
     return rings
+  }
+
+  flatRings(): FlatRings {
+    const { coordinates, ringEnds, featureEnds } = this.tile
+
+    return { coordinates, ringEnds, first: this.index === 0 ? 0 : featureEnds[this.index - 1]!, end: featureEnds[this.index]! }
   }
 
   bbox(): number[] {
