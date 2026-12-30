@@ -22,10 +22,10 @@ import { FailedTextureRetry, type FailedTextureHost } from './imagery/FailedText
 import { GeoreferencedImageOverlay } from './imagery/GeoreferencedImageOverlay.js'
 import { ImageryCompositor } from './imagery/ImageryCompositor.js'
 import { ImageryStatistics } from './imagery/ImageryStatistics.js'
-import { splitForImagery, type SplitHost } from './imagery/splitTileForImagery.js'
+import { ImagerySplitter } from './imagery/ImagerySplitter.js'
+import type { SplitHost } from './imagery/splitTileForImagery.js'
 import { TileSplitQueue } from './imagery/TileSplitQueue.js'
 import { isGpuComposedOverlay } from './imagery/XYZImageryOverlay.js'
-import { setFlatAttributesAside } from './flatPositions.js'
 import { attachTerrainShadings, type TerrainShadingSet } from './terrainMaterialSlots.js'
 import { MAXIMUM_TERRAIN_LAYERS, refreshOverlayShaderLayers, wrapOverlaysNodeMaterial, type OverlayShaderLayers } from './wrapOverlaysNodeMaterial.js'
 
@@ -382,6 +382,7 @@ export class ImageOverlayPlugin extends ImageOverlayPluginBase implements Overla
 
     this.drapedLayerOverlays.clear()
     this.compositor.dispose()
+    this.splitter.dispose()
   }
 
   _wrapMaterials(scene: Object3D): void {
@@ -493,28 +494,36 @@ export class ImageOverlayPlugin extends ImageOverlayPluginBase implements Overla
     return this.statistics.measure('layerSetupMilliseconds', () => upstream._initTileSceneOverlayInfo.call(this, scene, tile, overlay))
   }
 
-  /** The tiles to split, once `deferSplits` was called. */
-  protected readonly splits = new TileSplitQueue((scene, tile) => {
-    this.statistics.measure('tileSplittingMilliseconds', () => {
-      const putBack = setFlatAttributesAside(scene)
-
-      splitForImagery(this as unknown as SplitHost, scene, tile, upstream.expandVirtualChildren)
-      putBack()
-    })
+  /** Splits tiles for their imagery: in a worker once `deferSplits` was called. */
+  protected readonly splitter = new ImagerySplitter({
+    measure: work => this.statistics.measure('tileSplittingMilliseconds', work),
+    onSettled: () => {
+      this.splits.run()
+      this.requestUpdate()
+    },
+    expandVirtualChildren: upstream.expandVirtualChildren,
   })
+
+  /** The tiles to split, once `deferSplits` was called. */
+  protected readonly splits = new TileSplitQueue(
+    (scene, tile, deferred) => this.splitter.split(this as unknown as SplitHost, scene, tile, deferred),
+    undefined,
+    () => this.splitter.canStart,
+  )
 
   /** Splits tiles over the frames from now on: the first view has loaded, and the camera may be moving. */
   deferSplits(): void {
     this.splits.defer()
   }
 
-  /** How many loaded tiles still wait to be split for their imagery's detail (`deferSplits`). */
+  /** How many loaded tiles still wait to be split for their imagery's detail (`deferSplits`), or are being split in the worker. */
   get splitsPending(): number {
-    return this.splits.size
+    return this.splits.size + this.splitter.pendingCount
   }
 
   disposeTile(tile: object): void {
     this.splits.remove(tile)
+    this.splitter.cancel(tile)
     upstream.disposeTile.call(this, tile)
   }
 
