@@ -4,7 +4,8 @@ import type { Feature, GeoJSON } from 'geojson'
 import GeoJSONVT, { type LegacyFeature } from 'geojson-vt'
 import Supercluster from 'supercluster'
 
-import type { ShapeTable } from '../ShapeTable.js'
+import type { ShapePrecision } from '../shapes/types.js'
+import { ShapeTable } from '../ShapeTable.js'
 import { boundsRectangles, geoJsonBounds, type GeoJsonFeatureId } from './geoJsonData.js'
 import type { MercatorRectangle } from './rectangles.js'
 import type { Point } from './ShapeBuilder.js'
@@ -41,6 +42,11 @@ export interface GeoJsonSourceSpecification extends TileSourceSpecification {
   promoteId?: string
   filter?: unknown
   /**
+   * The precision of the `ShapeTable` a URL's data is kept in: `'centimeter'` (the default) or `'full'`.
+   * An earthkit extension, not in MapLibre's specification.
+   */
+  precision?: ShapePrecision
+  /**
    * Ids of features left out of the tiles while they stay in the data (an editor draws them itself meanwhile).
    * An earthkit runtime extension, not in MapLibre's specification: `GeoJsonSource.setHiddenFeatureIds` sets it.
    */
@@ -64,6 +70,7 @@ export interface ResolvedOptions {
   generateId: boolean
   promoteId: string | undefined
   filter: unknown
+  precision: ShapePrecision | undefined
 }
 
 export const resolveOptions = (source: GeoJsonSourceSpecification): ResolvedOptions => {
@@ -82,6 +89,7 @@ export const resolveOptions = (source: GeoJsonSourceSpecification): ResolvedOpti
     generateId: source.generateId === true,
     promoteId: typeof source.promoteId === 'string' ? source.promoteId : undefined,
     filter: source.filter,
+    precision: source.precision,
   }
 }
 
@@ -185,6 +193,25 @@ export const fetchGeoJson = async (url: string, context: FetcherContext): Promis
   if (!response.ok) throw new Error(`GeoJsonSource: ${absolute} answered ${response.status}.`)
 
   return (await response.json()) as GeoJSON
+}
+
+/**
+ * A URL's GeoJSON as the source keeps it: a table, so the objects are freed. Only this worker has them, so nothing
+ * else reads them; data a table cannot hold stays as objects.
+ */
+export const tableOrData = (data: GeoJSON, precision: ShapePrecision | undefined): GeoJSON | ShapeTable => {
+  try {
+    return ShapeTable.fromGeoJson(data, precision === undefined ? {} : { precision })
+  } catch {
+    return data
+  }
+}
+
+/** Caught here: `tableOrData` would take the table's own error for data it cannot hold. */
+export const checkPrecision = (precision: unknown, sourceId: string): void => {
+  if (precision !== undefined && precision !== 'centimeter' && precision !== 'full') {
+    throw new Error(`GeoJsonSource: source "${sourceId}" has an unknown precision ${JSON.stringify(precision)}; use 'centimeter' or 'full'.`)
+  }
 }
 
 /** A cluster query, answered by supercluster or by a table's clusters. */

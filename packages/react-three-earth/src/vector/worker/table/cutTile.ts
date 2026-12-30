@@ -216,7 +216,7 @@ export class TileCutter {
       }
 
       if (crossesX || crossesY) this.clipped(span, isPolygon, crossesX, crossesY)
-      else this.emit(span)
+      else this.emit(span, isPolygon)
     }
   }
 
@@ -269,7 +269,7 @@ export class TileCutter {
     const before = this.coordinates.length
     const rings = this.ringEnds.length
 
-    this.emit(pieces.read(index, this.span))
+    this.emit(pieces.read(index, this.span), isPolygon)
 
     // Clipping can leave a polygon as a line along the buffer's edge, which geojson-vt's zoom by zoom clip drops
     if (isPolygon && this.isFlatOnEdge(before)) {
@@ -300,7 +300,7 @@ export class TileCutter {
   }
 
   /** Writes one ring's positions that weigh more than the zoom's tolerance. */
-  protected emit({ values, start, end, shiftX, runs, metricStart, metricEnd }: Span): void {
+  protected emit({ values, start, end, shiftX, runs, metricStart, metricEnd }: Span, isPolygon: boolean): void {
     const tolerance = this.tolerance
     let at = start
 
@@ -312,6 +312,9 @@ export class TileCutter {
 
       at = isSkipped ? Math.min(at + RUN_VALUES, end - 3) : at + 3
     }
+
+    // An open ring's outline would miss its last side
+    if (isPolygon && (values[start] !== values[end - 3] || values[start + 1] !== values[end - 2])) this.write(values[start]! + shiftX, values[start + 1]!)
 
     this.ringEnds.push1(this.coordinates.length)
 

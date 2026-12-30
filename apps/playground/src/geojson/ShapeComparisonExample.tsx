@@ -84,6 +84,13 @@ const route: FeatureCollection = {
 
 const geojson = { shapes, points, route }
 
+/** Each set behind a URL of its own, which the vector worker fetches and keeps as a table. */
+const urlsOf = (): Record<keyof typeof geojson, string> => {
+  const url = (set: FeatureCollection) => URL.createObjectURL(new Blob([JSON.stringify(set)], { type: 'application/geo+json' }))
+
+  return { shapes: url(shapes), points: url(points), route: url(route) }
+}
+
 /** Tables the shape table worker built, counted for the check: a build on the main thread adds nothing. */
 let builtInWorker = 0
 
@@ -153,11 +160,15 @@ const editShapes = (): void => {
 }
 
 /**
- * `?shapes=geojson` or `?shapes=table` (with `?fixtures&map=vector`): the same shapes from GeoJSON objects or from a
- * `ShapeTable`. The browser check compares the two pictures.
+ * `?shapes=geojson`, `table` or `url` (with `?fixtures&map=vector`): the same shapes from GeoJSON objects, from a
+ * `ShapeTable` or from a URL. The browser check compares the pictures.
  */
-export const ShapeComparisonExample = ({ from }: { from: 'geojson' | 'table' }) => {
-  const [data, setData] = useState<Record<keyof typeof geojson, FeatureCollection | ShapeTable> | null>(from === 'geojson' ? geojson : null)
+export const ShapeComparisonExample = ({ from }: { from: 'geojson' | 'table' | 'url' }) => {
+  const [data, setData] = useState<Record<keyof typeof geojson, FeatureCollection | ShapeTable | string> | null>(() => {
+    if (from === 'table') return null
+
+    return from === 'url' ? urlsOf() : geojson
+  })
 
   useEffect(() => {
     if (from === 'table') void buildTables().then(setData)

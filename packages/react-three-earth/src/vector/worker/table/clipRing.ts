@@ -124,7 +124,7 @@ class RingClip {
 
   /** Appends the parts of the span inside the band to `out`: closed for a ring, split where a line leaves. */
   run(span: Span, band: Band, isPolygon: boolean, out: Slices): void {
-    const { values, end, shiftX } = span
+    const { values, start, end, shiftX } = span
 
     this.values = values
     this.shiftX = shiftX
@@ -137,9 +137,14 @@ class RingClip {
 
     this.segments(span, isPolygon)
 
-    const last = this.along(end - 3)
+    if (isPolygon && (values[start] !== values[end - 3] || values[start + 1] !== values[end - 2])) {
+      // Files leave rings open: without its closing segment, the clip would cut the corner between its ends
+      this.segment(end - 3, start)
+    } else {
+      const last = this.along(end - 3)
 
-    if (last >= band.minimum && last <= band.maximum) out.add(this.x(end - 3), values[end - 2]!, values[end - 1]!)
+      if (last >= band.minimum && last <= band.maximum) out.add(this.x(end - 3), values[end - 2]!, values[end - 1]!)
+    }
 
     if (isPolygon) this.closeRing(first)
 

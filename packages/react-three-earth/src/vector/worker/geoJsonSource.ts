@@ -22,6 +22,7 @@ import {
 import {
   answerClusterQuery,
   boxOf,
+  checkPrecision,
   clusterablePoints,
   clusterGeoJson,
   clusterSettingsOf,
@@ -33,6 +34,7 @@ import {
   GeoJsonTile,
   joinTiles,
   resolveOptions,
+  tableOrData,
   UNITS_PER_PIXEL,
   type GeoJsonSourceSpecification,
   type ResolvedOptions,
@@ -86,7 +88,7 @@ export class GeoJsonTileSource implements VectorTileProvider {
   /** Settles once every `setData` and `updateData` call so far has applied (or failed). */
   ready: Promise<void> = Promise.resolve()
   protected readonly options: ResolvedOptions
-  /** Data given as a `ShapeTable`, cut or clustered from its arrays (`features` and `base` stay empty then). */
+  /** Data given as a `ShapeTable` or fetched from a URL, cut or clustered from its arrays (`features` and `base` stay empty then). */
   protected table: TableSource | TableClusters | null = null
   /** The table with the `updateData` changes since it was last cut; null without any. */
   protected edits: EditedTable | null = null
@@ -157,7 +159,10 @@ export class GeoJsonTileSource implements VectorTileProvider {
    */
   setData(data: GeoJSON | string | ShapeTable): Promise<GeoJsonDataChange> {
     return this.enqueue(async () => {
-      const loaded = typeof data === 'string' ? await fetchGeoJson(data, this.context) : data
+      if (typeof data === 'string') checkPrecision(this.options.precision, this.sourceId)
+
+      // A URL's data is a table from here on: the objects are garbage once it is built
+      const loaded = typeof data === 'string' ? tableOrData(await fetchGeoJson(data, this.context), this.options.precision) : data
       const before = this.dataRectangles()
 
       this.load(loaded)
