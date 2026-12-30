@@ -2,7 +2,7 @@
 import { writeFileSync } from 'node:fs'
 
 import { galleryExample } from './examples.mjs'
-import { OUT, analyse, open, results } from './harness.mjs'
+import { BASE, OUT, analyse, collectErrors, open, results, session } from './harness.mjs'
 
 // The street map (beige) before the line, the fixture imagery (green checker) after it: green per band of the screen.
 const greenShares = async (page, idle, bands) => {
@@ -313,6 +313,46 @@ export const embeddedExample = () =>
 
     return { wheel: { before, after } }
   })
+
+/** The phone's bottom sheet, dragged with one finger by its header and by its list, which scrolls first and then hands over. */
+export const bottomSheetExample = async () => {
+  const context = await session.browser.newContext({ viewport: { width: 390, height: 700 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 })
+  const page = await context.newPage()
+  const errors = collectErrors(page)
+
+  await page.goto(`${BASE}/?fixtures&atmosphere=0&example=earth`)
+  await page.waitForSelector('.example-card')
+  const cdp = await context.newCDPSession(page)
+  const touch = (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points })
+  const read = () =>
+    page.evaluate(() => ({
+      cardTop: Math.round(document.querySelector('.example-card').getBoundingClientRect().top),
+      listTop: Math.round(document.querySelector('.example-card nav').scrollTop),
+    }))
+  const drag = async (fromCardTop, distance) => {
+    const y = (await read()).cardTop + fromCardTop
+
+    await touch('touchStart', [{ x: 150, y }])
+    for (let step = 1; step <= 8; step++) await touch('touchMove', [{ x: 150, y: y + (distance * step) / 8 }])
+
+    await touch('touchEnd', [])
+    await page.waitForTimeout(1200) // the snap to a stop
+
+    return read()
+  }
+  const opened = await read()
+  const headerUp = await drag(20, -250)
+  const headerDown = await drag(20, 550)
+  const half = await drag(20, -220)
+
+  // A swipe at the list's top moves the sheet; the one before it only scrolls the list back there
+  await page.evaluate(() => (document.querySelector('.example-card nav').scrollTop = 100))
+  const listScrolled = await drag(150, 200)
+  const listDown = await drag(150, 250)
+
+  await context.close()
+  results.push({ check: 'gallery example, bottom sheet', opened, headerUp, headerDown, half, listScrolled, listDown, errors })
+}
 
 /** Rounded screen positions of catalogue stars (by HR number) as `<Stars>` places them, null for one behind the camera. */
 const starPixels = (page, numbers) =>
