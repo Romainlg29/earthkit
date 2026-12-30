@@ -78,14 +78,14 @@ export class NavigationControl extends MapControl<NavigationControlState> {
 
   protected attach(): void {
     // `rotate` and `pitch` fire every frame while the heading or pitch changes, and never otherwise
-    this.earth.addEventListener('rotate', this.update)
-    this.earth.addEventListener('pitch', this.update)
+    this.earth.addEventListener('rotate', this.updateWhileMoving)
+    this.earth.addEventListener('pitch', this.updateWhileMoving)
     this.earth.addEventListener('moveend', this.update)
   }
 
   protected detach(): void {
-    this.earth.removeEventListener('rotate', this.update)
-    this.earth.removeEventListener('pitch', this.update)
+    this.earth.removeEventListener('rotate', this.updateWhileMoving)
+    this.earth.removeEventListener('pitch', this.updateWhileMoving)
     this.earth.removeEventListener('moveend', this.update)
     this.pendingZoom = null
   }
@@ -125,10 +125,26 @@ export class NavigationControl extends MapControl<NavigationControlState> {
     earth.requestFrame()
   }
 
+  /** True while a turn or a tilt is being followed: the view is read on the ellipsoid then, without a ray at the terrain. */
+  protected moving = false
+
+  /**
+   * Follows a turn or a tilt every frame from the view on the ellipsoid, which differs from the terrain's by a hair in the
+   * heading: casting a ray at the terrain cost 0.2 ms a frame in the weather example. `moveend` reads the exact one. @hot
+   */
+  protected readonly updateWhileMoving = (): void => {
+    this.moving = true
+    this.update()
+    this.moving = false
+  }
+
   protected computeState(): NavigationControlState {
     const { locale, visualizePitch } = this
-    const ready = this.earth.camera.ready
-    const { headingDegrees, pitchDegrees } = ready ? this.earth.camera.getView() : { headingDegrees: 0, pitchDegrees: -90 }
+    const camera = this.earth.camera
+    const ready = camera.ready
+    const view = ready ? (this.moving ? camera.readEllipsoidView() : camera.getView()) : null
+    const headingDegrees = view?.headingDegrees ?? 0
+    const pitchDegrees = view?.pitchDegrees ?? -90
     const { rotateDegrees, tiltDegrees } = compassRotation(headingDegrees, pitchDegrees, visualizePitch)
 
     return {

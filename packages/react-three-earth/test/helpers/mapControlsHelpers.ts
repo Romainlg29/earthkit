@@ -26,6 +26,7 @@ export const createFakeEarth = () => {
       return state.animating
     },
     getView: () => ({ zoom: state.zoom, headingDegrees: state.headingDegrees, pitchDegrees: state.pitchDegrees, center: [0, 0, 0] }),
+    readEllipsoidView: () => ({ zoom: state.zoom, headingDegrees: state.headingDegrees, pitchDegrees: state.pitchDegrees, center: [0, 0, 0] }),
     getGroundResolutionMetersPerPixel: () => 100,
     zoomTo,
     resetNorth: vi.fn(() => Promise.resolve(true)),
