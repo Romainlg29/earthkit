@@ -242,7 +242,8 @@ const shapeShots = async (from, label, camera) => {
   const { page, errors } = await open(`/?fixtures&stats=0&atmosphere=0&map=vector&shapes=${from}&camera=${camera}`)
   const shot = async name => {
     await geoJsonProbe(page, from).settled()
-    await page.waitForTimeout(2000) // tile fades
+    // Labels placed on coarse terrain read their height again after 3 s, in an idle pass at most 1 s later
+    await page.waitForTimeout(4500)
     const png = await page.screenshot()
 
     writeFileSync(new URL(`shapes-${from}-${name}.png`, OUT), png)
