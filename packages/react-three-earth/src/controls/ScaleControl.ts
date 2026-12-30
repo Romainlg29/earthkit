@@ -94,7 +94,7 @@ export class ScaleControl extends MapControl<ScaleControlState> {
 
   /**
    * Reads the bar at most every `MOVE_UPDATE_INTERVAL_MILLISECONDS` while the camera moves: each read casts a ray at the terrain
-   * (0.4 to 1.6 ms a frame on an M4), and `moveend` reads the final one. @hot
+   * (0.4 to 1.6 ms a frame on an M4 when it tested every triangle), and `moveend` reads the final one. @hot
    */
   protected readonly updateWhileMoving = (): void => {
     const now = performance.now()

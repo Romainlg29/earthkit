@@ -3030,6 +3030,35 @@ bottoms, three levels of splits of splits, and through the plugin against its ow
 on the cloud VM: upstream 2.9 to 3.1 ms, ours 0.7 to 0.9 ms (3.2 to 4.1 times) without a bottom, 3.8 to 4.9 and 0.7 to 1.2 ms
 (4.1 to 5.3 times) with one; the cap's clip alone made it 1.5 to 1.6 ms. Not measured in a browser yet.
 
+### Terrain rays: a triangle hierarchy per tile
+
+A production CPU profile on an M4 put `raycastTerrainTiles`' triangle loop first among our own costs while dragging the map:
+0.82 ms a frame in the weather example, 0.23 to 0.26 ms in city, earth and globe. Counted per caller in the playground
+(`?fixtures`, a stack per cast): dragging casts one ray, the view's centre, from `ScaleControl` (`getGroundResolutionMetersPerPixel`
+→ `getView` → `MapViewPlacement.readGlobeView`), at most ten times a second since the scale bar's throttle; hover, an idle
+view and the controllers cast none (`GlobeController` reads heights from the tile sampler, `PointerCameraController` casts
+once per press). Repeats of one ray are already kept by `CameraRays.raycastTerrain`, so nothing was redundant to remove:
+the cost was each cast. In weather one cast met about 11 meshes past their bounding spheres, 25,000 triangles, every one tested.
+
+`triangleHierarchy.ts` builds a bounding volume hierarchy per geometry, in the mesh's own space (so skirts, split children,
+exaggerated copies and any affine matrix are handled alike): triangles sorted along a Morton curve through their centroids
+(one scale for the three axes, else a heightfield splits by height first and its boxes are as wide as the tile; a radix sort),
+each node split where the curve's highest differing bit flips, leaves of up to 8 triangles, float32 boxes grown by a few float32
+steps at the mesh's largest coordinate. A ray walks it nearest child first with a fixed stack and skips a node that starts past
+the nearest hit so far, and tests each triangle with the same watertight code as before. The hit is the same to the last bit:
+the same triangle (at equal distances the first in the index, as the loop in index order kept), draw range, sides, near and far
+(`raycastTerrainHierarchy.test.ts` compares distance and point bit for bit with the full loop over 30,000 random rays on skirted
+grids, three fixture quantized-mesh tiles, a raster DEM grid, a draw range, an exaggeration and after an edit). A geometry gets
+one on its second cast at the same positions and index (`BufferAttribute.version`, so terrain edits rebuild it): a tile met
+once, or edited before every cast, never pays for a build. About 17 bytes a triangle, kept in a `WeakMap` with the geometry.
+
+Medians per cast in Node on the cloud VM (noisy, three runs), every triangle then the hierarchy: 960 triangles 23 to 36 µs and
+3.7 to 5.8 µs, 4,992 triangles 105 to 195 µs and 2.6 to 4.8 µs, a 2,304-triangle fixture tile 40 to 63 µs and 2.0 to 3.4 µs, 120
+triangles 2.8 to 5.5 µs and 1.9 to 2.6 µs (64 and fewer keep the loop). A build: 0.19 to 0.20 ms for 960 triangles, 0.19 to 0.38 ms
+for 2,304, 0.56 to 0.94 ms for 4,992, so four to eight full casts; quickselect median splits made trees as good but took 3 to 4 ms
+for 5k. While dragging the fixture weather map the playground built one or two a cast, for tiles and splits that had just loaded.
+Not measured in a browser with a GPU: SwiftShader shares the VM's cores, and its timings of the same drag varied threefold.
+
 ### Frame cost: where it goes, and what the scene pass leaves behind
 
 Measured on a Mac mini (M4, Chrome, 2880×1800) with the Metal tools: fragment work is nearly the whole frame, vertex work

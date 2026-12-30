@@ -174,9 +174,9 @@ export class CameraRays {
   }
 
   /**
-   * The first hit of `raycaster`'s ray on the loaded terrain tiles and the ground tilesets, into `target`, or null. A raycast tests every
-   * triangle of the tiles the ray crosses (milliseconds with real terrain), and several readers ask for the same ray
-   * each frame: the last ray's hit is kept until the ray or the tiles it tests (active or visible) change.
+   * The first hit of `raycaster`'s ray on the loaded terrain tiles and the ground tilesets, into `target`, or null. Several
+   * readers ask for the same ray each frame: the last ray's hit is kept until the ray or the tiles it tests (active or
+   * visible) change.
    */
   raycastTerrain(target: Vector3): Vector3 | null {
     const { terrain, tilesets } = this.options.earth
