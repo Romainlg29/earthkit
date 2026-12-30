@@ -8,5 +8,5 @@ no change in apps. Features with dozens of properties each take longer to load, 
 follow the order the file's features first name them, and at low zooms, polygons simplified to no area are left out.
 Data a table cannot hold stays GeoJSON objects.
 
-Polygons of a `ShapeTable` whose rings do not repeat their first position keep their whole fill, and their holes, in
-every tile.
+Polygons of a `ShapeTable` whose rings do not repeat their first position keep their whole fill, outline and
+holes in every tile.

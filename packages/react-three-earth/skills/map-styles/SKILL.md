@@ -225,7 +225,7 @@ export function Stations({ stations, route }: { stations: FeatureCollection; rou
   it. Only the regions where old or new data lie are redrawn. Other prop changes (`cluster`, `filter`…) cut tiles again.
 - Options are MapLibre's with units: `maximumZoom` (18), `bufferPixels` (128), `tolerancePixels` (0.375),
   `cluster`, `clusterRadiusPixels` (50), `clusterMaximumZoom`, `clusterMinimumPoints` (2), `clusterProperties`,
-  `lineMetrics`, `generateId`, `promoteId`, `filter`, `attribution`.
+  `lineMetrics`, `generateId`, `promoteId`, `filter`, `attribution`; and `precision`, for URLs only.
 - Clusters carry `cluster: true`, `cluster_id`, `point_count` and `point_count_abbreviated`. Only points cluster;
   lines and polygons of a clustered source are dropped, as in MapLibre: use a second source for them.
 - A `geojson` source written in the style itself works the same; a `<GeoJsonSource>` of the same id replaces it

@@ -1,5 +1,5 @@
 import { diff } from '@maplibre/maplibre-gl-style-spec'
-import type { FeatureCollection } from 'geojson'
+import type { FeatureCollection, Geometry } from 'geojson'
 import { describe, expect, it } from 'vitest'
 
 import { toGeoJsonData, toPostedData } from '../src/vector/shapes/sourceData.js'
@@ -316,63 +316,86 @@ describe('the scratch a cut leaves behind', () => {
 })
 
 /** Twice the area the tile's rings cover: holes count against their polygon. */
-const coveredArea = (rings: Array<Array<{ x: number; y: number }>>): number =>
-  Math.abs(
-    rings.reduce(
-      (sum, ring) =>
-        sum +
-        ring.reduce((area, { x, y }, at) => {
-          const next = ring[(at + 1) % ring.length]!
+const coveredArea = (rings: Array<Array<{ x: number; y: number }>>): number => {
+  let area = 0
 
-          return area + x * next.y - next.x * y
-        }, 0),
-      0,
-    ),
-  )
+  for (const ring of rings) {
+    for (const [at, { x, y }] of ring.entries()) {
+      const next = ring[(at + 1) % ring.length]!
 
-describe('polygons whose rings are left open', () => {
-  const corners = [
-    [2, 40],
-    [30, 40],
-    [30, 60],
-    [2, 60],
-  ]
-  const hole = [
-    [14, 48],
-    [14, 52],
-    [18, 52],
-    [18, 48],
-  ]
-  const startingAt = (ring: number[][], index: number) => [...ring.slice(index), ...ring.slice(0, index)]
-  const closed = (ring: number[][]) => [...ring, ring[0]!]
-
-  const areas = async (coordinates: number[][][]): Promise<number[]> => {
-    const source = await GeoJsonTileSource.create('s', { type: 'geojson', data: ShapeTable.fromGeoJson({ type: 'Polygon', coordinates }) as never }, {
-      fetch: () => Promise.reject(new Error('no network')),
-      baseUrl: 'https://maps.test/',
-    } as never)
-    const found: number[] = []
-
-    // Every tile over the rectangle, some of them fully inside it
-    for (let x = 16; x <= 18; x++) {
-      for (let y = 8; y <= 12; y++) {
-        const layer = (await source.loadTile(x, y, 5))?.layers['_geojsonTileLayer']
-
-        found.push(layer === undefined ? 0 : coveredArea(layer.feature(0).loadGeometry()))
-      }
+      area += x * next.y - next.x * y
     }
-
-    return found
   }
 
+  return Math.abs(area)
+}
+
+const sourceOf = (geometry: Geometry, precision: 'centimeter' | 'full' = 'centimeter'): Promise<GeoJsonTileSource> =>
+  GeoJsonTileSource.create('s', { type: 'geojson', data: ShapeTable.fromGeoJson(geometry, { precision }) as never }, {
+    fetch: () => Promise.reject(new Error('no network')),
+    baseUrl: 'https://maps.test/',
+  } as never)
+
+/** The area covered in every tile over the shapes below, some of them fully inside. */
+const areasOf = async (source: GeoJsonTileSource): Promise<number[]> => {
+  const found: number[] = []
+
+  for (let x = 16; x <= 18; x++) {
+    for (let y = 8; y <= 12; y++) {
+      const layer = (await source.loadTile(x, y, 5))?.layers['_geojsonTileLayer']
+
+      found.push(layer === undefined ? 0 : coveredArea(layer.feature(0).loadGeometry()))
+    }
+  }
+
+  return found
+}
+
+const corners = [
+  [2, 40],
+  [30, 40],
+  [30, 60],
+  [2, 60],
+]
+
+const hole = [
+  [14, 48],
+  [14, 52],
+  [18, 52],
+  [18, 48],
+]
+
+const startingAt = (ring: number[][], index: number) => [...ring.slice(index), ...ring.slice(0, index)]
+const closed = (ring: number[][]) => [...ring, ring[0]!]
+
+describe('polygons whose rings are left open', () => {
   it.each([0, 1, 2, 3])('fill what closed ones do, starting at corner %i', async index => {
     for (const outer of [corners, [...corners].reverse()]) {
       const ring = startingAt(outer, index)
       const inner = startingAt(hole, index)
-      const expected = await areas([closed(ring), closed(inner)])
+      const expected = await areasOf(await sourceOf({ type: 'Polygon', coordinates: [closed(ring), closed(inner)] }))
 
       expect(Math.max(...expected)).toBeGreaterThan(0)
-      expect(await areas([ring, inner])).toStrictEqual(expected)
+      expect(await areasOf(await sourceOf({ type: 'Polygon', coordinates: [ring, inner] }))).toStrictEqual(expected)
     }
+  })
+
+  it('fill what closed ones do in a long MultiPolygon at full precision', async () => {
+    const circle = Array.from({ length: 600 }, (_unused, i) => [16 + 14 * Math.cos((i / 300) * Math.PI), 50 + 10 * Math.sin((i / 300) * Math.PI)])
+    const cut = async (ring: number[][]) => areasOf(await sourceOf({ type: 'MultiPolygon', coordinates: [[ring]] }, 'full'))
+    const expected = await cut(closed(circle))
+    const found = await cut(circle)
+
+    expect(Math.max(...expected)).toBeGreaterThan(0)
+    // The two simplify from different positions
+    for (const [at, area] of found.entries()) expect(Math.abs(area - expected[at]!)).toBeLessThanOrEqual(expected[at]! * 0.001)
+  })
+
+  it('close the outline in a tile that holds the whole polygon', async () => {
+    const source = await sourceOf({ type: 'Polygon', coordinates: [corners, hole] })
+    const rings = (await source.loadTile(0, 0, 0))!.layers['_geojsonTileLayer']!.feature(0).loadGeometry()
+
+    expect(rings.map(ring => ring.length)).toStrictEqual([5, 5])
+    for (const ring of rings) expect(ring.at(-1)).toStrictEqual(ring[0])
   })
 })
