@@ -381,10 +381,15 @@ describe('polygons whose rings are left open', () => {
   })
 
   it('fill what closed ones do in a long MultiPolygon at full precision', async () => {
-    const circle = Array.from({ length: 600 }, (_unused, i) => [16 + 14 * Math.cos((i / 300) * Math.PI), 50 + 10 * Math.sin((i / 300) * Math.PI)])
+    // Seven tenths of an ellipse: the closing segment crosses whole tiles
+    const arc = Array.from({ length: 600 }, (_unused, i) => {
+      const angle = (0.9 + (i / 599) * 0.7) * 2 * Math.PI
+
+      return [16 + 14 * Math.cos(angle), 50 + 10 * Math.sin(angle)]
+    })
     const cut = async (ring: number[][]) => areasOf(await sourceOf({ type: 'MultiPolygon', coordinates: [[ring]] }, 'full'))
-    const expected = await cut(closed(circle))
-    const found = await cut(circle)
+    const expected = await cut(closed(arc))
+    const found = await cut(arc)
 
     expect(Math.max(...expected)).toBeGreaterThan(0)
     // The two simplify from different positions
