@@ -38,6 +38,7 @@ export { terrainWaterLevelMeters, terrainWaterMask } from './tiles/terrainWaterM
 export { AtmosphereLightNode } from './atmosphere/AtmosphereLight.js'
 export {
   AerialPerspectiveNode,
+  type AerialPerspectiveHaze,
   type AerialPerspectiveNodeOptions,
   type AerialPerspectivePass,
   type AerialPerspectivePixel,

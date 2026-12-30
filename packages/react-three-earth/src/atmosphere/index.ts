@@ -54,7 +54,7 @@ export {
   type TransmittanceRay,
   type IrradianceSurface,
 } from './AtmosphereModel.js'
-export type { SkyRadianceSteps, SkyRay, ViewRay } from './skyRadiance.js'
+export type { SkyRadianceSteps, SkyRadianceToPoint, SkyRay, ViewRay } from './skyRadiance.js'
 export {
   AtmosphereTextures,
   type AtmosphereTexturesGenerateOptions,

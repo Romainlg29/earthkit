@@ -488,9 +488,7 @@ export class AtmosphereContext {
     const farPoint = this.toAtmosphereFrame(positionKilometers.add(worldDirection.mul(distance)))
     const point = mix(nearPoint, farPoint, smoothstep(10, 20, distance))
     const between = this.model.getSkyRadianceToPoint(this.textures, atmospherePosition, point, directionRotation.mul(this.sunDirection))
-    const moonlit = this.whenMoonlit(
-      () => this.model.getSkyRadianceToPoint(this.textures, atmospherePosition, point, directionRotation.mul(this.nightSky.moonDirection)).radiance,
-    )
+    const moonlit = this.whenMoonlit(() => between.radianceFromLight(directionRotation.mul(this.nightSky.moonDirection)))
     const transmittance = between.transmittance.toConst()
     // Under an overcast, the haze is lit by the deck: towards its light, as much as the air hides (an even sky's limit).
     const clear = between.radiance.add(moonlit).mul(this.skyLuminanceFactor)

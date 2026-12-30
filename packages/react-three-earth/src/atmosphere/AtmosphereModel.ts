@@ -22,7 +22,7 @@ import {
   type ScatteringMapping,
 } from './atmosphereTextureMapping.js'
 import { standardAtmosphereDensityNode } from './densityProfiles.js'
-import { skyRadiance, skyRadianceToPoint, type SkyRadianceSteps, type SkyRay, type ViewRay } from './skyRadiance.js'
+import { skyRadiance, skyRadianceToPoint, type SkyRadianceSteps, type SkyRadianceToPoint, type SkyRay, type ViewRay } from './skyRadiance.js'
 
 /** Metres per shader length unit. */
 export const LENGTH_UNIT_METERS = 1000
@@ -596,7 +596,7 @@ export class AtmosphereModel {
   }
 
   /** Radiance scattered towards the camera between it and a point, and the transmittance between them. */
-  getSkyRadianceToPoint(textures: AtmosphereTextureSet, cameraPosition: Vec3Node, pointPosition: Vec3Node, sunDirection: Vec3Node): RadianceAndTransmittance {
+  getSkyRadianceToPoint(textures: AtmosphereTextureSet, cameraPosition: Vec3Node, pointPosition: Vec3Node, sunDirection: Vec3Node): SkyRadianceToPoint {
     return skyRadianceToPoint(this.skyRadianceSteps, textures, pointPosition, { cameraPosition, sunDirection })
   }
 

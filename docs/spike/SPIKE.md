@@ -1377,6 +1377,49 @@ On an M4 (2880×1800, low views with the horizon, frames of 4.5 to 5.4 ms) it sa
 most on the terrain, after tone mapping. In the same views 4× MSAA costs 0.5 ms on top of FXAA, and dropping FXAA instead leaves the edges
 jagged.
 
+### Atmosphere composite cost
+
+The full-screen composite (`AerialPerspectiveNode` and what follows it: tone mapping, dithering) was about 1.0 ms of an
+M4's 1080p frame, and on SwiftShader as long as the terrain example's scene pass. What made its shader large, and what
+changed (WGSL of `?example=earth&fixtures`, then the terrain example, which turns the volume on):
+
+| | earth: WGSL, texture reads, `exp` | terrain |
+|---|---|---|
+| before | 232 KB, 81, 175 | 269 KB, 96, 181 |
+| the volume's fill no longer inlined | same | 227 KB, 80, 175 |
+| one haze lookup for geometry and for what lies over the sky | 169 KB, 55, 120 | 164 KB, 54, 120 |
+| the Moon's haze reuses the sun's transmittance | 142 KB, 47, 114 | 137 KB, 46, 114 |
+| the fog takes each exponential once | 140 KB, 47, 50 | 135 KB, 46, 50 |
+
+- **The volume's fill ran in the composite.** `AerialPerspectiveVolume` is made while the composite builds (its first
+  reader's `setup`), and its fill's `toVar` went onto the current TSL stack, the composite's: every pixel evaluated the
+  whole fill and threw it away. A `VarNode` made directly is not stacked. Any node a pass makes in another's `setup` with
+  `toVar`, `toConst` or `If` lands in that pass's shader the same way.
+- **One haze lookup.** The geometry's branch and the sky's (for what the scene drew there without depth, hazed at the
+  nearest geometry beside it) each held the fog and the exact aerial perspective. Each branch now only fills
+  `pixel.haze` (the light, the distance, the fog's and the air's weights, whether it reads the volume), and `hazeLight`
+  runs once after them. The sky's own fog, at its own distance, stays in its branch.
+- **The Moon's haze.** `getHaze` looked the segment up twice, for the sun and for the Moon, each with the transmittance and
+  its fallback integration (nine steps). Only the scattering lookups depend on the light:
+  `getSkyRadianceToPoint(...).radianceFromLight` reuses the rest.
+- **The scene's colour** was sampled in each branch that read it; it is read once at the top.
+- **Fog.** `integrateFog` took exp() of each segment's end height and transmittance twice (as the end of one segment and the
+  start of the next); they are carried over.
+
+Output: the screenshots of `earth`, `terrain`, a sunset, the night side, the stars, `weather` foggy and overcast, `labels`
+and light shafts (`?fixtures`, fixed `?time`), and `shapes`' see-through tower against the sky (which takes the haze over
+the sky), match the code before within run-to-run noise: identical where two runs of the old code are (terrain, labels,
+stars, light shafts, the tower), 2/255 at most on the night side as between two old runs, and in the views that change
+between runs (the sea's waves, some tile edges) differences of the same size and in the same places as between two old runs.
+
+On SwiftShader at 640×400, alternating runs on a shared machine: the composite took 330 and 441 ms per frame before, 249 and
+251 after (terrain), 417 and 359 before, 273 and 239 after (earth). SwiftShader runs a branch that no pixel takes: hiding the
+sky's branch behind a uniform that is never true kept its cost, so there its time follows the shader's size, and the
+gains on a GPU, which skips such branches, will be smaller. They come there from warps on the horizon (sky and ground in
+one warp ran both lookups) and from a smaller shader. Not measured on a GPU yet. Left as they are: the night sky's terms
+(already behind uniform branches: stars, Moon, airglow, moonlight), the light shafts and the height fog (uniform branches
+while off), and the refraction's exp() of the camera's altitude (one per sky pixel, uniform).
+
 ### Ellipsoid mapping
 
 `correctPositionForEllipsoid` moves an Earth-centred position radially so that its distance from the centre minus
