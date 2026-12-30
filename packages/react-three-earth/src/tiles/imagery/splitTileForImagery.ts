@@ -54,6 +54,32 @@ const box = new Box3()
 
 const symbolNamed = (target: object, name: string): symbol | undefined => Object.getOwnPropertySymbols(target).find(key => key.description === name)
 
+/** The symbols 0.5.4 leaves on a tile it split, by description, sorted. */
+const SPLIT_TILE_SYMBOLS = ['ORIGINAL_GEOMETRIC_ERROR', 'ORIGINAL_REFINE', 'SPLIT_HASH']
+
+/** The keys off the probe tile, when it and its children hold exactly the symbols 0.5.4 sets; else null (upstream splits). */
+const probedKeys = (tile: { children: object[] }): SplitKeys | null => {
+  const descriptions = Object.getOwnPropertySymbols(tile)
+    .map(key => key.description)
+    .sort()
+  const splitTileData = tile.children.length === 0 ? undefined : symbolNamed(tile.children[0]!, 'SPLIT_TILE_DATA')
+
+  if (descriptions.join() !== SPLIT_TILE_SYMBOLS.join() || splitTileData === undefined) return null
+
+  for (const child of tile.children) {
+    const symbols = Object.getOwnPropertySymbols(child)
+
+    if (symbols.length !== 1 || symbols[0] !== splitTileData) return null
+  }
+
+  return {
+    splitTileData,
+    splitHash: symbolNamed(tile, 'SPLIT_HASH')!,
+    originalRefine: symbolNamed(tile, 'ORIGINAL_REFINE')!,
+    originalGeometricError: symbolNamed(tile, 'ORIGINAL_GEOMETRIC_ERROR')!,
+  }
+}
+
 /**
  * Upstream's private keys, read off a one-triangle tile it splits: they are module symbols of its `ImageOverlayPlugin`.
  * Null when it no longer splits that way (another 3d-tiles-renderer version): tiles are then split by upstream.
@@ -91,14 +117,10 @@ export const findSplitKeys = (expandVirtualChildren: (scene: Object3D, tile: obj
     return null
   }
 
-  const child = tile.children[0]
-  const splitTileData = child === undefined ? undefined : symbolNamed(child, 'SPLIT_TILE_DATA')
-  const splitHash = symbolNamed(tile, 'SPLIT_HASH')
-  const originalRefine = symbolNamed(tile, 'ORIGINAL_REFINE')
-  const originalGeometricError = symbolNamed(tile, 'ORIGINAL_GEOMETRIC_ERROR')
+  const keys = probedKeys(tile)
 
-  for (const split of splitTileData === undefined ? [] : tile.children) {
-    ;((split as Keyed)[splitTileData!] as Object3D).traverse(object => {
+  for (const split of keys === null ? [] : tile.children) {
+    ;((split as Keyed)[keys!.splitTileData] as Object3D).traverse(object => {
       if (!(object instanceof Mesh)) return
 
       ;(object.geometry as BufferGeometry).dispose()
@@ -109,9 +131,7 @@ export const findSplitKeys = (expandVirtualChildren: (scene: Object3D, tile: obj
   geometry.dispose()
   material.dispose()
 
-  if (splitTileData === undefined || splitHash === undefined || originalRefine === undefined || originalGeometricError === undefined) return null
-
-  return { splitTileData, splitHash, originalRefine, originalGeometricError }
+  return keys
 }
 
 /** A child's copy of an `ImageBitmap` texture, upstream's: sharing it, the child's disposal would free the parent's image. */
@@ -143,8 +163,14 @@ const copyBitmapTexture = (texture: Texture): CanvasTexture => {
   return copy
 }
 
-/** Gives the child's meshes materials of their own, upstream's way. Returns the meshes. */
-const takeMaterials = (result: Object3D): Mesh[] => {
+/** What a split made for its children so far: let go of when the split fails. */
+interface SplitMade {
+  results: Object3D[]
+  textures: Texture[]
+}
+
+/** Gives the child's meshes materials of their own, upstream's way, recording the texture copies in `made`. Returns the meshes. */
+const takeMaterials = (result: Object3D, made: SplitMade): Mesh[] => {
   const meshes: Mesh[] = []
 
   result.traverse(object => {
@@ -158,7 +184,10 @@ const takeMaterials = (result: Object3D): Mesh[] => {
       const value = material[key] as Texture | null | undefined
 
       if (value?.isTexture === true && typeof ImageBitmap !== 'undefined' && value.source.data instanceof ImageBitmap) {
-        material[key] = copyBitmapTexture(value)
+        const copy = copyBitmapTexture(value)
+
+        made.textures.push(copy)
+        material[key] = copy
       }
     }
 
@@ -189,6 +218,66 @@ const boundingSphere = (result: Object3D): number[] => {
   })
 
   return [sphereCenter.x, sphereCenter.y, sphereCenter.z, Math.sqrt(maximumSquaredRadius)]
+}
+
+/** One split under way. */
+interface SplitJob {
+  host: SplitHost
+  clipper: TileSplitClipper
+  clone: Object3D
+  tile: SplitTile
+  keys: SplitKeys
+  made: SplitMade
+}
+
+/** The tile's virtual children, one per side of every split its meshes reach. */
+const buildChildren = ({ host, clipper, clone, tile, keys, made }: SplitJob): object[] => {
+  const splitChildren: object[] = []
+
+  clipper.forEachSplitPermutation(() => {
+    const result = clipper.clipObject(clone)
+
+    made.results.push(result)
+
+    // The parent's transform is multiplied back in when the child is placed.
+    result.matrix.premultiply(tile.engineData.transformInverse).decompose(result.position, result.quaternion, result.scale)
+
+    const meshes = takeMaterials(result, made)
+
+    if (meshes.length === 0) return
+
+    const boundingVolume: { region?: number[]; sphere?: number[] } = {}
+
+    if (tile.boundingVolume.region !== undefined) boundingVolume.region = getMeshesCartographicRange(meshes, host.tiles!.surface).region
+
+    if (tile.boundingVolume.box !== undefined || tile.boundingVolume.sphere !== undefined) boundingVolume.sphere = boundingSphere(result)
+
+    splitChildren.push({
+      internal: { isVirtual: true },
+      refine: 'REPLACE',
+      geometricError: tile.geometricError * 0.5,
+      boundingVolume,
+      content: { uri: './child.image_overlay_tile_split' },
+      children: [],
+      [keys.splitTileData]: result,
+    })
+  })
+
+  return splitChildren
+}
+
+/** Frees what a failed split made: the children's geometries, materials and texture copies (the source's textures stay). */
+const discard = ({ results, textures }: SplitMade): void => {
+  for (const result of results) {
+    result.traverse(object => {
+      if (!(object instanceof Mesh)) return
+
+      ;(object.geometry as BufferGeometry).dispose()
+      ;(object.material as Material).dispose()
+    })
+  }
+
+  for (const texture of textures) texture.dispose()
 }
 
 /**
@@ -224,41 +313,34 @@ export const splitTileForImagery = (host: SplitHost, scene: Object3D, tile: Spli
 
   // A texel of the composed imagery is about the tile's size over the resolution: the tile's error stays at least that while
   // split, so traversal keeps choosing its children (upstream #1636). Not for additive tiles, whose real children it would load.
-  if (tile.refine !== 'ADD' && !(keys.originalGeometricError in keyed)) {
+  const raisesError = tile.refine !== 'ADD' && !(keys.originalGeometricError in keyed)
+  const geometricError = tile.geometricError
+
+  if (raisesError) {
     const texelError = box.setFromObject(clone).getSize(scratch).length() / host.resolution
 
     keyed[keys.originalGeometricError] = tile.geometricError
     tile.geometricError = Math.max(tile.geometricError, texelError)
   }
 
-  const splitChildren: object[] = []
+  const made: SplitMade = { results: [], textures: [] }
+  let splitChildren: object[]
 
-  clipper.forEachSplitPermutation(() => {
-    const result = clipper.clipObject(clone)
+  try {
+    splitChildren = buildChildren({ host, clipper, clone, tile, keys, made })
+  } catch (error) {
+    // Leaves the tile as it was, so it is drawn whole and may split again.
+    delete keyed[keys.splitHash]
 
-    // The parent's transform is multiplied back in when the child is placed.
-    result.matrix.premultiply(tile.engineData.transformInverse).decompose(result.position, result.quaternion, result.scale)
+    if (raisesError) {
+      tile.geometricError = geometricError
+      delete keyed[keys.originalGeometricError]
+    }
 
-    const meshes = takeMaterials(result)
+    discard(made)
 
-    if (meshes.length === 0) return
-
-    const boundingVolume: { region?: number[]; sphere?: number[] } = {}
-
-    if (tile.boundingVolume.region !== undefined) boundingVolume.region = getMeshesCartographicRange(meshes, host.tiles!.surface).region
-
-    if (tile.boundingVolume.box !== undefined || tile.boundingVolume.sphere !== undefined) boundingVolume.sphere = boundingSphere(result)
-
-    splitChildren.push({
-      internal: { isVirtual: true },
-      refine: 'REPLACE',
-      geometricError: tile.geometricError * 0.5,
-      boundingVolume,
-      content: { uri: './child.image_overlay_tile_split' },
-      children: [],
-      [keys.splitTileData]: result,
-    })
-  })
+    throw error
+  }
 
   // The children replace the tile's own geometry; the tile's refine is put back when they are removed.
   keyed[keys.originalRefine] = tile.refine
@@ -295,6 +377,9 @@ export const splitForImagery = (
     splitTileForImagery(host, scene, tile as SplitTile, splitKeys)
   } catch (error) {
     // Upstream's split is `async`: a failure rejected its promise, and the frame went on.
-    console.error('ImageOverlayPlugin: a terrain tile could not be split for its imagery; it is drawn whole.', error)
+    console.error(
+      'ImageOverlayPlugin: a terrain tile could not be split for its imagery, so it is drawn whole at its own detail. This is a bug in @earthkit/globe: please report it with this error.',
+      error,
+    )
   }
 }

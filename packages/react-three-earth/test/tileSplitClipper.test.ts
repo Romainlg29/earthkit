@@ -2,6 +2,7 @@ import { GeometryClipper, type SplitCallback } from '3d-tiles-renderer/src/three
 import {
   BufferAttribute,
   BufferGeometry,
+  Material,
   Group,
   InterleavedBuffer,
   InterleavedBufferAttribute,
@@ -260,6 +261,21 @@ describe('TileSplitClipper', () => {
   })
 })
 
+describe('findSplitKeys', () => {
+  it('finds no keys when upstream leaves other symbols on a split tile', () => {
+    const extra = Symbol('SOMETHING_NEW')
+    const changed = function (this: unknown, scene: Object3D, tile: object): Promise<void> {
+      const promise = upstreamExpandVirtualChildren.call(this, scene, tile)
+
+      ;(tile as Keyed)[extra] = true
+
+      return promise
+    }
+
+    expect(findSplitKeys(changed)).toBeNull()
+  })
+})
+
 describe('splitForImagery', () => {
   it('splits through the plugin’s path, and reports a tile it cannot split instead of throwing', () => {
     const { scene, region } = gridTile(8)
@@ -273,6 +289,47 @@ describe('splitForImagery', () => {
 
     expect(() => splitForImagery(splitHost(broken) as unknown as SplitHost, scene, broken, upstreamExpandVirtualChildren)).not.toThrow()
     expect(error).toHaveBeenCalledOnce()
+    expect(String(error.mock.calls[0]![0])).toContain('drawn whole')
     error.mockRestore()
+  })
+
+  it('leaves a tile as it was and frees what it made when a split throws part way', () => {
+    const { scene, region } = quantizedMeshTile(6, 70, 40)
+    const tile = splitTile(region)
+    const host = splitHost(tile)
+    const { surface } = host.tiles
+    let reads = 0
+
+    // The first child's region is read, the second's throws.
+    host.tiles = {
+      get surface() {
+        reads++
+        if (reads > 1) throw new Error('surface lost')
+
+        return surface
+      },
+    }
+
+    const clones = vi.spyOn(Material.prototype, 'clone')
+    const materialDisposals = vi.spyOn(Material.prototype, 'dispose')
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    splitForImagery(host as unknown as SplitHost, scene, tile, upstreamExpandVirtualChildren)
+
+    expect(error).toHaveBeenCalledOnce()
+    expect(Object.getOwnPropertySymbols(tile)).toEqual([])
+    expect([tile.refine, tile.geometricError, tile.children.length, tile.internal.virtualChildCount]).toEqual(['REPLACE', 100, 0, 0])
+    // Every material clone the children took is freed, and nothing else.
+    const cloned = clones.mock.results.map(result => result.value as Material)
+
+    expect(cloned.length).toBeGreaterThan(0)
+    expect(materialDisposals.mock.contexts).toEqual(cloned)
+    clones.mockRestore()
+    materialDisposals.mockRestore()
+    error.mockRestore()
+
+    host.tiles = { surface }
+    splitForImagery(host as unknown as SplitHost, scene, tile, upstreamExpandVirtualChildren)
+    expect(tile.children).toHaveLength(4)
   })
 })

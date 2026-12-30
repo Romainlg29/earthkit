@@ -174,16 +174,28 @@ describe('clipTileSplitsQuickly', () => {
     clip.mockRestore()
   })
 
-  it("leaves a tile whose parent holds no source scene to the plugin's own parseToMesh", () => {
+  it("leaves a plugin whose split branch is not 0.5.4's as it is", () => {
     const parseToMesh = vi.fn((..._parameters: unknown[]) => 'parsed')
     const plugin = { parseToMesh }
 
     clipTileSplitsQuickly(plugin)
+    expect(plugin.parseToMesh).toBe(parseToMesh)
 
-    const tile = pluginTile([0, 0, 1, 1], pluginTile([0, 0, 2, 2], null))
+    const changed = testPlugin()
+    const upstream = changed.parseToMesh.bind(changed)
+    const extra = Symbol('SOMETHING_NEW')
 
-    expect(plugin.parseToMesh(new ArrayBuffer(0), tile, 'quantized_tile_split', splitUrl(true, true))).toBe('parsed')
-    expect(plugin.parseToMesh(new ArrayBuffer(0), tile, 'terrain', 'https://example.invalid/0/0/0.terrain')).toBe('parsed')
-    expect(parseToMesh).toHaveBeenCalledTimes(2)
+    changed.parseToMesh = (...parameters) => {
+      const result = upstream(...parameters)
+
+      ;(parameters[1] as Record<symbol, unknown>)[extra] = true
+
+      return result
+    }
+
+    const changedParse = changed.parseToMesh
+
+    clipTileSplitsQuickly(changed)
+    expect(changed.parseToMesh).toBe(changedParse)
   })
 })

@@ -3010,7 +3010,7 @@ of its `expandVirtualChildren` (0.5.4) with `TileSplitClipper` in place of the c
 
 The children are the same to the last bit: indices, every attribute, bounding volumes, errors (`tileSplitClipper.test.ts`, on
 grids and on the playground's quantized-mesh tiles with skirts, and along splits through vertices). Upstream's private keys
-on split tiles are module symbols, read once off a one-triangle tile it splits (`findSplitKeys`); without them upstream splits.
+on split tiles are module symbols, read once off a one-triangle tile it splits (`findSplitKeys`); unless that tile and its children hold exactly those, upstream splits. A split that throws part way puts the tile back as it was (its hash and raised error) and frees the children it made, so the tile is drawn whole.
 
 Medians of one split in Node on the cloud VM (noisy: rounds vary by a third), upstream then ours: a 32 × 32 grid 10.0 to 12.7 ms
 and 1.2 to 2.3 ms, 64 × 64 (a raster DEM tile's size) 35 to 42 ms and 3.2 to 4.5 ms, a quantized-mesh fixture tile of 2,304
@@ -3022,8 +3022,9 @@ The children past the source's last level (`quantized_tile_split`, see Tile pars
 `QuantizedMeshClipper.clipToQuadrant`, on the same `GeometryClipper`. `clipTileSplitsQuickly` runs that branch of
 `QuantizedMeshPlugin.parseToMesh` (0.5.4) with `QuantizedTileClipper`: its cap is clipped as above (uv split values once per
 vertex), and its skirt, which upstream dedupes by a string `hashVertex` of eight numbers built through spreads (two thirds
-of the time once the cap was fast), by the same eight rounded integers. The plugin's private `TILE_SPLIT_SOURCE_SCENE` symbol
-is found by description on the parent; without it the plugin's own branch runs. Same mesh to the last bit, -0 included
+of the time once the cap was fast), by the same eight rounded integers. At install the plugin's own branch and the port each split a
+probe tile once: the plugin is wrapped only when its branch writes its private `TILE_SPLIT_SOURCE_SCENE` symbol alone (found
+by description), sets the region and expands the tile as 0.5.4 does, and both meshes match, so another version stays upstream's. Same mesh to the last bit, -0 included
 (`quantizedTileClipper.test.ts`: three fixture tiles of 2,304 triangles, four quadrants, with and without skirts and
 bottoms, three levels of splits of splits, and through the plugin against its own `parseToMesh`). Medians per child in Node
 on the cloud VM: upstream 2.9 to 3.1 ms, ours 0.7 to 0.9 ms (3.2 to 4.1 times) without a bottom, 3.8 to 4.9 and 0.7 to 1.2 ms
