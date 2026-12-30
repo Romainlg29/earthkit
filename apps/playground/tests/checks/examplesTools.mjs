@@ -2,7 +2,7 @@
 import { writeFileSync } from 'node:fs'
 
 import { galleryExample } from './examples.mjs'
-import { BASE, OUT, analyse, collectErrors, open, results, session } from './harness.mjs'
+import { BASE, OUT, analyse, collectErrors, idleAfterTiles, open, results, session } from './harness.mjs'
 
 // The street map (beige) before the line, the fixture imagery (green checker) after it: green per band of the screen.
 const greenShares = async (page, idle, bands) => {
@@ -316,39 +316,63 @@ export const embeddedExample = () =>
 
 /** The phone's bottom sheet, dragged with one finger by its header and by its list, which scrolls first and then hands over. */
 export const bottomSheetExample = async () => {
-  const context = await session.browser.newContext({ viewport: { width: 390, height: 700 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 })
+  const context = await session.browser.newContext({ viewport: { width: 390, height: 700 }, isMobile: true, hasTouch: true })
   const page = await context.newPage()
   const errors = collectErrors(page)
 
   await page.goto(`${BASE}/?fixtures&atmosphere=0&example=earth`)
   await page.waitForSelector('.example-card')
+  await idleAfterTiles(page)()
   const cdp = await context.newCDPSession(page)
   const touch = (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points })
   const read = () =>
-    page.evaluate(() => ({
-      cardTop: Math.round(document.querySelector('.example-card').getBoundingClientRect().top),
-      listTop: Math.round(document.querySelector('.example-card nav').scrollTop),
-    }))
+    page.evaluate(async () => {
+      // A slow frame would show the scroll as it was: read after two new ones
+      for (let frame = 0; frame < 2; frame++) await new Promise(resolve => requestAnimationFrame(resolve))
+
+      return {
+        cardTop: Math.round(document.querySelector('.example-card').getBoundingClientRect().top),
+        listTop: Math.round(document.querySelector('.example-card nav').scrollTop),
+      }
+    })
+  /** Where the sheet and the list rest: the same over five reads, once the snap to a stop ends. */
+  const settle = async () => {
+    let last = await read()
+
+    for (let same = 0; same < 5;) {
+      await page.waitForTimeout(150)
+      const next = await read()
+
+      same = next.cardTop === last.cardTop && next.listTop === last.listTop ? same + 1 : 0
+      last = next
+    }
+
+    return last
+  }
   const drag = async (fromCardTop, distance) => {
     const y = (await read()).cardTop + fromCardTop
 
     await touch('touchStart', [{ x: 150, y }])
-    for (let step = 1; step <= 8; step++) await touch('touchMove', [{ x: 150, y: y + (distance * step) / 8 }])
+    for (let step = 1; step <= 8; step++) {
+      await touch('touchMove', [{ x: 150, y: y + (distance * step) / 8 }])
+      await page.waitForTimeout(30)
+    }
 
+    // Held still before the release: a fling could skip a stop
+    await page.waitForTimeout(200)
     await touch('touchEnd', [])
-    await page.waitForTimeout(1200) // the snap to a stop
 
-    return read()
+    return settle()
   }
-  const opened = await read()
+  const opened = await settle()
   const headerUp = await drag(20, -250)
-  const headerDown = await drag(20, 550)
+  const headerDown = await drag(20, 500)
   const half = await drag(20, -220)
 
   // A swipe at the list's top moves the sheet; the one before it only scrolls the list back there
   await page.evaluate(() => (document.querySelector('.example-card nav').scrollTop = 100))
-  const listScrolled = await drag(150, 200)
-  const listDown = await drag(150, 250)
+  const listScrolled = await drag(120, 180)
+  const listDown = await drag(120, 180)
 
   await context.close()
   results.push({ check: 'gallery example, bottom sheet', opened, headerUp, headerDown, half, listScrolled, listDown, errors })
