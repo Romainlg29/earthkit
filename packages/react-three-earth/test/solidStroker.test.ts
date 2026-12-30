@@ -68,10 +68,11 @@ const RINGS: Record<string, Point[]> = {
   'a square': pointsOf([0, 0], [100, 0], [100, 100], [0, 100], [0, 0]),
   'a square wound the other way': pointsOf([0, 0], [0, 100], [100, 100], [100, 0], [0, 0]),
   'a ring with repeated ends': pointsOf([0, 0], [0, 0], [100, 0], [100, 100], [0, 0], [0, 0]),
+  'a ring with an inward corner before its start': pointsOf([0, 0], [100, 50], [0, 100], [40, 50], [0, 0]),
   'a ring with a sharp corner away from its start': pointsOf([50, 0], [100, 0], [0, 40], [50, 0]),
 }
 
-const STYLES: LineStyle[] = [{ width: 10 }, { width: 10, join: 'bevel' }, { width: 6, join: 'miter', miterLimit: 10 }]
+const STYLES: LineStyle[] = [{ width: 10 }, { width: 10, join: 'bevel' }, { width: 6, join: 'miter', miterLimit: 10 }, { width: 10, miterLimit: 1.1 }]
 
 describe('SolidStroker', () => {
   it.each(Object.entries({ ...OPEN_LINES, 'a square': RINGS['a square']!, 'a square wound the other way': RINGS['a square wound the other way']! }))(
@@ -123,5 +124,20 @@ describe('SolidStroker', () => {
 
     expect([...mesh.colorSlots!]).toEqual([0, 0, 0, 0, 9, 9, 9, 9])
     expect([...mesh.colors.subarray(12, 20)]).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
+  })
+
+  it('leaves a solid line after a blurred shape sharp, with an edge entry for each vertex', () => {
+    const builder = new ShapeBuilder()
+
+    builder.setGroup(0)
+    builder.addCircle({ x: 0, y: 0 }, 10, 0.5)
+    const blurred = builder.vertexCount
+
+    builder.addLine(OPEN_LINES['a right angle']!, { width: 2 })
+    const mesh = builder.build()!
+    const shares = mesh.edges!.filter((_value, index) => index % 2 === 1)
+
+    expect(mesh.edges!.length).toBe(mesh.positions.length)
+    expect([...shares.subarray(blurred)].every(share => share === 0)).toBe(true)
   })
 })
