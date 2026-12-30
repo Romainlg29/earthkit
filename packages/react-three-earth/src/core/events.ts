@@ -161,16 +161,21 @@ export class EarthEventTracker {
 
     if (cameraMoved) this.pushMoveEvents(changed)
 
+    // Held until the press ends, so a drag that pauses ends once, on release, with its zoom, rotation and tilt.
+    const holding = pressHeld === true && this.moving
+
     for (let index = 0; index < VIEW_QUANTITIES.length; index++) {
       const quantity = VIEW_QUANTITIES[index]!
+
+      if (holding) {
+        this.changing[quantity] ||= changed[quantity]
+        continue
+      }
 
       if (this.changing[quantity] && !changed[quantity]) events.push(`${quantity}end`)
 
       this.changing[quantity] = changed[quantity]
     }
-
-    // Held until the press ends, so a drag that pauses ends once, on release.
-    const holding = pressHeld === true && this.moving
 
     if (!cameraMoved && this.moving && !holding) {
       this.moving = false

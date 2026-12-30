@@ -58,4 +58,25 @@ describe('EarthViewControls frame requests', () => {
     controls.dispose?.()
     element.remove()
   })
+
+  it('ends the press that holds moveend even when a control stops the release', () => {
+    const earth = new Earth()
+    const controls = new EarthViewControls(earth)
+    const element = document.createElement('div')
+    const button = document.createElement('button')
+
+    element.append(button)
+    document.body.append(element)
+    controls.attach(element)
+    button.addEventListener('pointerup', event => event.stopPropagation())
+    button.dispatchEvent(new PointerEvent('pointerdown', { clientX: 10, clientY: 10, bubbles: true }))
+    controls.update(0)
+    expect(earth.camera.pressHeld).toBe(true)
+
+    button.dispatchEvent(new PointerEvent('pointerup', { clientX: 10, clientY: 10, bubbles: true }))
+    controls.update(0)
+    expect(earth.camera.pressHeld).toBe(false)
+    controls.detach()
+    element.remove()
+  })
 })

@@ -110,8 +110,9 @@ export class EarthViewControls<Globe extends CameraController = GlobeController,
     domElement.addEventListener('pointerdown', this.handlePointerDown, { capture: true })
     // On the window, as the controllers follow a drag that leaves the element.
     window.addEventListener('pointermove', this.handlePointerMove)
-    window.addEventListener('pointerup', this.handlePointerUp)
-    window.addEventListener('pointercancel', this.handlePointerUp)
+    // In the capture phase, so a control or an overlay that stops the release cannot leave the press held.
+    window.addEventListener('pointerup', this.handlePointerUp, { capture: true })
+    window.addEventListener('pointercancel', this.handlePointerUp, { capture: true })
     // Input moves the camera in the next frame, which `frameloop="demand"` draws only when asked for.
     domElement.addEventListener('pointermove', this.handleHover, { passive: true })
     domElement.addEventListener('wheel', this.handleInput, { capture: true, passive: true })
@@ -133,16 +134,17 @@ export class EarthViewControls<Globe extends CameraController = GlobeController,
     if (this.domElement !== null) {
       this.domElement.removeEventListener('pointerdown', this.handlePointerDown, { capture: true })
       window.removeEventListener('pointermove', this.handlePointerMove)
-      window.removeEventListener('pointerup', this.handlePointerUp)
+      window.removeEventListener('pointerup', this.handlePointerUp, { capture: true })
       this.domElement.removeEventListener('pointermove', this.handleHover)
-      window.removeEventListener('pointercancel', this.handlePointerUp)
+      window.removeEventListener('pointercancel', this.handlePointerUp, { capture: true })
       this.domElement.removeEventListener('wheel', this.handleInput, { capture: true })
       this.domElement.removeEventListener('keydown', this.handleInput, { capture: true })
       this.domElement.removeEventListener('touchmove', this.handleInput, { capture: true })
     }
 
     this.pressPosition = null
-    this.setPointerPressed(false)
+    this.releasePointer()
+    this.earth.camera.pressHeld = false
     this.touchGestures.detach()
     // In the reverse order of `attach`, so the element's own `touch-action` is the one put back last.
     this.flatMap.detach()
@@ -166,7 +168,7 @@ export class EarthViewControls<Globe extends CameraController = GlobeController,
 
   protected readonly handlePointerDown = (event: { clientX: number; clientY: number }): void => {
     this.pressPosition = { xPixels: event.clientX, yPixels: event.clientY }
-    this.setPointerPressed(true)
+    this.pointerPressed = true
     this.earth.requestFrame()
   }
 
@@ -207,12 +209,7 @@ export class EarthViewControls<Globe extends CameraController = GlobeController,
   protected releasePointer(): void {
     if (this.pointerPressed) this.earth.requestFrame()
 
-    this.setPointerPressed(false)
-  }
-
-  protected setPointerPressed(pressed: boolean): void {
-    this.pointerPressed = pressed
-    this.earth.camera.pressHeld = pressed
+    this.pointerPressed = false
   }
 
   /**
@@ -300,6 +297,8 @@ export class EarthViewControls<Globe extends CameraController = GlobeController,
 
     globe.enabled = onGlobe
     flatMap.enabled = onFlatMap
+    // A pinch counts: the gestures end the first finger's press when the second lands.
+    earth.camera.pressHeld = this.pointerPressed || this.touchGestures.active
     const doubleClickZoom = this.doubleClickZoomEnabled && earth.interactions.doubleClickZoomAllowed
 
     globe.doubleClickZoom = doubleClickZoom
