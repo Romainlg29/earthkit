@@ -181,11 +181,12 @@ export class EarthViewControls<Globe extends CameraController = GlobeController,
   }
 
   /** A mouse or one-finger drag that pans the map ends a follow; a tap, a double tap, a zoom or a turn does not. */
-  protected readonly handlePointerMove = (event: { clientX: number; clientY: number }): void => {
+  protected readonly handlePointerMove = (event: { clientX: number; clientY: number; buttons: number }): void => {
     const press = this.pressPosition
 
-    // A drag that left the element still moves the camera.
-    if (this.pointerPressed) this.earth.requestFrame()
+    // A drag that left the element still moves the camera; a release outside it (no pointerup here) ends the press.
+    if (event.buttons === 0) this.pointerPressed = false
+    else if (this.pointerPressed) this.earth.requestFrame()
 
     if (press === null || this.earth.camera.trackingMode !== 'follow') return
 

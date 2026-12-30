@@ -139,8 +139,9 @@ export const Map = ({ onScale }: { onScale: (scale: number) => void }) => (
 )
 ```
 
-With `attachInputs` (a scene pass of your own) the scale sizes the composite only: on each `'resolutionscalechange'`, give
-your pass the event's `resolutionScale` with `setResolutionScale`. A pass's own `rtt(color)` before FXAA follows the scale; one
+With `attachInputs` (a scene pass of your own) the scale sizes the composite only: give your pass `currentResolutionScale` with
+`setResolutionScale` before attaching, then the event's `resolutionScale` on each `'resolutionscalechange'` (one fires on attach at a
+scale other than 1). A pass's own `rtt(color)` before FXAA follows the scale; one
 made with a `resolutionScale` of its own keeps it. Without FXAA (`antialiasing="none"`, or no `<Atmosphere>`) the canvas
 samples the smaller scene bilinearly. Text in draped imagery softens below 0.85; compare before you fix a lower number.
 

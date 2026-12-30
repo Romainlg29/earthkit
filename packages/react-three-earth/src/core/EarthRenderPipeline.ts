@@ -165,8 +165,9 @@ const COMPOSITE_COMPILATION_LIMIT_MILLISECONDS = 10_000
  * declare const camera: PerspectiveCamera
  *
  * const earthPipeline = new EarthRenderPipeline(earth, { resolutionScale: 'auto' })
- * earthPipeline.attachInputs(renderPipeline, { color: myPass.getTextureNode('output') as Node, depth: myPass.getTextureNode('depth') as Node, camera })
  * earthPipeline.addEventListener('resolutionscalechange', ({ resolutionScale }) => myPass.setResolutionScale(resolutionScale))
+ * myPass.setResolutionScale(earthPipeline.currentResolutionScale)
+ * earthPipeline.attachInputs(renderPipeline, { color: myPass.getTextureNode('output') as Node, depth: myPass.getTextureNode('depth') as Node, camera })
  * ```
  */
 export class EarthRenderPipeline extends EventDispatcher<EarthRenderPipelineEventMap> {
@@ -320,7 +321,7 @@ export class EarthRenderPipeline extends EventDispatcher<EarthRenderPipelineEven
 
   /**
    * Like `attach`, from colour and depth nodes of your own (a pass that is not three's `pass`). The render scale then sizes the
-   * composite only: give your pass `currentResolutionScale` yourself, on each `'resolutionscalechange'` (see the class's example).
+   * composite only: give your pass `currentResolutionScale` first, then each `'resolutionscalechange'` (one fires here at a scale other than 1; see the class's example).
    */
   attachInputs(renderPipeline: RenderPipeline, inputs: EarthRenderPipelineInputs): void {
     this.attachTo(renderPipeline, inputs, null)
@@ -335,6 +336,10 @@ export class EarthRenderPipeline extends EventDispatcher<EarthRenderPipelineEven
     this.renderPipeline = renderPipeline
     this.inputs = inputs
     this.scaled.setScenePass(scenePass, this.appliedResolutionScale)
+    // A pass of the app's own hears of a scale set before it was attached.
+    if (scenePass === null && this.appliedResolutionScale !== 1) {
+      this.dispatchEvent({ type: 'resolutionscalechange', resolutionScale: this.appliedResolutionScale })
+    }
 
     releaseFrameBufferTargets(renderPipeline.renderer)
     this.rebuild()

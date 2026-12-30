@@ -28,7 +28,7 @@ describe('EarthViewControls frame requests', () => {
     const afterPress = requests()
 
     // A drag that leaves the element still asks for frames until the pointer is released.
-    window.dispatchEvent(new PointerEvent('pointermove', { clientX: 400, clientY: 10 }))
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: 400, clientY: 10, buttons: 1 }))
     expect(requests()).toBeGreaterThan(afterPress)
     window.dispatchEvent(new PointerEvent('pointerup', { clientX: 400, clientY: 10 }))
 
@@ -37,9 +37,17 @@ describe('EarthViewControls frame requests', () => {
     window.dispatchEvent(new PointerEvent('pointermove', { clientX: 500, clientY: 10 }))
     expect(requests()).toBe(afterRelease)
 
+    // Released where no pointerup reached the page: the first move without a button ends the press.
+    element.dispatchEvent(new PointerEvent('pointerdown', { clientX: 10, clientY: 10, bubbles: true }))
+    const afterSecondPress = requests()
+
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: 600, clientY: 10, buttons: 0 }))
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: 610, clientY: 10, buttons: 1 }))
+    expect(requests()).toBe(afterSecondPress)
+
     element.dispatchEvent(new WheelEvent('wheel', { deltaY: 100, bubbles: true }))
     element.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }))
-    expect(requests()).toBeGreaterThanOrEqual(afterRelease + 2)
+    expect(requests()).toBeGreaterThanOrEqual(afterSecondPress + 2)
 
     controls.detach()
     const afterDetach = requests()

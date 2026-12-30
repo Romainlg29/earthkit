@@ -3023,9 +3023,10 @@ into them; FXAA's input is then the scaled target, also when a pass hands FXAA a
 own (the clouds' `rtt`s, their temporal history) keeps it, set from the canvas. A new scale is set on those nodes, which resize
 their targets on their next draw: no node graph changes, so no shader compiles. Sizes in pixels follow the target drawn into
 (`screenSize`): the stars' and the Moon's edge, the lightning bolt's least width. What should look the same at any scale reads
-the canvas: the pivot marker's size, the grass blades' least width, the labels and lines in CSS pixels. The scene pass's own
-scale is kept and given back on `detach` and when the pass is replaced; `'resolutionscalechange'` tells an app with its own
-pass (`attachInputs`) when to set it.
+the canvas: the pivot marker's size, the grass blades' least width, the labels and lines in CSS pixels. The scene pass is drawn
+at its own scale times this one, and gets its own back on `detach` and when it is replaced. A target whose pass changed its
+scale since keeps the pass's. `'resolutionscalechange'` (also once on `attachInputs` at a scale other than 1) tells an app with
+its own pass when to set it.
 
 `'auto'` (`AdaptiveResolutionScale`) follows the clouds' `AdaptiveCloudQuality`, simplified: it measures only frames the frame
 before asked for (`earth.frameIntervalSeconds`, NaN after a frame that asked for none, so a pause between two drags is no

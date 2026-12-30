@@ -17,8 +17,8 @@ export class RenderScaleTargets {
   protected scenePassOwnScale: number | null = null
   /** FXAA's input by FXAA's output: the composite's target. */
   protected readonly compositeTargets = new WeakMap<object, ScalableTarget>()
-  /** Targets of passes before FXAA that follow the scale (`followsScale`). */
-  protected readonly passTargets = new WeakSet<object>()
+  /** Targets of passes before FXAA that follow the scale (`followsScale`), with the scale last given them. */
+  protected readonly passTargets = new WeakMap<object, number>()
 
   /** Sizes `scenePass` from now on, giving the one before back its own scale. */
   setScenePass(scenePass: PassNode | null, scale: number): void {
@@ -30,14 +30,14 @@ export class RenderScaleTargets {
     this.scaleScenePass(scale)
   }
 
-  /** Gives the scene pass `scale`; at 1 a pass never changed keeps the scale it has (an app's own), one changed gets it back. */
+  /** Gives the scene pass `scale` times its own scale (an app's own), which it gets back at 1. */
   scaleScenePass(scale: number): void {
     const scenePass = this.scenePass
 
     if (scenePass === null || (scale === 1 && this.scenePassOwnScale === null)) return
 
     this.scenePassOwnScale ??= scenePass.getResolutionScale()
-    scenePass.setResolutionScale(scale === 1 ? this.scenePassOwnScale : scale)
+    scenePass.setResolutionScale(this.scenePassOwnScale * scale)
     if (scale === 1) this.scenePassOwnScale = null
   }
 
@@ -64,25 +64,36 @@ export class RenderScaleTargets {
    * pass's size, they cost what the scale saves, and FXAA scales the picture up once.
    */
   scaleOutput(compositeTarget: ScalableTarget | null, resources: readonly RenderPassResource[], scale: number): void {
-    compositeTarget?.setResolutionScale(scale)
+    if (compositeTarget !== null && this.followsScale(compositeTarget)) this.scaleTarget(compositeTarget, scale)
+
     for (let index = 0; index < resources.length; index++) {
       const resource = resources[index]!
 
-      if (resource instanceof TranslucentPassNode || this.followsScale(resource)) (resource as unknown as ScalableTarget).setResolutionScale(scale)
+      if (resource instanceof TranslucentPassNode) (resource as unknown as ScalableTarget).setResolutionScale(scale)
+      else if (this.followsScale(resource)) this.scaleTarget(resource as unknown as ScalableTarget, scale)
     }
+  }
+
+  protected scaleTarget(target: ScalableTarget, scale: number): void {
+    target.setResolutionScale(scale)
+    this.passTargets.set(target, scale)
   }
 
   /**
    * Whether a pass's resource is a target sized from the canvas at full resolution (`rtt(color)`: Bloom's, the lens
-   * droplets' copy of the stage), read by UV, which then follows the scale. One at a scale of its own (the clouds') keeps it.
+   * droplets' copy of the stage, a texture handed to FXAA), read by UV, which then follows the scale. One at a scale of its
+   * own (the clouds') keeps it, and so does one whose pass changed its scale since (it no longer has the one last given).
    */
-  protected followsScale(resource: RenderPassResource): boolean {
-    if (this.passTargets.has(resource)) return true
+  protected followsScale(resource: object): boolean {
+    const current = isAutoResizedTarget(resource) ? (resource as { getResolutionScale?: () => number }).getResolutionScale?.() : undefined
+    const given = this.passTargets.get(resource)
 
-    if (!isAutoResizedTarget(resource) || (resource as { getResolutionScale?: () => number }).getResolutionScale?.() !== 1) return false
+    if (given === undefined) return current === 1
 
-    this.passTargets.add(resource)
+    if (current === given) return true
 
-    return true
+    this.passTargets.delete(resource)
+
+    return false
   }
 }

@@ -227,7 +227,13 @@ const lightsPerPixel = new WeakSet<object>()
  * ```
  */
 export const lightWithAtmospherePerPixel = <MaterialType extends Material>(material: MaterialType): MaterialType => {
+  if (lightsPerPixel.has(material)) return material
+
   lightsPerPixel.add(material)
+  // In the program's key: else a marked and an unmarked material with the same nodes share whichever program built first.
+  const readKey = material.customProgramCacheKey.bind(material)
+
+  material.customProgramCacheKey = () => `${readKey()}|atmosphereLightPerPixel`
 
   return material
 }

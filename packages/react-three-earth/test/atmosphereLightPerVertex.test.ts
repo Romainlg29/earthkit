@@ -1,8 +1,9 @@
 import { PerspectiveCamera } from 'three'
 import { Fn, vec3, vec4 } from 'three/tsl'
+import { MeshStandardNodeMaterial } from 'three/webgpu'
 import { describe, expect, it } from 'vitest'
 
-import { getIlluminancePerVertex } from '../src/atmosphere/AtmosphereLight.js'
+import { getIlluminancePerVertex, lightWithAtmospherePerPixel } from '../src/atmosphere/AtmosphereLight.js'
 import { AtmosphereContext, AtmosphereParameters } from '../src/atmosphere/index.js'
 import { generateFragmentShader } from './helpers/generateFragmentShader.js'
 
@@ -39,5 +40,15 @@ describe('AtmosphereLight, per vertex', () => {
     expect(perVertex).toContain('v_atmosphereSkytest')
     expect(perVertex).toContain('exp2')
     expect(perVertex).not.toContain('v_atmosphereUp')
+  })
+})
+
+describe('lightWithAtmospherePerPixel', () => {
+  it('sets the marked material apart in the program cache key, once', () => {
+    const plain = new MeshStandardNodeMaterial()
+    const marked = lightWithAtmospherePerPixel(lightWithAtmospherePerPixel(new MeshStandardNodeMaterial()))
+
+    expect(marked.customProgramCacheKey()).not.toBe(plain.customProgramCacheKey())
+    expect(marked.customProgramCacheKey()).toBe(`${plain.customProgramCacheKey()}|atmosphereLightPerPixel`)
   })
 })
