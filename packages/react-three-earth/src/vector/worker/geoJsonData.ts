@@ -93,42 +93,95 @@ export const applyGeoJsonDiff = (
   sourceId: string,
 ): AppliedGeoJsonDiff => {
   const diffing: DiffContext = { byId: new Map(), before: [], after: [], promoteId, sourceId }
+  let byId = new Map<GeoJsonFeatureId, Feature>()
 
   if (diff.removeAll === true) {
     for (const feature of features) diffing.before.push(feature)
   } else {
-    diffing.byId = takeFeatureIndex(features, diffing)
+    byId = takeFeatureIndex(features, diffing)
   }
 
+  diffing.byId = byId
+  applyChanges(diffing, diff)
+
+  const result = [...byId.values()]
+
+  featureIndexes.set(result, { promoteId, byId })
+
+  return { features: result, before: diffing.before, after: diffing.after }
+}
+
+/** Features by id, as a diff reads and changes them. */
+export interface FeatureStore {
+  has(id: GeoJsonFeatureId): boolean
+  get(id: GeoJsonFeatureId): Feature | undefined
+  set(id: GeoJsonFeatureId, feature: Feature): void
+  delete(id: GeoJsonFeatureId): void
+  clear(): void
+}
+
+/** The features a diff changed in a store, as `AppliedGeoJsonDiff` lists them. After `removeAll`, `before` is empty. */
+export type StoreChanges = Pick<AppliedGeoJsonDiff, 'before' | 'after'>
+
+/**
+ * `applyGeoJsonDiff` on a store kept elsewhere (a table's edits). The diff is checked first, so one that throws leaves
+ * the store as it was.
+ *
+ * @internal
+ */
+export const applyGeoJsonDiffToStore = (store: FeatureStore, diff: GeoJsonSourceDiff, promoteId: string | undefined, sourceId: string): StoreChanges => {
+  const diffing: DiffContext = { byId: store, before: [], after: [], promoteId, sourceId }
+
+  checkDiff(diffing, diff)
+  if (diff.removeAll === true) store.clear()
+
+  applyChanges(diffing, diff)
+
+  return { before: diffing.before, after: diffing.after }
+}
+
+/** Throws what applying the diff would throw. */
+const checkDiff = (diffing: DiffContext, diff: GeoJsonSourceDiff): void => {
+  const added = new Set<GeoJsonFeatureId>()
+  const removed = new Set<GeoJsonFeatureId>(diff.remove)
+
+  for (const feature of diff.add ?? []) added.add(requireFeatureId(feature, diffing))
+
+  for (const { id } of diff.update ?? []) {
+    if (!added.has(id) && (diff.removeAll === true || removed.has(id) || !diffing.byId.has(id))) throw unknownIdError(diffing.sourceId, id)
+  }
+}
+
+const applyChanges = (diffing: DiffContext, diff: GeoJsonSourceDiff): void => {
   for (const id of diff.remove ?? []) removeFeature(diffing, id)
 
   for (const feature of diff.add ?? []) addFeature(diffing, feature)
 
   for (const update of diff.update ?? []) updateFeature(diffing, update)
-
-  const result = [...diffing.byId.values()]
-
-  featureIndexes.set(result, { promoteId, byId: diffing.byId })
-
-  return { features: result, before: diffing.before, after: diffing.after }
 }
 
-/** The state of one `applyGeoJsonDiff` call. */
+/** The state of one diff being applied. */
 interface DiffContext {
-  byId: Map<GeoJsonFeatureId, Feature>
+  byId: FeatureStore
   before: Feature[]
   after: Feature[]
   promoteId: string | undefined
   sourceId: string
 }
 
-const missingIdMessage = (sourceId: string): string =>
-  `updateGeoJsonSourceData: source "${sourceId}" has a feature without an id; give every feature an \`id\` (or set \`promoteId\`) to update it by id, or call setData instead.`
+/** @internal */
+export const missingIdError = (sourceId: string): Error =>
+  new Error(
+    `updateGeoJsonSourceData: source "${sourceId}" has a feature without an id; give every feature an \`id\` (or set \`promoteId\`) to update it by id, or call setData instead.`,
+  )
+
+const unknownIdError = (sourceId: string, id: GeoJsonFeatureId): Error =>
+  new Error(`updateGeoJsonSourceData: source "${sourceId}" has no feature with id ${JSON.stringify(id)} to update; add it with \`add\` first.`)
 
 const requireFeatureId = (feature: Feature, diffing: DiffContext): GeoJsonFeatureId => {
   const id = geoJsonFeatureId(feature, diffing.promoteId)
 
-  if (id === undefined) throw new Error(missingIdMessage(diffing.sourceId))
+  if (id === undefined) throw missingIdError(diffing.sourceId)
 
   return id
 }
@@ -170,11 +223,7 @@ const addFeature = (diffing: DiffContext, feature: Feature): void => {
 const updateFeature = (diffing: DiffContext, update: GeoJsonFeatureUpdate): void => {
   const current = diffing.byId.get(update.id)
 
-  if (current === undefined) {
-    throw new Error(
-      `updateGeoJsonSourceData: source "${diffing.sourceId}" has no feature with id ${JSON.stringify(update.id)} to update; add it with \`add\` first.`,
-    )
-  }
+  if (current === undefined) throw unknownIdError(diffing.sourceId, update.id)
 
   let properties: GeoJsonProperties = update.removeAllProperties === true ? {} : { ...current.properties }
 
@@ -227,6 +276,17 @@ export const geoJsonBounds = (features: readonly Feature[]): GeoJsonBounds | nul
   for (const feature of features) visitGeometry(feature.geometry)
 
   return bounds[0] <= bounds[2] ? bounds : null
+}
+
+/**
+ * The box around two boxes; either may be null.
+ *
+ * @internal
+ */
+export const unionOfBounds = (first: GeoJsonBounds | null, second: GeoJsonBounds | null): GeoJsonBounds | null => {
+  if (first === null || second === null) return first ?? second
+
+  return [Math.min(first[0], second[0]), Math.min(first[1], second[1]), Math.max(first[2], second[2]), Math.max(first[3], second[3])]
 }
 
 /** Above this many rectangles, a change redraws the one box around them all instead. */

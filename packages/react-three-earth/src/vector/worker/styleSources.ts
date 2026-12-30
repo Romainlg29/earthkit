@@ -1,8 +1,25 @@
-import { createGeoJsonTileProvider } from './geoJsonSource.js'
+import { EditedTable } from '../shapes/editedTable.js'
+import { createGeoJsonTileProvider, GeoJsonTileSource } from './geoJsonSource.js'
+import type { StyleDocument } from './styleDocument.js'
 import type { StyleState } from './styleState.js'
 import { requiredSourceType } from '../raster/rasterLayers.js'
 import { createRasterTileProvider, createVectorTileProvider, type TileSourceSpecification, type VectorTileProviderFactory } from './tileProviders.js'
 import type { ResourceFetch } from './tileSources.js'
+
+/**
+ * Once a source has folded an edited table, its document takes the new table (with the changes since) in place of the
+ * old one and its changes, so the worker does not keep both.
+ */
+export const adoptFoldedTable = (document: StyleDocument, sourceId: string, provider: GeoJsonTileSource): void => {
+  const source = document.sources[sourceId] as { data?: unknown } | undefined
+  const data = source?.data
+
+  if (!(data instanceof EditedTable)) return
+
+  const folded = provider.wholeTable ?? provider.editsSince(data.table)
+
+  if (folded !== null) document.sources[sourceId] = { ...source, data: folded } as never
+}
 
 /**
  * The style source types drawn, and how their tiles are made: a new source type only adds a provider here. Sources
@@ -88,7 +105,10 @@ export class StyleSources {
       const create = TILE_PROVIDER_FACTORIES.get(source.type)!
       const fetcher = await create(source, { baseUrl: options.baseUrl, requestHeaders: options.requestHeaders, fetch: this.fetchResource }, id)
 
-      if (document.sources[id] === source) fetchers.set(id, fetcher) // not removed or replaced meanwhile
+      if (document.sources[id] !== source) return // removed or replaced meanwhile
+
+      fetchers.set(id, fetcher)
+      if (fetcher instanceof GeoJsonTileSource) adoptFoldedTable(document, id, fetcher)
     } catch (error) {
       this.failedSources.add(source)
       const message = `MapStyleSource: source "${id}" is unavailable, its layers are skipped. ${(error as Error).message}`

@@ -205,7 +205,7 @@ class Writer implements GeometrySink {
 }
 
 /** Null when the offsets only count 0, 1, 2…, as a point's rings do: `offsetAt` gives the same without the array. */
-const compact = (offsets: Uint32Array): Uint32Array | null => {
+export const compact = (offsets: Uint32Array): Uint32Array | null => {
   for (let i = 0; i < offsets.length; i++) {
     if (offsets[i] !== i) return offsets
   }

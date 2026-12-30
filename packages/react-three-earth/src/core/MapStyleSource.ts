@@ -344,11 +344,11 @@ export class MapStyleSource extends AttributionTracker implements ImagerySource 
    * before it has loaded. The earth follows it on its own: see `Earth`.
    */
   getStyleRoot(): StyleRoot | null {
-    const style = this.mapStyle.getStyle()
     const baseUrl = this.mapStyle.getBaseUrl()
     const customRequests = this.options.requestHeaders !== undefined || this.options.transformRequest !== undefined
 
-    return style === null || baseUrl === null ? null : readStyleRoot(style, baseUrl, { customRequests })
+    // Read at each change, so without a copy
+    return baseUrl === null ? null : this.mapStyle.readDocument(style => readStyleRoot(style, baseUrl, { customRequests }))
   }
 
   /** A copy of a layer, or undefined. */

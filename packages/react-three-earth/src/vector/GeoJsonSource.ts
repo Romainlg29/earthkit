@@ -2,8 +2,9 @@ import type { Feature, GeoJSON, Point } from 'geojson'
 
 import type { ExpressionSpecification, StyleFilter } from './styleTypes.js'
 import type { MapStyle } from './MapStyle.js'
+import { EditedTable } from './shapes/editedTable.js'
 import { toGeoJsonData } from './shapes/sourceData.js'
-import type { ShapeTable } from './ShapeTable.js'
+import { ShapeTable } from './ShapeTable.js'
 import { applyGeoJsonDiff, toFeatures, type GeoJsonFeatureId, type GeoJsonSourceDiff } from './worker/geoJsonData.js'
 import type { GeoJsonSourceSpecification } from './worker/geoJsonSource.js'
 
@@ -76,6 +77,10 @@ const same = (left: unknown, right: unknown): boolean => {
   return left === right || JSON.stringify(left) === JSON.stringify(right)
 }
 
+/** Data kept over an option change: another `promoteId` names features differently, so a changed table is read. */
+const keptData = (data: GeoJsonSourceOptions['data'] | EditedTable, promoteId: string | undefined): GeoJsonSourceOptions['data'] | EditedTable =>
+  data instanceof EditedTable && data.promoteId !== promoteId ? data.toGeoJson() : data
+
 /**
  * GeoJSON data the app owns, drawn by a `MapStyleSource`'s style: routes, points, user data. Tiled in the vector tile
  * worker (geojson-vt), with points optionally clustered (supercluster), as in MapLibre. Layers read it by its `id`.
@@ -96,8 +101,8 @@ const same = (left: unknown, right: unknown): boolean => {
  */
 export class GeoJsonSource {
   readonly id: string
-  /** The options, with `data` as it is now (`updateData` changes applied). */
-  protected options: GeoJsonSourceOptions
+  /** The options, with `data` as it is now: a table keeps the `updateData` changes beside it. */
+  protected options: Omit<GeoJsonSourceOptions, 'data'> & { data: GeoJsonSourceOptions['data'] | EditedTable }
   /** The `data` the app last passed (constructor, `update`, `setData`): `update` compares the next one with it. */
   protected suppliedData: GeoJSON | string | ShapeTable
   protected style: MapStyle | null = null
@@ -110,13 +115,23 @@ export class GeoJsonSource {
     this.suppliedData = options.data
   }
 
-  /** The data as it is now, with `updateData` changes applied (a URL stays a URL). */
+  /**
+   * The data as it is now, with `updateData` changes applied (a URL stays a URL). A changed `ShapeTable` reads as
+   * GeoJSON, built when first read after a change.
+   */
   get data(): GeoJSON | string | ShapeTable {
-    return this.options.data
+    const { data } = this.options
+
+    return data instanceof EditedTable ? data.toGeoJson() : data
   }
 
   /** The MapLibre `geojson` source object. */
   toSpecification(): GeoJsonSourceSpecification {
+    return { ...this.specification(), data: this.data }
+  }
+
+  /** The specification the style takes, with a changed table as it is. */
+  protected specification(): GeoJsonSourceSpecification {
     const {
       maximumZoom,
       attribution,
@@ -149,7 +164,12 @@ export class GeoJsonSource {
     }
     const hidden = this.hiddenIds.length > 0 ? { hiddenFeatureIds: [...this.hiddenIds] } : {}
 
-    return { type: 'geojson', data: this.data, ...Object.fromEntries(Object.entries(optional).filter(([, value]) => value !== undefined)), ...hidden }
+    return {
+      type: 'geojson',
+      data: this.options.data as ShapeTable,
+      ...Object.fromEntries(Object.entries(optional).filter(([, value]) => value !== undefined)),
+      ...hidden,
+    }
   }
 
   /** Adds the source to a `MapStyleSource`'s style, replacing a source of the same id (its layers keep reading it). */
@@ -158,7 +178,7 @@ export class GeoJsonSource {
 
     const style = host.getMapStyle()
 
-    style.setSource(this.id, this.toSpecification())
+    style.setSource(this.id, this.specification())
     style.manageSource(this)
     this.style = style
 
@@ -207,11 +227,11 @@ export class GeoJsonSource {
     if (!optionsChanged && !dataChanged) return
 
     // Same data object: keep the `updateData` changes applied since.
-    this.options = dataChanged ? { ...next } : { ...next, data: previous.data }
+    this.options = dataChanged ? { ...next } : { ...next, data: keptData(previous.data, next.promoteId) }
     this.suppliedData = next.data
     if (this.style === null) return
 
-    if (optionsChanged) this.style.setSource(this.id, this.toSpecification())
+    if (optionsChanged) this.style.setSource(this.id, this.specification())
     else this.style.setGeoJsonSourceData(this.id, next.data)
   }
 
@@ -247,9 +267,17 @@ export class GeoJsonSource {
     }
 
     // Applied here first, so a diff naming no feature throws to the caller and changes nothing.
-    const { features } = applyGeoJsonDiff(toFeatures(toGeoJsonData(data)), diff, promoteId, this.id)
+    if (data instanceof ShapeTable || data instanceof EditedTable) {
+      const edited = data instanceof ShapeTable ? new EditedTable(data, promoteId) : data
 
-    this.options = { ...this.options, data: { type: 'FeatureCollection', features } }
+      edited.apply(diff, this.id)
+      this.options = { ...this.options, data: edited }
+    } else {
+      const { features } = applyGeoJsonDiff(toFeatures(toGeoJsonData(data)), diff, promoteId, this.id)
+
+      this.options = { ...this.options, data: { type: 'FeatureCollection', features } }
+    }
+
     this.style?.updateGeoJsonSourceData(this.id, diff)
   }
 

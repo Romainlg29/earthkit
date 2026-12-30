@@ -1,4 +1,5 @@
-import { toPostedData } from './shapes/sourceData.js'
+import { EditedTable } from './shapes/editedTable.js'
+import { isPosted, toPostedData } from './shapes/sourceData.js'
 import type { StyleCommand } from './worker/types.js'
 
 /**
@@ -24,6 +25,13 @@ type DataMapper = (data: unknown) => unknown
 const standIn = (value: unknown, transfers: FeatureTransfer[], nextTransfer: () => number): unknown => {
   // A table's typed arrays copy fast: it goes whole.
   const data = toPostedData(value)
+
+  // Its changed features are objects, which take as long to copy as a collection's
+  if (value instanceof EditedTable) {
+    const posted = data as { edits: object }
+
+    return { ...posted, edits: standIn(posted.edits, transfers, nextTransfer) }
+  }
 
   if (data !== value) return data
 
@@ -103,6 +111,15 @@ export const splitLargeCollections = <Value>(
 
 /** Worker: puts the received features back into a stand-in (and forgets them); anything else as it is. */
 export const restoreTransferredFeatures = (data: unknown, received: Map<number, unknown[][]>): unknown => {
+  // Asked of tables only: a collection may have a member of that name. The changes hold their features the same way
+  const edits: unknown = isPosted(data) ? data.edits : undefined
+
+  if (edits !== undefined) {
+    const restored = restoreTransferredFeatures(edits, received)
+
+    return restored === edits ? data : { ...(data as object), edits: restored }
+  }
+
   if (typeof data !== 'object' || data === null || typeof (data as Record<string, unknown>)[TRANSFERRED_FEATURES_KEY] !== 'number') return data
 
   const { [TRANSFERRED_FEATURES_KEY]: transfer, ...collection } = data as Record<string, unknown>

@@ -1,6 +1,7 @@
 import type { GeoJSON } from 'geojson'
 
-import { toGeoJsonData } from '../shapes/sourceData.js'
+import { EditedTable } from '../shapes/editedTable.js'
+import { editedTableOf, shapeTableOf, toGeoJsonData } from '../shapes/sourceData.js'
 import { applyGeoJsonDiff, toFeatures } from './geoJsonData.js'
 import type { StyleCommand } from './types.js'
 
@@ -155,7 +156,14 @@ const addSource = (document: StyleDocument, command: CommandOf<'addSource'>): vo
     )
   }
 
-  document.sources[sourceId] = source as StyleDocument['sources'][string]
+  document.sources[sourceId] = ownData(source) as StyleDocument['sources'][string]
+}
+
+/** A source with edited data of its own: the same command also reaches other documents, which change theirs. */
+const ownData = (source: unknown): unknown => {
+  const data = (source as { data?: unknown }).data
+
+  return data instanceof EditedTable ? { ...(source as object), data: data.fork() } : source
 }
 
 const removeSource = (document: StyleDocument, command: CommandOf<'removeSource'>): void => {
@@ -185,6 +193,17 @@ const updateGeoJsonSourceData = (document: StyleDocument, command: CommandOf<'up
   }
 
   const promoteId = typeof source.promoteId === 'string' ? source.promoteId : undefined
+  const table = shapeTableOf(source.data)
+  const edited = editedTableOf(source.data) ?? (table === null ? null : new EditedTable(table, promoteId))
+
+  // A table is kept, with its changes beside it
+  if (edited !== null) {
+    edited.apply(diff, sourceId)
+    document.sources[sourceId] = { ...source, data: edited as never }
+
+    return
+  }
+
   const { features } = applyGeoJsonDiff(toFeatures(toGeoJsonData(source.data) as GeoJSON | undefined), diff, promoteId, sourceId)
 
   document.sources[sourceId] = { ...source, data: { type: 'FeatureCollection', features } }
@@ -197,7 +216,7 @@ const setSource = (document: StyleDocument, command: CommandOf<'setSource'>): vo
     throw new Error(`MapStyleSource.setSource: source "${sourceId}" needs a \`type\` ('vector' or 'geojson'), as in a MapLibre style.`)
   }
 
-  document.sources[sourceId] = source as StyleDocument['sources'][string]
+  document.sources[sourceId] = ownData(source) as StyleDocument['sources'][string]
 }
 
 /** One handler per style command; runtime `global-state` values (`setGlobalStateProperty`) change nothing here. */
@@ -222,7 +241,7 @@ const COMMAND_HANDLERS: { readonly [Name in StyleCommand['command']]: (document:
     const [sourceId, data] = command.args
     const source = findGeoJsonSource(document, sourceId, 'setGeoJsonSourceData')
 
-    document.sources[sourceId] = { ...source, data }
+    document.sources[sourceId] = ownData({ ...source, data }) as StyleDocument['sources'][string]
   },
   updateGeoJSONSourceData: updateGeoJsonSourceData,
   setGeoJSONSourceHiddenFeatures: (document, command) => {

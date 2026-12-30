@@ -37,6 +37,8 @@ export const METRIC_VALUES = 4
 const NO_VALUES = new Float64Array(0)
 
 export class TileCutter {
+  /** A mark per row that changed since the shapes were projected: left out, as hidden ones are. */
+  superseded: Uint8Array | null = null
   protected readonly table: ShapeArrays
   protected readonly shapes: ProjectedShapes
   protected readonly tree: BoxTree
@@ -134,7 +136,7 @@ export class TileCutter {
   protected add(item: number, skipped: Uint8Array | null): void {
     const row = this.shapes.rows[item]!
 
-    if (this.shapes.largest[item]! < this.tolerance || skipped?.[row] === 1) return
+    if (this.shapes.largest[item]! < this.tolerance || skipped?.[row] === 1 || this.superseded?.[row] === 1) return
 
     const before = this.ringEnds.length
     const type = tileTypeOf(this.table, row)

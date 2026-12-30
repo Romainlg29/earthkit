@@ -3,6 +3,7 @@
 import type { GeoJSON } from 'geojson'
 
 import { ShapeTable } from '../ShapeTable.js'
+import { EditedTable, type PostedEdits } from './editedTable.js'
 import type { ShapeTableTransferable } from './types.js'
 
 /** A table inside a worker message: `postMessage` copies its arrays and would drop the class around them. */
@@ -10,18 +11,31 @@ const POSTED_KEY = '__earthkitShapeTable__'
 
 interface PostedTable {
   [POSTED_KEY]: ShapeTableTransferable
+  edits?: PostedEdits
 }
 
 /** A table as `postMessage` copies it (without a transfer list: the sender keeps its own); anything else as it is. */
-export const toPostedData = (data: unknown): unknown => (data instanceof ShapeTable ? { [POSTED_KEY]: data.toTransferable() } : data)
+export const toPostedData = (data: unknown): unknown => {
+  if (data instanceof EditedTable) return { [POSTED_KEY]: data.table.toTransferable(), edits: data.toPosted() }
 
-/** The table a source's `data` holds, whether it came through a message or not; null for anything else. */
+  return data instanceof ShapeTable ? { [POSTED_KEY]: data.toTransferable() } : data
+}
+
+/** Whether `data` is a table as `toPostedData` made it. */
+export const isPosted = (data: unknown): data is PostedTable => typeof data === 'object' && data !== null && POSTED_KEY in data
+
+/** The table a source's `data` holds unchanged, whether it came through a message or not; null for anything else. */
 export const shapeTableOf = (data: unknown): ShapeTable | null => {
   if (data instanceof ShapeTable) return data
 
-  if (typeof data !== 'object' || data === null || !(POSTED_KEY in data)) return null
+  return isPosted(data) && data.edits === undefined ? ShapeTable.fromTransferable(data[POSTED_KEY]) : null
+}
 
-  return ShapeTable.fromTransferable((data as PostedTable)[POSTED_KEY])
+/** The edited table a source's `data` holds after `updateData`, through a message or not; null for anything else. */
+export const editedTableOf = (data: unknown): EditedTable | null => {
+  if (data instanceof EditedTable) return data
+
+  return isPosted(data) && data.edits !== undefined ? EditedTable.fromPosted(ShapeTable.fromTransferable(data[POSTED_KEY]), data.edits) : null
 }
 
 /**
@@ -44,6 +58,10 @@ const convert = (table: ShapeTable): GeoJSON => {
 
 /** GeoJSON data for the code that reads features: a table is rebuilt into objects. */
 export const toGeoJsonData = <Data>(data: Data): Exclude<Data, ShapeTable> | GeoJSON => {
+  const edited = editedTableOf(data)
+
+  if (edited !== null) return edited.toGeoJson()
+
   const table = shapeTableOf(data)
 
   return table === null ? (data as Exclude<Data, ShapeTable>) : convert(table)

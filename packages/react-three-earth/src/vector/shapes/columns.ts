@@ -83,7 +83,7 @@ const encodeTexts = (texts: readonly string[]): { bytes: Uint8Array; entryEnds: 
 }
 
 /** The smallest array that holds codes up to `largest`. */
-const codeArrayFor = (largest: number): Uint8ArrayConstructor | Uint16ArrayConstructor | Uint32ArrayConstructor => {
+export const codeArrayFor = (largest: number): Uint8ArrayConstructor | Uint16ArrayConstructor | Uint32ArrayConstructor => {
   if (largest <= 0xff) return Uint8Array
 
   return largest <= 0xffff ? Uint16Array : Uint32Array

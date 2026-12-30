@@ -1,6 +1,8 @@
 import type { Feature, FeatureCollection, Geometry, Position } from 'geojson'
 import { GeoJsonSource, StyleLayer } from '@earthkit/globe/react'
+import type { GeoJsonSource as GeoJsonSourceObject, GeoJsonSourceDiff } from '@earthkit/globe/vector'
 import { ShapeTable } from '@earthkit/globe/vector'
+import { useEffect } from 'react'
 
 const ring = (west: number, south: number, east: number, north: number): Position[] => [
   [west, south],
@@ -85,34 +87,87 @@ const data = {
   table: { shapes: ShapeTable.fromGeoJson(shapes), points: ShapeTable.fromGeoJson(points), route: ShapeTable.fromGeoJson(route) },
 }
 
+/** An edit of each source: a shape added near each view, a road removed, a station and a route moved, points removed. */
+const edits: Record<keyof typeof data.geojson, GeoJsonSourceDiff> = {
+  shapes: {
+    remove: [3],
+    add: [
+      feature(8, 'area', { type: 'Polygon', coordinates: [ring(138.76, 35.13, 138.86, 35.2)] }),
+      feature(9, 'area', { type: 'Polygon', coordinates: [ring(138.934, 35.247, 138.944, 35.252)] }),
+    ],
+    update: [
+      {
+        id: 4,
+        newGeometry: {
+          type: 'MultiPoint',
+          coordinates: [
+            [138.93, 35.242],
+            [138.6, 35.18],
+          ],
+        },
+      },
+    ],
+  },
+  points: { remove: Array.from({ length: 100 }, (_unused, i) => i * 3 + 1) },
+  route: {
+    update: [
+      {
+        id: 1,
+        newGeometry: {
+          type: 'LineString',
+          coordinates: [
+            [138.3, 35.58],
+            [138.93, 35.238],
+            [139.2, 35.48],
+          ],
+        },
+      },
+    ],
+  },
+}
+
+const sources = new Map<string, GeoJsonSourceObject>()
+
+const keep = (name: string) => (source: GeoJsonSourceObject | null) => void (source === null ? sources.delete(name) : sources.set(name, source))
+
+const editShapes = (): void => {
+  for (const [name, diff] of Object.entries(edits)) sources.get(name)?.updateData(diff)
+}
+
 /**
  * `?shapes=geojson` or `?shapes=table` (with `?fixtures&map=vector`): the same shapes from GeoJSON objects or from a
  * `ShapeTable`. The browser check compares the two pictures.
  */
-export const ShapeComparisonExample = ({ from }: { from: keyof typeof data }) => (
-  <>
-    <GeoJsonSource id="shapes" data={data[from].shapes} filter={['!=', ['get', 'kind'], 'hidden']}>
-      <StyleLayer id="shape-fill" type="fill" filter={['==', ['get', 'kind'], 'area']} paint={{ 'fill-color': '#d020d0', 'fill-opacity': 0.85 }} />
-      <StyleLayer id="shape-outline" type="line" filter={['==', ['get', 'kind'], 'strip']} paint={{ 'line-width': 3, 'line-color': '#ff0000' }} />
-      <StyleLayer id="shape-road" type="line" filter={['==', ['get', 'kind'], 'road']} paint={{ 'line-width': ['get', 'width'], 'line-color': '#00e0ff' }} />
-      <StyleLayer id="shape-station" type="circle" filter={['==', ['get', 'kind'], 'station']} paint={{ 'circle-color': '#20c040', 'circle-radius': 7 }} />
-      {/* The source filter leaves these out: nothing yellow may show */}
-      <StyleLayer id="shape-hidden" type="fill" filter={['==', ['get', 'kind'], 'hidden']} paint={{ 'fill-color': '#ffff00' }} />
-    </GeoJsonSource>
-    <GeoJsonSource id="route" data={data[from].route} lineMetrics>
-      {/* Yellow would show where the gradient is not applied */}
-      <StyleLayer
-        id="shape-route"
-        type="line"
-        paint={{ 'line-width': 5, 'line-color': '#ffff00', 'line-gradient': ['interpolate', ['linear'], ['line-progress'], 0, '#000000', 1, '#0000ff'] }}
-      />
-    </GeoJsonSource>
-    <GeoJsonSource id="points" data={data[from].points} cluster>
-      <StyleLayer
-        id="shape-clusters"
-        type="circle"
-        paint={{ 'circle-color': '#0000ff', 'circle-radius': ['step', ['coalesce', ['get', 'point_count'], 1], 4, 2, 9, 20, 14] }}
-      />
-    </GeoJsonSource>
-  </>
-)
+export const ShapeComparisonExample = ({ from }: { from: keyof typeof data }) => {
+  useEffect(() => {
+    Object.assign(window, { editShapes })
+  }, [])
+
+  return (
+    <>
+      <GeoJsonSource ref={keep('shapes')} id="shapes" data={data[from].shapes} filter={['!=', ['get', 'kind'], 'hidden']}>
+        <StyleLayer id="shape-fill" type="fill" filter={['==', ['get', 'kind'], 'area']} paint={{ 'fill-color': '#d020d0', 'fill-opacity': 0.85 }} />
+        <StyleLayer id="shape-outline" type="line" filter={['==', ['get', 'kind'], 'strip']} paint={{ 'line-width': 3, 'line-color': '#ff0000' }} />
+        <StyleLayer id="shape-road" type="line" filter={['==', ['get', 'kind'], 'road']} paint={{ 'line-width': ['get', 'width'], 'line-color': '#00e0ff' }} />
+        <StyleLayer id="shape-station" type="circle" filter={['==', ['get', 'kind'], 'station']} paint={{ 'circle-color': '#20c040', 'circle-radius': 7 }} />
+        {/* The source filter leaves these out: nothing yellow may show */}
+        <StyleLayer id="shape-hidden" type="fill" filter={['==', ['get', 'kind'], 'hidden']} paint={{ 'fill-color': '#ffff00' }} />
+      </GeoJsonSource>
+      <GeoJsonSource ref={keep('route')} id="route" data={data[from].route} lineMetrics>
+        {/* Yellow would show where the gradient is not applied */}
+        <StyleLayer
+          id="shape-route"
+          type="line"
+          paint={{ 'line-width': 5, 'line-color': '#ffff00', 'line-gradient': ['interpolate', ['linear'], ['line-progress'], 0, '#000000', 1, '#0000ff'] }}
+        />
+      </GeoJsonSource>
+      <GeoJsonSource ref={keep('points')} id="points" data={data[from].points} cluster>
+        <StyleLayer
+          id="shape-clusters"
+          type="circle"
+          paint={{ 'circle-color': '#0000ff', 'circle-radius': ['step', ['coalesce', ['get', 'point_count'], 1], 4, 2, 9, 20, 14] }}
+        />
+      </GeoJsonSource>
+    </>
+  )
+}

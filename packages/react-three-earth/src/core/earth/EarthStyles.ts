@@ -135,7 +135,7 @@ export class EarthStyles {
 
     source.addEventListener('styledata', onStyleData)
     this.followed.set(source, { root: null, stop: () => source.removeEventListener('styledata', onStyleData) })
-    if (source.getStyle() !== null) {
+    if (source.getMapStyle().isLoaded) {
       this.applyRoot(source)
     } else if (this.options.currentTerrain() === null) {
       // Nothing draws the style yet (no terrain), so nothing loads it: load it to read its root `terrain`.

@@ -6,10 +6,10 @@ import { sourceQueryTiles, type SourceFeatureQueryOptions } from '../mapStyleOve
 
 /** The error, stating the fix, when the style has no source of this id; null when it has one. */
 export const unknownSourceError = (mapStyle: MapStyle, sourceId: string): Error | null => {
-  if (mapStyle.getSource(sourceId) !== undefined) return null
+  if (mapStyle.hasSource(sourceId)) return null
 
   return new Error(
-    `MapStyleSource.querySourceFeatures: the style has no source "${sourceId}"; pass one of ${JSON.stringify(Object.keys(mapStyle.getStyle()?.sources ?? {}))}.`,
+    `MapStyleSource.querySourceFeatures: the style has no source "${sourceId}"; pass one of ${JSON.stringify(mapStyle.readDocument(style => Object.keys(style.sources)) ?? [])}.`,
   )
 }
 
@@ -44,7 +44,7 @@ export const querySourceFeaturesInBounds = async (query: SourceFeatureQueryInBou
   if (unknownSource !== null) throw unknownSource
 
   const source = summary.sources.find(candidate => candidate.id === sourceId)
-  const styleType = (overlay.mapStyle.getSource(sourceId) as { type?: string } | undefined)?.type
+  const styleType = overlay.mapStyle.readDocument(style => (style.sources[sourceId] as { type?: string } | undefined)?.type)
 
   if (source === undefined && (styleType === 'vector' || styleType === 'geojson')) {
     throw new Error(

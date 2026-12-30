@@ -237,30 +237,39 @@ const SHAPE_VIEWS = [
   ['close', '138.93,35.245,0,6000,0,-89'],
 ]
 
-/** One picture of the shapes drawn from `from` (`geojson` or `table`) at a camera. */
-const shapeShot = async (from, label, camera) => {
+/** A picture of the shapes drawn from `from` (`geojson` or `table`) at a camera, then one after an edit (`updateData`). */
+const shapeShots = async (from, label, camera) => {
   const { page, errors } = await open(`/?fixtures&stats=0&atmosphere=0&map=vector&shapes=${from}&camera=${camera}`)
+  const shot = async name => {
+    await geoJsonProbe(page, from).settled()
+    await page.waitForTimeout(2000) // tile fades
+    const png = await page.screenshot()
 
-  await geoJsonProbe(page, from).settled()
-  await page.waitForTimeout(2000) // tile fades
-  const png = await page.screenshot()
+    writeFileSync(new URL(`shapes-${from}-${name}.png`, OUT), png)
 
-  writeFileSync(new URL(`shapes-${from}-${label}.png`, OUT), png)
+    return png
+  }
+  const png = await shot(label)
 
-  return { page, png, errors }
+  await geoJsonProbe(page, from).change(() => window.editShapes())
+
+  return { page, png, edited: await shot(`${label}-edited`), errors }
 }
 
-/** The same shapes from GeoJSON and from a `ShapeTable` (`?shapes=`) give the same picture, far and close. */
+/** The same shapes from GeoJSON and from a `ShapeTable` (`?shapes=`) give the same picture, far and close, edited too. */
 export const shapeTables = async () => {
   const result = { check: 'shape tables', errors: [] }
 
   for (const [label, camera] of SHAPE_VIEWS) {
-    const objects = await shapeShot('geojson', label, camera)
-    const table = await shapeShot('table', label, camera)
+    const objects = await shapeShots('geojson', label, camera)
+    const table = await shapeShots('table', label, camera)
+    const compare = (first, second) => analysePair(table.page, first, second, DIFFERENT_PIXELS)
 
     result[label] = {
       ...(await analyse(table.page, table.png, SHAPE_PIXELS)),
-      differentShare: await analysePair(table.page, objects.png, table.png, DIFFERENT_PIXELS),
+      differentShare: await compare(objects.png, table.png),
+      editedShare: await compare(table.png, table.edited),
+      editedDifferentShare: await compare(objects.edited, table.edited),
     }
     result.errors.push(...objects.errors, ...table.errors)
     await objects.page.close()
