@@ -163,7 +163,7 @@ const corners = (ring: string[], edges: readonly number[]): string[] => {
 
     if ([0, 1].some(axis => edges.includes(point[axis]!) && before[axis] === point[axis] && after[axis] === point[axis])) {
       points.splice(i, 1)
-      i = -1
+      i = Math.max(i - 2, -1)
     }
   }
 
@@ -183,7 +183,11 @@ const ringsOf = ({ coordinates, ringEnds, featureEnds }: CutTile, edges: readonl
 
     const open = corners(points.slice(0, -1), edges)
 
-    return open.map((_point, i) => [...open.slice(i), ...open.slice(0, i)].join(' ')).toSorted()[0]
+    const smallest = open.toSorted()[0]
+    // A point the ring passes twice can start it at either
+    const starts = open.flatMap((point, i) => (point === smallest ? [i] : []))
+
+    return starts.map(i => [...open.slice(i), ...open.slice(0, i)].join(' ')).toSorted()[0]
   })
 
   return { rings, featureEnds: [...featureEnds] }
