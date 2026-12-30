@@ -93,6 +93,10 @@
       "types": "./dist/splat-worker.d.ts",
       "default": "./dist/splat-worker.js"
     },
+    "./shape-table-worker": {
+      "types": "./dist/shape-table-worker.d.ts",
+      "default": "./dist/shape-table-worker.js"
+    },
     "./package.json": "./package.json"
   },
   "publishConfig": {

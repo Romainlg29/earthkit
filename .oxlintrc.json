@@ -441,6 +441,8 @@
         "packages/react-three-earth/src/vector/MapStyleBackend.ts",
         "packages/react-three-earth/src/vector/MapStyleOverlay.ts",
         "packages/react-three-earth/src/vector/ShapeTable.ts",
+        "packages/react-three-earth/src/vector/shapes/buildShapeTable.ts",
+        "packages/react-three-earth/src/vector/shapes/parseShapeTable.ts",
         "packages/react-three-earth/src/vector/StyleLayer.ts",
         "packages/react-three-earth/src/vector/shapes/types.ts",
         "packages/react-three-earth/src/vector/styleImageInput.ts",

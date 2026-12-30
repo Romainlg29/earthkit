@@ -2,7 +2,7 @@
 name: shape-tables
 description: >
   Use when GeoJSON data on an earthkit map is large (tens of thousands of features, or heavy properties) and takes too
-  long or too much memory to show: build a ShapeTable from it, pass it as the data of a GeoJsonSource (vanilla or
+  long or too much memory to show: build a ShapeTable from a GeoJSON file in a worker or from parsed objects, pass it as the data of a GeoJsonSource (vanilla or
   React), choose its precision, hand it from your own worker, change it with updateData, and read it back.
 metadata:
   purpose: 'Covers ShapeTable as GeoJsonSource data: when it pays, how to build and pass it, and its limits.'
@@ -11,6 +11,8 @@ metadata:
   library_version: '0.0.0'
 sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/ShapeTable.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/shapes/buildShapeTable.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/shapes/ShapeTableWorkerHost.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/GeoJsonSource.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/geoJsonSource.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/table/tableSource.ts'
@@ -30,28 +32,71 @@ from them, so there is no object per feature, no tile pyramid, and only the prop
 
 ## Setup
 
+For a GeoJSON file, fetch it yourself and hand its bytes to `buildShapeTable`: a worker decodes, parses and builds, so
+the page parses nothing.
+
 ```tsx
 import { GeoJsonSource, Imagery, MapStyleSource } from '@earthkit/globe/react'
-import { ShapeTable } from '@earthkit/globe/vector'
-import type { FeatureCollection } from 'geojson'
+import { buildShapeTable, type ShapeTable } from '@earthkit/globe/vector'
+import { useEffect, useState } from 'react'
 
-declare const roads: FeatureCollection
+const loadRoads = async (signal: AbortSignal): Promise<ShapeTable> => {
+  const response = await fetch('https://example.com/roads.geojson', { signal })
 
-// Once, outside render: building reads the whole collection
-const table = ShapeTable.fromGeoJson(roads)
+  if (!response.ok) throw new Error(`roads: ${response.status}`)
 
-export const Roads = () => (
-  <Imagery>
-    <MapStyleSource url="https://example.com/style.json">
-      <GeoJsonSource id="roads" data={table} />
-    </MapStyleSource>
-  </Imagery>
-)
+  // A Blob, not `response.json()`: nothing is parsed or copied on the page
+  return buildShapeTable(await response.blob(), { signal })
+}
+
+export const Roads = () => {
+  const [table, setTable] = useState<ShapeTable>()
+
+  useEffect(() => {
+    const controller = new AbortController()
+
+    loadRoads(controller.signal).then(setTable, error => {
+      if (!controller.signal.aborted) console.error(error)
+    })
+
+    return () => controller.abort()
+  }, [])
+
+  if (table === undefined) return null
+
+  return (
+    <Imagery>
+      <MapStyleSource url="https://example.com/style.json">
+        <GeoJsonSource id="roads" data={table} />
+      </MapStyleSource>
+    </Imagery>
+  )
+}
 ```
+
+Already holding parsed objects? `ShapeTable.fromGeoJson(data)` builds on the page: once, outside render.
 
 Vanilla code passes the table the same way: the `data` option of `GeoJsonSource`, or `setData(table)`.
 
 ## Core Patterns
+
+### Building in the worker
+
+`buildShapeTable(source, options)` takes a `Blob`, an `ArrayBuffer`, a `Uint8Array` or a string, and gives the table
+`ShapeTable.fromGeoJson` would, with the same `precision` and errors.
+
+- The bytes stay yours: a buffer is copied to the worker (a few tens of milliseconds for 50 MB), so do not change it
+  before the table resolves. `transfer: true` moves it instead, and leaves it empty. A `Blob` costs nothing either way.
+- `signal` aborts the build. A parse cannot be interrupted: the worker is ended once nothing else waits for it.
+- The worker starts on the first build, is shared by builds running together, and ends after a second without one,
+  which gives its memory back. While building it holds the parsed file, several times the file's size.
+- A worker that cannot start or load is warned about once, and tables are built on the page. A bundler that does not
+  follow `new Worker(new URL(…, import.meta.url))` passes its own factory as `createWorker`; `createWorker: null`
+  always builds on the page. One that loads but never answers is warned about after 10 seconds; its builds keep waiting.
+- Declare that factory once, outside components: each new function starts a worker of its own.
+- A worker that crashes after loading (most likely out of memory) rejects the builds waiting for it, which are not
+  retried on the page. Split the file or use vector tiles, then call again: the next build starts a new worker.
+- Text past about 512 MB does not fit one JavaScript string and cannot be read: split the file or use vector tiles.
 
 ### Precision
 
@@ -102,6 +147,7 @@ parcels.updateData({ remove: [12], update: [{ id: 7, addOrUpdateProperties: [{ k
 ## Common Mistakes
 
 - **Building the table on every render.** Make it once, where the data is loaded.
+- **`await response.json()` before building.** It parses on the page, the longer half of the work. Pass the `Blob`.
 - **Reading `source.data` after each `updateData`.** It builds every feature as an object, the cost the table avoids.
   Keep what the app needs about its edits, or read one feature with `table.getFeature(row)` before editing.
 - **Sending the table through JSON** (a saved style, a `structuredClone` of the app's state): a `ShapeTable` is not
