@@ -1,46 +1,17 @@
-import { Group, InterleavedBuffer, InterleavedBufferAttribute, Mesh, type BufferAttribute, type BufferGeometry, type Material, type Object3D } from 'three'
+import { BufferAttribute, Group, InterleavedBuffer, InterleavedBufferAttribute, Mesh, type BufferGeometry, type Material, type Object3D } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 
 import { ImagerySplitter } from '../src/tiles/imagery/ImagerySplitter.js'
 import { splitTileForImagery, splitKeysOf, type SplitHost, type SplitKeys } from '../src/tiles/imagery/splitTileForImagery.js'
-import type { TileSplitRequest } from '../src/tiles/imagery/tileSplitClipping.js'
-import { answerTileSplitTask, type TileSplitResponse } from '../src/tiles/imagery/tileSplitTasks.js'
+import { FakeSplitWorker } from './helpers/splitWorkerFake.js'
 import { expectSameChild, expectSameGeometry, geometriesOf, vertexGridScene } from './helpers/splitComparison.js'
 import { gridTile, quantizedMeshTile, splitHost, splitTile, upstreamExpandVirtualChildren, type TileScene } from './helpers/tileSplitFixtures.js'
 
 type Keyed = Record<symbol, unknown>
 type Tile = ReturnType<typeof splitTile>
 
-/**
- * A worker running the split task in this process: messages are structured-cloned with their transfers, as a real worker's
- * are, and answered once `deliver` is called.
- */
-class FakeWorker {
-  onmessage: ((event: { data: TileSplitResponse }) => void) | null = null
-  onerror: ((event: { message?: string }) => void) | null = null
-  readonly inbox: TileSplitRequest[] = []
-  terminated = false
-
-  postMessage(request: TileSplitRequest, transfer: ArrayBuffer[]): void {
-    this.inbox.push(structuredClone(request, { transfer }))
-  }
-
-  /** Answers the oldest request. */
-  deliver(): void {
-    answerTileSplitTask(this.inbox.shift()!, (response, transfer) => {
-      const data = structuredClone(response, { transfer: transfer as ArrayBuffer[] })
-
-      this.onmessage?.({ data })
-    })
-  }
-
-  terminate(): void {
-    this.terminated = true
-  }
-}
-
 const splitterWith = () => {
-  const worker = new FakeWorker()
+  const worker = new FakeSplitWorker()
   const settled = vi.fn()
   const splitter = new ImagerySplitter({
     measure: work => work(),
@@ -225,6 +196,32 @@ describe('ImagerySplitter while the worker clips', () => {
     expect([tile.children.length, worker.inbox.length, splitter.pendingCount]).toEqual([0, 1, 1])
     worker.deliver()
     expectSameSplit(tile, splitHere(fixture))
+  })
+
+  it('splits again when a layer’s UVs were replaced while the worker clipped it, not for a new view of the same buffer', () => {
+    const fixture = withPackedLayers(gridTile(16, [0, 0, 0.002, 0.002, 0, 300]))
+    const geometry = geometriesOf(fixture.scene)[0]!
+    const { worker, splitter } = splitterWith()
+    const tile = splitTile(fixture.region)
+
+    splitter.split(splitHost(tile) as unknown as SplitHost, fixture.scene, tile, true)
+
+    // As the plugin does each time it updates the tile's layers: new views, the same packed buffer.
+    const packed = geometry.getAttribute('layer_uv_1') as InterleavedBufferAttribute
+
+    geometry.setAttribute('layer_uv_1', new InterleavedBufferAttribute(packed.data, 3, 3))
+    worker.deliver()
+    expect([tile.children.length, worker.inbox.length]).toEqual([4, 0])
+
+    // Upstream's `_updateLayers` sets a layer's UVs anew.
+    const again = splitTile(fixture.region)
+
+    splitter.split(splitHost(again) as unknown as SplitHost, fixture.scene, again, true)
+    geometry.setAttribute('layer_uv_0', new BufferAttribute(new Float32Array(geometry.getAttribute('position').count * 3), 3))
+    worker.deliver()
+    expect([again.children.length, worker.inbox.length]).toEqual([0, 1])
+    worker.deliver()
+    expectSameSplit(again, splitHere(fixture))
   })
 
   it('leaves a tile whole when it no longer needs a split once the worker answers', () => {

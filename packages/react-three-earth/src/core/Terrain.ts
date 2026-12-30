@@ -10,7 +10,7 @@ import { EarthTilesRenderer } from '../tiles/EarthTilesRenderer.js'
 import { FlatMapPlugin } from '../tiles/FlatMapPlugin.js'
 import { ImageOverlayPlugin } from '../tiles/ImageOverlayPlugin.js'
 import { MAXIMUM_TERRAIN_LAYERS } from '../tiles/wrapOverlaysNodeMaterial.js'
-import { TileMaterialReplacementPlugin, type MaterialFactory } from '../tiles/TileMaterialReplacementPlugin.js'
+import { TileMaterialReplacementPlugin } from '../tiles/TileMaterialReplacementPlugin.js'
 import type { BackgroundCompilationGroup } from './backgroundCompilation.js'
 import { SettledSelectionPlugin } from '../tiles/SettledSelectionPlugin.js'
 import { WaterInView } from '../tiles/WaterInView.js'
@@ -28,34 +28,10 @@ import type { ScreenLabelInspection, ScreenSymbols, ScreenSymbolsInspection, Sym
 import type { AttributionProvider } from './attribution.js'
 import type { Imagery } from './Imagery.js'
 import type { TerrainSource } from './sources.js'
+import type { TerrainOptions } from './terrainOptions.js'
 import { TerrainShadingWarmUps } from './terrain/TerrainShadingWarmUps.js'
 
-/**
- * What a `Terrain` is built from: its source, quality settings and memory budget.
- */
-export interface TerrainOptions {
-  /** The terrain source. Only the first one is used for now. */
-  sources: TerrainSource[]
-  /** Screen-space error target in pixels: lower is sharper and loads more. Default: 2 (QuantizedMeshPlugin's recommended setting). */
-  errorTargetPixels?: number
-  /** GPU memory budget for terrain geometry and imagery, in bytes. Default: 300 MB, sized for phones. */
-  memoryBudgetBytes?: number
-  /** Cross-fade tiles as they swap level of detail. Default: true. */
-  fade?: boolean
-  /** Builds each tile's material. Default: an untextured `MeshStandardNodeMaterial`. */
-  material?: MaterialFactory
-  /**
-   * Main-thread time per frame for composing imagery onto terrain tiles on the GPU, in milliseconds. At
-   * least one terrain tile is composed per frame regardless. Default: 2.
-   */
-  imageryCompositionBudgetMilliseconds?: number
-  /**
-   * Scales the terrain's heights, as MapLibre's terrain `exaggeration`: 1.5 draws mountains half again as high. Applied
-   * in the vertex shader, so changing it costs no reload. Controls, `queryTerrainElevation`, `unproject`, labels and
-   * anchored elements read the heights as drawn. Default: 1.
-   */
-  exaggeration?: number
-}
+export type { TerrainOptions } from './terrainOptions.js'
 
 const MEGABYTE_BYTES = 2 ** 20
 /** 3DTilesRenderer's `rootLoadingState` values (its `UNLOADED` and `LOADING` constants). */
@@ -138,6 +114,7 @@ export class Terrain implements AttributionProvider {
     material,
     imageryCompositionBudgetMilliseconds,
     exaggeration = 1,
+    createTileSplitWorker,
   }: TerrainOptions) {
     const [source, ...ignored] = sources
 
@@ -153,7 +130,11 @@ export class Terrain implements AttributionProvider {
 
     this.compilationGroup = materials.compilationGroup
     this.tiles.registerPlugin(materials)
-    this.overlays = new ImageOverlayPlugin({ compositionBudgetMilliseconds: imageryCompositionBudgetMilliseconds, shadings: this.shadings })
+    this.overlays = new ImageOverlayPlugin({
+      compositionBudgetMilliseconds: imageryCompositionBudgetMilliseconds,
+      shadings: this.shadings,
+      createTileSplitWorker,
+    })
     this.tiles.registerPlugin(this.overlays)
     this.warmUps = new TerrainShadingWarmUps({
       tiles: this.tiles,
@@ -592,7 +573,8 @@ export class Terrain implements AttributionProvider {
 
   /**
    * True while the tileset's root or terrain tiles are queued, downloading or parsing, a loaded tile still waits for the next
-   * `update` to be shown, or imagery waits to be composed or redrawn after `invalidate`. `Earth` reads it for the `idle` event.
+   * `update` to be shown or to be split for its imagery (in the worker too), or imagery waits to be composed or redrawn after
+   * `invalidate`. `Earth` reads it for the `idle` event.
    */
   get loading(): boolean {
     const { stats, rootLoadingState, isLoading } = this.tiles as unknown as {
@@ -615,7 +597,7 @@ export class Terrain implements AttributionProvider {
 
     return (
       this.updateRequested ||
-      stats.queued + stats.downloading + stats.parsing > 0 ||
+      stats.queued + stats.downloading + stats.parsing + this.overlays.splitsPending > 0 ||
       this.imageryCompositionsPending > 0 ||
       this.imageryRecompositionsPending > 0
     )

@@ -3044,17 +3044,20 @@ the tile was drawn whole meanwhile, so the children may land a frame or more lat
 `deferSplits` (the first view has loaded) `ImagerySplitter` plans the split on the main thread (the clone, `_getSplitVectors`),
 posts copies of every attribute of every mesh (each interleaved buffer once: a cut vertex is merged by all of them, the layer
 UVs included) with its world matrix and the planes, all transferred, and the worker (`tileSplitWorker.ts`, the protocol in
-`tileSplitTasks.ts`, allocation-free) runs the same `TileSplitClipper` and upstream's `getMeshesCartographicRange` on an
+`tileSplitTasks.ts`, which allocates nothing of its own) runs the same `TileSplitClipper` and upstream's `getMeshesCartographicRange` on an
 `Ellipsoid` rebuilt from the surface's radii. The main thread then builds the children as `clipObject` does, from the
 transferred arrays, with the bounding boxes the region's reading left. Bounding spheres (tiles without a region) stay on the
 main thread. Before the first view has loaded, and where no worker starts, tiles split on the main thread as before.
 
-When the answer lands the split is checked against the tile as it is now: the same geometries, index and kept attributes
-(their versions: terrain edits write in place), the same split hash, centre and directions (`planHolds`), and the tile not
+When the answer lands the split is checked against the tile as it is now: the same geometries, index and every attribute
+sent, in order (their values' holder and version: terrain edits write in place, upstream's `_updateLayers` sets layer UVs
+anew; a packed layer UV is compared by its buffer, whose views the plugin remakes), the same split hash, centre and directions (`planHolds`), and the tile not
 split nor unloaded since; otherwise it is planned again. So the children are the ones a split at that moment would make,
 the same to the last bit (`tileSplitWorker.test.ts`: grids, quantized-mesh tiles with skirts, packed layer UVs, interleaved,
 normalized and non-indexed meshes, against `splitTileForImagery`). The worker holds two splits at once, so it never idles
-and an unloaded tile costs at most one wasted clip; `splitsPending` (and `tilesParsing`) count the splits in the worker. The
+and an unloaded tile costs at most one wasted clip; `splitsPending` (and `tilesParsing`, and `Terrain.loading`, so `idle`)
+count the splits in the worker. `createTileSplitWorker` (on `Terrain`, `<Terrain>` and `ImageOverlayPlugin`) starts an
+app's own worker, or null splits on the main thread. The
 worker's own time per split was 1.2 to 3.8 ms. Not measured in a browser yet.
 
 ### Terrain rays: a triangle hierarchy per tile

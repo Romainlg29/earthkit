@@ -23,6 +23,7 @@ import { GeoreferencedImageOverlay } from './imagery/GeoreferencedImageOverlay.j
 import { ImageryCompositor } from './imagery/ImageryCompositor.js'
 import { ImageryStatistics } from './imagery/ImageryStatistics.js'
 import { ImagerySplitter } from './imagery/ImagerySplitter.js'
+import type { ImageOverlayPluginOptions } from './imageOverlayPluginOptions.js'
 import type { SplitHost } from './imagery/splitTileForImagery.js'
 import { TileSplitQueue } from './imagery/TileSplitQueue.js'
 import { isGpuComposedOverlay } from './imagery/XYZImageryOverlay.js'
@@ -61,21 +62,7 @@ export interface OverlayParams {
   layerInfo: { value: Array<ImageOverlay | null> }
 }
 
-/**
- * Options of `ImageOverlayPlugin`: its overlays, tile texture size and composition budget.
- */
-export interface ImageOverlayPluginOptions {
-  /** Overlays to start with. More can be added with `addOverlay`. Default: none. */
-  overlays?: object[]
-  /** Size of each terrain tile's composed overlay texture, in pixels. Default: 256. */
-  resolutionPixels?: number
-  /** Split terrain tiles along imagery tile boundaries when imagery has more detail. Default: true. */
-  enableTileSplitting?: boolean
-  /** Main-thread time GPU composition may spend per frame, in milliseconds. Default: 2. */
-  compositionBudgetMilliseconds?: number
-  /** The terrain's shadings (plugins), handed to every tile material it wraps, split tiles' clones included. Default: none. */
-  shadings?: TerrainShadingSet | null
-}
+export type { ImageOverlayPluginOptions } from './imageOverlayPluginOptions.js'
 
 /** Upstream private methods this class wraps (pinned to 3d-tiles-renderer 0.5.x). */
 interface UpstreamInternals {
@@ -175,11 +162,19 @@ export class ImageOverlayPlugin extends ImageOverlayPluginBase implements Overla
    */
   onShaderLayersWanted: ((layerCount: number) => boolean) | null = null
 
-  constructor({ compositionBudgetMilliseconds, resolutionPixels, overlays = [], enableTileSplitting, shadings = null }: ImageOverlayPluginOptions = {}) {
-    const options = { resolution: resolutionPixels, enableTileSplitting, overlays: [], renderer: null as never }
+  constructor(options: ImageOverlayPluginOptions = {}) {
+    const { compositionBudgetMilliseconds, resolutionPixels, overlays = [], enableTileSplitting, shadings = null } = options
 
-    super(options as ConstructorParameters<typeof ImageOverlayPluginBase>[0])
+    super({ resolution: resolutionPixels, enableTileSplitting, overlays: [], renderer: null as never } as ConstructorParameters<
+      typeof ImageOverlayPluginBase
+    >[0])
     this.shadings = shadings
+    this.splitter = new ImagerySplitter({
+      measure: work => this.statistics.measure('tileSplittingMilliseconds', work),
+      onSettled: () => this.splitSettled(),
+      expandVirtualChildren: upstream.expandVirtualChildren,
+      createWorker: options.createTileSplitWorker,
+    })
     this.compositor = new ImageryCompositor({ budgetMilliseconds: compositionBudgetMilliseconds })
     this.compositor.onQueued = () => this.requestUpdate()
     // Added here, not by the base constructor, so they get the compositor.
@@ -495,14 +490,7 @@ export class ImageOverlayPlugin extends ImageOverlayPluginBase implements Overla
   }
 
   /** Splits tiles for their imagery: in a worker once `deferSplits` was called. */
-  protected readonly splitter = new ImagerySplitter({
-    measure: work => this.statistics.measure('tileSplittingMilliseconds', work),
-    onSettled: () => {
-      this.splits.run()
-      this.requestUpdate()
-    },
-    expandVirtualChildren: upstream.expandVirtualChildren,
-  })
+  protected readonly splitter: ImagerySplitter
 
   /** The tiles to split, once `deferSplits` was called. */
   protected readonly splits = new TileSplitQueue(
@@ -510,6 +498,12 @@ export class ImageOverlayPlugin extends ImageOverlayPluginBase implements Overla
     undefined,
     () => this.splitter.canStart,
   )
+
+  /** A split the worker made landed: the next may start, and the tiles are selected again. */
+  protected splitSettled(): void {
+    this.splits.run()
+    this.requestUpdate()
+  }
 
   /** Splits tiles over the frames from now on: the first view has loaded, and the camera may be moving. */
   deferSplits(): void {

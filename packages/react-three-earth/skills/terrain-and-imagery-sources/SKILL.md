@@ -22,6 +22,7 @@ sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/attribution.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Terrain.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/tiles/ImageOverlayPlugin.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/tiles/imagery/ImagerySplitter.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/tiles/FlatMapPlugin.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/tiles/RasterDemTerrainPlugin.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/tiles/dem/demSurface.ts'
@@ -177,6 +178,11 @@ export function Basemap() {
   sources and their TileJSON or PMTiles metadata after loading.
 
 Tiles decode off the main thread and are composed onto each terrain tile on the GPU.
+Where imagery has more detail than a terrain tile, the tile is split into four along the imagery's tile edges; once the
+first view has loaded that happens in a worker (the tile is drawn whole until its pieces arrive, and `idle` waits for
+them). `<Terrain createTileSplitWorker={…}>` (or `new Terrain({ createTileSplitWorker })`) starts your bundler's worker
+instead, from `createTileSplitWorker` in `@earthkit/globe/tiles` or the `@earthkit/globe/split-worker` entry; `null`
+splits on the main thread, and a worker that fails to load falls back to it with a warning.
 
 ### Use a WMS or WMTS service
 

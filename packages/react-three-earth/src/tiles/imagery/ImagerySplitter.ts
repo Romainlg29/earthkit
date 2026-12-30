@@ -24,23 +24,46 @@ import { keepsSplitAttribute } from './TileSplitClipper.js'
 /** Splits the worker holds at once: one clipping, the next waiting, so it never idles and an unloaded tile wastes one at most. */
 const MAXIMUM_SPLITS_IN_FLIGHT = 2
 
-/** Starts the split worker shipped with the library. */
-const createTileSplitWorker = (): Worker => {
+/**
+ * Starts the worker shipped with the library that splits terrain tiles for their imagery's detail. Bundlers that do not
+ * follow `new Worker(new URL(…, import.meta.url))` can pass their own factory as `createTileSplitWorker`.
+ *
+ * @example
+ * ```ts
+ * import { QuantizedMeshSource, Terrain } from '@earthkit/globe'
+ * import { createTileSplitWorker } from '@earthkit/globe/tiles'
+ *
+ * // A bundler that does not follow `new Worker(new URL(...))` can pass its own factory instead; null splits on the main thread.
+ * const terrain = new Terrain({ sources: [new QuantizedMeshSource({ url: 'https://example.com/terrain/' })], createTileSplitWorker })
+ * ```
+ */
+export const createTileSplitWorker = (): Worker => {
   // The build rewrites this path to the bundled worker (dist/split-worker.js).
   return new Worker(new URL('./tileSplitWorker.ts', import.meta.url), { type: 'module', name: 'earthkit tile splits' })
 }
 
 type SourceAttribute = BufferAttribute | InterleavedBufferAttribute
 
-/** What a mesh's geometry was when its copy was sent: the clip read these, so they must not have changed when it lands. */
+/** An attribute as it was sent: what holds its values (itself, or its interleaved buffer) and their version. */
+interface SentAttribute {
+  name: string
+  values: object
+  version: number
+  offset: number
+  itemSize: number
+  normalized: boolean
+}
+
+/** What a mesh's geometry was when its copy was sent: the clip read all of it, so none of it may have changed when it lands. */
 interface MeshSource {
   geometry: BufferGeometry
   index: BufferAttribute | null
-  /** The kept attributes, in the geometry's order: their names. */
+  indexVersion: number
+  /** Every attribute sent, in the geometry's order (a cut vertex is merged on all of them, the layer UVs included). */
+  sent: SentAttribute[]
+  /** The kept attributes, in the geometry's order: their names, and the attributes their pieces take their kind from. */
   names: string[]
   attributes: SourceAttribute[]
-  /** The index's version, then each kept attribute's. */
-  versions: number[]
 }
 
 /** A split in the worker. */
@@ -61,7 +84,7 @@ export interface ImagerySplitterOptions {
   /** Upstream's `expandVirtualChildren`, whose private keys a split sets (`findSplitKeys`), and which splits without them. */
   expandVirtualChildren: (scene: Object3D, tile: object) => Promise<void>
   /** Starts the worker; null splits on the main thread. Default: the shipped worker where workers exist. */
-  createWorker?: (() => Worker) | null
+  createWorker?: (() => Worker) | null | undefined
 }
 
 const versionOf = (attribute: SourceAttribute | BufferAttribute): number =>
@@ -117,27 +140,73 @@ const meshData = (mesh: Mesh, transfer: ArrayBuffer[]): SplitMeshData => {
   return { matrixWorld: new Float64Array(mesh.matrixWorld.elements), index, attributes, buffers, strides }
 }
 
-/** What the clip reads of the mesh's geometry, to check when it lands. */
-const sourceOf = (geometry: BufferGeometry, names: string[]): MeshSource => {
-  const attributes = names.map(name => geometry.getAttribute(name))
-  const index = geometry.index
+/**
+ * An attribute's values as sent. A packed layer UV is compared by its buffer, not its view: the plugin makes new views of
+ * the same buffer each time it updates a tile's layers (`padLayerAttributes`).
+ */
+const sentAttribute = (name: string, attribute: SourceAttribute): SentAttribute => {
+  const interleaved = attribute instanceof InterleavedBufferAttribute
+  const { itemSize, normalized } = attribute
 
-  return { geometry, index, names, attributes, versions: [index === null ? 0 : index.version, ...attributes.map(attribute => versionOf(attribute))] }
+  return {
+    name,
+    values: interleaved ? attribute.data : attribute,
+    version: versionOf(attribute),
+    offset: interleaved ? attribute.offset : 0,
+    itemSize,
+    normalized,
+  }
 }
 
-/** Whether the scene's meshes are still those the worker got, with the same values: then the worker's clip is the one now. */
+const sameAttribute = (sent: SentAttribute, current: SentAttribute): boolean =>
+  sent.name === current.name &&
+  sent.values === current.values &&
+  sent.version === current.version &&
+  sent.offset === current.offset &&
+  sent.itemSize === current.itemSize &&
+  sent.normalized === current.normalized
+
+/** What the clip reads of the mesh's geometry, to check when it lands. */
+const sourceOf = (geometry: BufferGeometry, names: string[]): MeshSource => {
+  const index = geometry.index
+  const sent: SentAttribute[] = []
+
+  for (const name in geometry.attributes) sent.push(sentAttribute(name, geometry.attributes[name] as SourceAttribute))
+
+  return { geometry, index, indexVersion: index === null ? 0 : index.version, sent, names, attributes: names.map(name => geometry.getAttribute(name)) }
+}
+
+/** Whether a mesh's geometry holds what was sent of it: the same attributes, in the same order, with the same values. */
+const sourceHolds = (geometry: BufferGeometry, source: MeshSource): boolean => {
+  const { index, indexVersion, sent } = source
+
+  if (geometry !== source.geometry || geometry.index !== index || (index !== null && index.version !== indexVersion)) return false
+
+  let count = 0
+
+  for (const name in geometry.attributes) {
+    if (count >= sent.length || !sameAttribute(sent[count]!, sentAttribute(name, geometry.attributes[name] as SourceAttribute))) return false
+
+    count++
+  }
+
+  return count === sent.length
+}
+
+/**
+ * Whether the scene's meshes are still those the worker got, with the same values: then the worker's clip is the one now.
+ * Read with the flat map's attributes set aside, as when it was sent.
+ */
 const sourcesHold = (scene: Object3D, sources: MeshSource[]): boolean => {
-  const meshes = meshesOf(scene)
+  const putBack = setFlatAttributesAside(scene)
 
-  if (meshes.length !== sources.length) return false
+  try {
+    const meshes = meshesOf(scene)
 
-  return sources.every(({ geometry, index, names, attributes, versions }, mesh) => {
-    if (meshes[mesh]!.geometry !== geometry || geometry.index !== index || (index !== null && index.version !== versions[0])) return false
-
-    return names.every(
-      (name, attribute) => geometry.getAttribute(name) === attributes[attribute] && versionOf(attributes[attribute]!) === versions[attribute + 1],
-    )
-  })
+    return meshes.length === sources.length && sources.every((source, mesh) => sourceHolds(meshes[mesh]!.geometry, source))
+  } finally {
+    putBack()
+  }
 }
 
 /** The worker's piece of a mesh, built as `TileSplitClipper`'s `finishClip` builds it, with the box the region's reading left. */
@@ -290,8 +359,11 @@ export class ImagerySplitter {
     }
 
     this.worker.onmessage = ({ data }: MessageEvent<TileSplitResponse>) => this.finish(data)
-    // A module worker that cannot load (a bundler that does not follow `new URL(…, import.meta.url)`, a CSP) fails here.
-    this.worker.onerror = event => this.loseWorker(event.message ?? 'it did not load')
+    // A module worker that cannot load (a bundler that does not follow `new URL(…, import.meta.url)`, a CSP) fails here;
+    // Chrome gives an empty message then.
+    this.worker.onerror = event => this.loseWorker(event.message || 'it did not load')
+    // An answer that cannot be read would leave its split pending for ever, and the terrain never idle.
+    this.worker.onmessageerror = () => this.loseWorker('an answer could not be read')
 
     return true
   }
@@ -379,7 +451,7 @@ export class ImagerySplitter {
   protected loseWorker(reason: string): void {
     console.warn(
       `ImageOverlayPlugin: the tile split worker failed (${reason}); splitting terrain tiles for their imagery on the main thread from now on. ` +
-        "Let the page start the library's module workers: a bundler that follows `new Worker(new URL(…, import.meta.url))`, and a Content-Security-Policy whose worker-src allows them.",
+        "Pass createTileSplitWorker to start your bundler's worker (one that follows `new Worker(new URL(…, import.meta.url))` needs none; check the Content-Security-Policy's worker-src), or createTileSplitWorker: null to split on the main thread.",
     )
 
     const jobs = [...this.tileJobs.values()]
