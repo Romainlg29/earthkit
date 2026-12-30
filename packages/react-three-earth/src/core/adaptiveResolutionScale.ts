@@ -149,6 +149,9 @@ export class AdaptiveResolutionScale {
     if (this.scaleIndex < AUTO_RESOLUTION_SCALES.length - 1) {
       // Left as too slow: no quick window comes back to it soon, or a scene that costs more one way would switch back and forth.
       this.retryAt[this.scaleIndex] = Math.max(this.retryAt[this.scaleIndex]!, this.windows + RETRY_WINDOWS)
+      // A tried scale just past the slow line counts as a failed try, so its tries do not come back every 20 windows.
+      if (this.scaleIndex < this.settledIndex && frameSeconds <= CLEARLY_SLOW_FRAME_SECONDS) this.countFailedTry(this.scaleIndex)
+
       this.scaleIndex++
       this.settledIndex = this.scaleIndex
 
@@ -213,13 +216,16 @@ export class AdaptiveResolutionScale {
 
   /** Back one step from a finer scale that proved slow, waiting twice as long as last time before trying it again. @hot */
   protected leaveFinerScale(): boolean {
-    const index = this.scaleIndex
-
     this.heldWindows = this.heldSeconds = 0
-    this.failures[index]!++
-    this.retryAt[index] = this.windows + Math.min(RETRY_WINDOWS * 2 ** this.failures[index]!, LONGEST_RETRY_WINDOWS)
+    this.countFailedTry(this.scaleIndex)
     this.scaleIndex++
 
     return true
+  }
+
+  /** Waits twice as long as after the last failed try before trying `index` again. @hot */
+  protected countFailedTry(index: number): void {
+    this.failures[index]!++
+    this.retryAt[index] = this.windows + Math.min(RETRY_WINDOWS * 2 ** this.failures[index]!, LONGEST_RETRY_WINDOWS)
   }
 }
