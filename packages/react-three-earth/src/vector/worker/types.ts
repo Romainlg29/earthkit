@@ -8,6 +8,7 @@ import type { GeoJSON } from 'geojson'
 import type { StyleFilter, StylePropertyValue } from '../styleTypes.js'
 
 import type { WorkerLayerTypeDescriptor } from '../../plugins/styleLayerTypes.js'
+import type { ShapeTable } from '../ShapeTable.js'
 import type { GeoJsonFeatureId, GeoJsonSourceDiff } from './geoJsonData.js'
 import type { MercatorRectangle } from './rectangles.js'
 // The cycle with these two modules is only used when a function runs, never while the modules load
@@ -100,7 +101,7 @@ export type StyleCommand =
   | { command: 'addSource'; args: [sourceId: string, source: object] }
   | { command: 'removeSource'; args: [sourceId: string] }
   /** Replaces a `geojson` source's data: GeoJSON, or a URL. The style specification's `diff` emits it. */
-  | { command: 'setGeoJSONSourceData'; args: [sourceId: string, data: GeoJSON | string] }
+  | { command: 'setGeoJSONSourceData'; args: [sourceId: string, data: GeoJSON | string | ShapeTable] }
   /** Changes a `geojson` source's features by id (MapLibre's `updateData`); runtime-only. */
   | { command: 'updateGeoJSONSourceData'; args: [sourceId: string, diff: GeoJsonSourceDiff] }
   /**

@@ -1,5 +1,6 @@
 import type { GeoJSON } from 'geojson'
 
+import { toGeoJsonData } from '../shapes/sourceData.js'
 import { applyGeoJsonDiff, toFeatures } from './geoJsonData.js'
 import type { StyleCommand } from './types.js'
 
@@ -184,7 +185,7 @@ const updateGeoJsonSourceData = (document: StyleDocument, command: CommandOf<'up
   }
 
   const promoteId = typeof source.promoteId === 'string' ? source.promoteId : undefined
-  const { features } = applyGeoJsonDiff(toFeatures(source.data as GeoJSON | undefined), diff, promoteId, sourceId)
+  const { features } = applyGeoJsonDiff(toFeatures(toGeoJsonData(source.data) as GeoJSON | undefined), diff, promoteId, sourceId)
 
   document.sources[sourceId] = { ...source, data: { type: 'FeatureCollection', features } }
 }

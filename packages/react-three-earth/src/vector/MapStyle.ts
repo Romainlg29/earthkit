@@ -25,6 +25,7 @@ import {
 import { loadStyle, protocolName, resolveStyleResource, type ProtocolLoader } from './styleRequests.js'
 import type { StyleFilter, StylePropertyValue, StyleSpecification } from './styleTypes.js'
 import { featureKey, parseFeatureKey, type FeatureIdentifier } from './worker/featureState.js'
+import type { ShapeTable } from './ShapeTable.js'
 import type { GeoJsonFeatureId, GeoJsonSourceDiff } from './worker/geoJsonData.js'
 import { applyStyleCommand, copyStyleDocument, type StyleDocument, type StyleDocumentLayer } from './worker/styleDocument.js'
 import type { FeatureState, GeoJsonSourceQuery, ResourceAnswer, ResourceRequest, StyleCommand } from './worker/types.js'
@@ -277,11 +278,11 @@ export class MapStyle extends EventDispatcher<MapStyleEventMap> {
   }
 
   /**
-   * Replaces a `geojson` source's data: GeoJSON, or a URL (fetched through `transformRequest` and protocols). The
+   * Replaces a `geojson` source's data: GeoJSON, a `ShapeTable`, or a URL (fetched through `transformRequest` and protocols). The
    * object is kept, not copied: treat it as immutable from then on (pass a new object for the next change). Only
    * the regions where the old or the new data lie are redrawn.
    */
-  setGeoJsonSourceData(sourceId: string, data: GeoJSON | string): void {
+  setGeoJsonSourceData(sourceId: string, data: GeoJSON | string | ShapeTable): void {
     this.command({ command: 'setGeoJSONSourceData', args: [sourceId, data] })
   }
 
