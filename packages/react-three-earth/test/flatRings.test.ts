@@ -88,9 +88,18 @@ const POLYGONS: Record<string, [number, number][][]> = {
 describe('ShapeBuilder, flat rings', () => {
   it.each(Object.entries(POLYGONS))('fills %s as it fills its points', (_name, rings) => {
     const flat = flatten(rings)
-    const expected = build(builder => builder.addPolygons(classifyRings(pointsOf(flat) as never, 500) as never))
+    // Another shape in the mesh, so that vertices without triangles are compared too
+    const expected = build(builder => {
+      builder.addCircle({ x: 0, y: 0 }, 5)
+      builder.addPolygons(classifyRings(pointsOf(flat) as never, 500) as never)
+    })
 
-    expect(build(builder => builder.addFlatPolygons(flat))).toEqual(expected)
+    expect(
+      build(builder => {
+        builder.addCircle({ x: 0, y: 0 }, 5)
+        builder.addFlatPolygons(flat)
+      }),
+    ).toEqual(expected)
   })
 
   it.each<[string, LineStyle]>([
@@ -150,11 +159,11 @@ const drawFill = async (holes: number, paint: Record<string, unknown>, layout: R
   const data = ShapeTable.fromGeoJson({
     type: 'FeatureCollection',
     features: [
-      { type: 'Feature', id: 1, properties: { kind: 'a' }, geometry: { type: 'Polygon', coordinates: sieve(holes) } },
+      { type: 'Feature', id: 1, properties: { kind: 'a', rank: 2 }, geometry: { type: 'Polygon', coordinates: sieve(holes) } },
       {
         type: 'Feature',
         id: 2,
-        properties: { kind: 'b' },
+        properties: { kind: 'b', rank: 1 },
         geometry: { type: 'Polygon', coordinates: sieve(1).map(ring => ring.map(([x, y]) => [x! - 90, y!])) },
       },
       { type: 'Feature', id: 3, properties: { kind: 'a' }, geometry: { type: 'LineString', coordinates: sieve(0)[0]! } },
@@ -179,13 +188,24 @@ describe('fill layers of table tiles', () => {
     ['without antialiasing', 9, { ...COLORS, 'fill-antialias': false }],
     ['with more rings than a polygon keeps', 600, COLORS],
     ['moved by fill-translate', 9, { ...COLORS, 'fill-translate': [3, 5] }],
-    ['with a sort key', 9, COLORS, { 'fill-sort-key': ['get', 'kind'] }],
+    ['with a sort key', 9, COLORS, { 'fill-sort-key': ['get', 'rank'] }],
   ])('draws a fill %s the same from flat rings and from points', async (_name, holes, paint, layout) => {
     const flat = await drawFill(holes, paint, layout)
 
     vi.spyOn(ShapeLayers.prototype, 'drawsFlatFill').mockReturnValue(false)
     expect(flat).not.toBeNull()
     expect(flat).toEqual(await drawFill(holes, paint, layout))
+  })
+
+  it('draws no outline without antialiasing', async () => {
+    const outlined = await drawFill(2, COLORS)
+    const plain = await drawFill(2, { ...COLORS, 'fill-antialias': false })
+
+    expect(plain!.positions.length).toBeLessThan(outlined!.positions.length)
+  })
+
+  it('leaves a patterned fill to its image, drawing nothing while it is missing', async () => {
+    expect(await drawFill(2, { ...COLORS, 'fill-pattern': 'missing', 'fill-antialias': false })).toBeNull()
   })
 
   it('makes no points for a plain fill', async () => {
