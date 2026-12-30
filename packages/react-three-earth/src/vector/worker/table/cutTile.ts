@@ -205,7 +205,7 @@ export class TileCutter {
       span.start = start
       span.end = end
       span.shiftX = this.shiftX
-      span.runs = this.runsOf(ring)
+      span.runs = this.runsOf(ring, crossesX, crossesY)
 
       if (span.isMeasured) {
         this.lineLength = this.shapes.lineLengths![ring]!
@@ -218,10 +218,19 @@ export class TileCutter {
     }
   }
 
-  protected runsOf(ring: number): Span['runs'] {
+  /** The window has no side where nothing is clipped: a hole outside its polygon comes whole from beyond it. */
+  protected runsOf(ring: number, crossesX: boolean, crossesY: boolean): Span['runs'] {
     const boxes = this.shapes.runs.get(ring)
 
-    return boxes === undefined ? null : { boxes, window: this.window, tolerance: this.tolerance }
+    if (boxes === undefined) return null
+
+    const [minimumX, minimumY, maximumX, maximumY] = this.window
+
+    return {
+      boxes,
+      tolerance: this.tolerance,
+      window: [crossesX ? minimumX : -Infinity, crossesY ? minimumY : -Infinity, crossesX ? maximumX : Infinity, crossesY ? maximumY : Infinity],
+    }
   }
 
   protected clipped(span: Span, isPolygon: boolean, crossesX: boolean, crossesY: boolean): void {
@@ -296,7 +305,7 @@ export class TileCutter {
     while (at < end) {
       if (tolerance === 0 || values[at + 2]! > tolerance) this.write(values[at]! + shiftX, values[at + 1]!)
 
-      // A ring left whole lies inside the window, so only a run with nothing to keep is passed over here
+      // Nothing is clipped here, so only a run with no position to keep is passed over
       const isSkipped = runs !== null && (at - start) % RUN_VALUES === 0 && at < end - 3 && isChordEnough(runs, (at - start) / RUN_VALUES)
 
       at = isSkipped ? Math.min(at + RUN_VALUES, end - 3) : at + 3

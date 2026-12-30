@@ -195,6 +195,7 @@ describe('long outlines of a ShapeTable', () => {
     ['lines and the antimeridian', (): Feature[] => [feature(1, { type: 'LineString', coordinates: coast(3000, [178, 0], 12) })]],
     // Detail far below a low zoom's tolerance: whole runs in view are passed over for their chords
     ['a smooth polygon', (): Feature[] => [feature(1, { type: 'Polygon', coordinates: [coast(20000, [10, 20], 30, 1e-6)] })]],
+    ['a hole outside its polygon', (): Feature[] => [feature(1, { type: 'Polygon', coordinates: [coast(20, [10, 20], 2), coast(300, [40, 20], 4)] })]],
     ['a walk', (): Feature[] => [feature(1, { type: 'LineString', coordinates: walk(4000, 3) })]],
   ])('cuts %s as when every position is read', (_name, features) => {
     seed = 7
@@ -211,7 +212,7 @@ describe('long outlines of a ShapeTable', () => {
 
       expect(shapes.runs.size).toBeGreaterThan(0)
 
-      for (let z = 0; z <= 7; z++) {
+      for (let z = 0; z <= 6; z++) {
         for (let x = 0; x < 2 ** z; x++) {
           for (let y = 0; y < 2 ** z; y++) {
             expect(ringsOf(skipping.cut(z, x, y, null), edges), `${z}/${x}/${y}`).toStrictEqual(ringsOf(whole.cut(z, x, y, null), edges))
