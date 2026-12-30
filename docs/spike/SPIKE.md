@@ -3018,6 +3018,17 @@ triangles 10.5 to 16.7 ms and 1.4 to 2.6 ms: 5 to 11 times faster. What is left:
 regions (upstream's `getMeshesCartographicRange`, one ellipsoid conversion per vertex: caching it per source vertex saved
 nothing, each vertex being in one child), the rest cloning and bounds. Not measured in a browser yet.
 
+The children past the source's last level (`quantized_tile_split`, see Tile parsing) come from upstream's
+`QuantizedMeshClipper.clipToQuadrant`, on the same `GeometryClipper`. `clipTileSplitsQuickly` runs that branch of
+`QuantizedMeshPlugin.parseToMesh` (0.5.4) with `QuantizedTileClipper`: its cap is clipped as above (uv split values once per
+vertex), and its skirt, which upstream dedupes by a string `hashVertex` of eight numbers built through spreads (two thirds
+of the time once the cap was fast), by the same eight rounded integers. The plugin's private `TILE_SPLIT_SOURCE_SCENE` symbol
+is found by description on the parent; without it the plugin's own branch runs. Same mesh to the last bit, -0 included
+(`quantizedTileClipper.test.ts`: three fixture tiles of 2,304 triangles, four quadrants, with and without skirts and
+bottoms, three levels of splits of splits, and through the plugin against its own `parseToMesh`). Medians per child in Node
+on the cloud VM: upstream 2.9 to 3.1 ms, ours 0.7 to 0.9 ms (3.2 to 4.1 times) without a bottom, 3.8 to 4.9 and 0.7 to 1.2 ms
+(4.1 to 5.3 times) with one; the cap's clip alone made it 1.5 to 1.6 ms. Not measured in a browser yet.
+
 ### Frame cost: where it goes, and what the scene pass leaves behind
 
 Measured on a Mac mini (M4, Chrome, 2880×1800) with the Metal tools: fragment work is nearly the whole frame, vertex work

@@ -1,10 +1,12 @@
 // The vertices and corners `TileSplitClipper` writes, in buffers its clips share (one runs at a time, on the main thread).
 // oxlint-disable-next-line typescript/triple-slash-reference -- 3d-tiles-renderer ships no types for its sources; every package compiling this file needs them.
 /// <reference path="./upstreamClipping.d.ts" />
-import type { ClipTriangle } from '3d-tiles-renderer/src/three/plugins/utilities/GeometryClipper.js'
+import type { ClippedData, ClipTriangle } from '3d-tiles-renderer/src/three/plugins/utilities/GeometryClipper.js'
 import { BufferAttribute, BufferGeometry, type InterleavedBufferAttribute, type Mesh, type TypedArray, type Vector3 } from 'three'
 
 type SourceAttribute = BufferAttribute | InterleavedBufferAttribute
+/** A typed array, or the plain array upstream's `getClippedData` fills. */
+type Writable = Record<number, number>
 
 /** What one clip reads and writes as it goes. */
 export interface ClipState {
@@ -41,9 +43,11 @@ let hashedOutput = new Int32Array(64)
 let remap = new Int32Array(0)
 /** Per output vertex: its source vertex, or `-1 - k` for the k-th interpolated one. */
 let outputSources = new Int32Array(0)
+/** Per output vertex: 1 when it was on a cut when first added (upstream's `vertexIsClipped`). */
+let outputClipped = new Uint8Array(0)
 let outputIndex = new Uint32Array(0)
 
-const grown = <Numbers extends Float64Array | Int32Array | Uint32Array>(array: Numbers, length: number): Numbers => {
+const grown = <Numbers extends Float64Array | Int32Array | Uint32Array | Uint8Array>(array: Numbers, length: number): Numbers => {
   if (array.length >= length) return array
 
   const copy = new (array.constructor as new (length: number) => Numbers)(Math.max(length, array.length * 2))
@@ -69,12 +73,44 @@ const readComponent = (attribute: SourceAttribute, vertex: number, component: nu
   return attribute.getW(vertex)
 }
 
+/** The attributes upstream's clipper copies into the pieces, in its order. */
+export const keptAttributes = (attributeList: ((name: string) => boolean) | string[] | null, geometry: BufferGeometry): string[] => {
+  const names: string[] = []
+
+  for (const name in geometry.attributes) {
+    if (typeof attributeList === 'function' && !attributeList(name)) continue
+
+    if (Array.isArray(attributeList) && !attributeList.includes(name)) continue
+
+    names.push(name)
+  }
+
+  return names
+}
+
+/** Whether these buffers reproduce upstream's clip of the geometry; otherwise upstream clips it. */
+export const canClip = (geometry: BufferGeometry, names: string[]): boolean => {
+  const { index } = geometry
+  const count = index === null ? geometry.attributes.position!.count : index.count
+
+  if (!names.includes('position') || count % 3 !== 0) return false
+
+  if (index !== null && (index.normalized || index.itemSize !== 1)) return false
+
+  return names.every(name => {
+    const { itemSize } = geometry.getAttribute(name)
+
+    return itemSize >= 1 && itemSize <= 4
+  })
+}
+
 /** A clip of a mesh with `cornerCount` corners (3 a triangle), keeping the attributes `names`. */
 export const startClip = (mesh: Mesh, values: Float64Array, names: string[], cornerCount: number): ClipState => {
   const vertexCount = mesh.geometry.attributes.position!.count
 
   remap = grown(remap, vertexCount)
   outputSources = grown(outputSources, vertexCount + 256)
+  outputClipped = grown(outputClipped, vertexCount + 256)
   outputIndex = grown(outputIndex, cornerCount + 256)
   remap.fill(-1, 0, vertexCount)
 
@@ -97,9 +133,11 @@ const addCorner = (vertex: number, state: ClipState): void => {
 }
 
 /** Adds an output vertex: a source vertex's index, or `-1 - k` for the k-th interpolated one. Returns its output index. */
-const addVertex = (source: number, state: ClipState): number => {
+const addVertex = (source: number, clipped: boolean, state: ClipState): number => {
   outputSources = grown(outputSources, state.vertices + 1)
+  outputClipped = grown(outputClipped, state.vertices + 1)
   outputSources[state.vertices] = source
+  outputClipped[state.vertices] = clipped ? 1 : 0
 
   return state.vertices++
 }
@@ -109,7 +147,8 @@ export const addSourceCorner = (vertex: number, state: ClipState): void => {
   let output = remap[vertex]!
 
   if (output === -1) {
-    output = addVertex(vertex, state)
+    // A triangle kept whole has no corner on a cut.
+    output = addVertex(vertex, false, state)
     remap[vertex] = output
   }
 
@@ -226,9 +265,10 @@ const appendCornerValues = (state: ClipState): void => {
 
 /**
  * Upstream's `pushTriangle` for one corner of a piece: on a source vertex when one weight is 1 (`getVertexHash`'s test),
- * otherwise a vertex of its own unless an earlier one has the same rounded attributes.
+ * otherwise a vertex of its own unless an earlier one has the same rounded attributes. `clipped`: its value under the
+ * last split is 0.
  */
-export const addPieceCorner = (indices: ClipTriangle['indices'], corner: Vector3, state: ClipState): void => {
+export const addPieceCorner = (indices: ClipTriangle['indices'], corner: Vector3, clipped: boolean, state: ClipState): void => {
   const geometry = state.mesh.geometry
   let source = -1
 
@@ -244,7 +284,7 @@ export const addPieceCorner = (indices: ClipTriangle['indices'], corner: Vector3
     if (source !== -1) readCorner(geometry, indices, corner)
 
     appendCornerValues(state)
-    output = addVertex(-1 - state.interpolatedCount++, state)
+    output = addVertex(-1 - state.interpolatedCount++, clipped, state)
 
     if (source === -1) addHashed(state, hash, output)
     else remap[source] = output
@@ -266,7 +306,7 @@ const readSource = ({ attribute, plain }: AttributeReading, source: number, comp
   plain === null ? readComponent(attribute, source, component) : plain[source * attribute.itemSize + component]!
 
 /** A source vertex's components, at `offset` in `target`. */
-const copyVertex = (target: TypedArray, offset: number, reading: AttributeReading, source: number): void => {
+const copyVertex = (target: Writable, offset: number, reading: AttributeReading, source: number): void => {
   const { itemSize } = reading.attribute
   let inverse = 1
 
@@ -285,15 +325,14 @@ const copyVertex = (target: TypedArray, offset: number, reading: AttributeReadin
   for (let component = 0; component < itemSize; component++) {
     const value = readSource(reading, source, component)
 
-    target[offset + component] = reading.direction ? value * inverse : value
+    // `+ 0` as upstream's interpolation from 0 does: -0 becomes 0.
+    target[offset + component] = reading.direction ? value * inverse : value + 0
   }
 }
 
-/** One attribute of every output vertex: copied from its source vertex, or upstream's interpolated values. */
-const attributeOf = (attribute: SourceAttribute, name: string, state: ClipState): BufferAttribute => {
+/** Writes one attribute of every output vertex: copied from its source vertex, or upstream's interpolated values. */
+const writeAttribute = (target: Writable, attribute: SourceAttribute, name: string, state: ClipState): void => {
   const { itemSize } = attribute
-  const Constructor = attribute.array.constructor as new (length: number) => TypedArray
-  const target = new Constructor(state.vertices * itemSize)
   const interpolated = state.interpolated.get(name)!
   const reading = { attribute, plain: isPlain(attribute) ? (attribute.array as ArrayLike<number>) : null, direction: isDirection(name) }
 
@@ -310,12 +349,39 @@ const attributeOf = (attribute: SourceAttribute, name: string, state: ClipState)
 
     for (let component = 0; component < itemSize; component++) target[offset + component] = interpolated[from + component]!
   }
+}
 
-  const copy = new BufferAttribute(target, itemSize, attribute.normalized)
+const attributeOf = (attribute: SourceAttribute, name: string, state: ClipState): BufferAttribute => {
+  const Constructor = attribute.array.constructor as new (length: number) => TypedArray
+  const target = new Constructor(state.vertices * attribute.itemSize)
+
+  writeAttribute(target, attribute, name, state)
+
+  const copy = new BufferAttribute(target, attribute.itemSize, attribute.normalized)
 
   copy.gpuType = (attribute as BufferAttribute).gpuType
 
   return copy
+}
+
+/** Upstream's `getClippedData` result, from what the clip wrote. */
+export const finishClippedData = (names: string[], state: ClipState): ClippedData => {
+  const source = state.mesh.geometry
+  const attributes = Object.fromEntries(
+    names.map(name => {
+      const attribute = source.getAttribute(name)
+      const values = new Array<number>(state.vertices * attribute.itemSize).fill(0)
+
+      writeAttribute(values, attribute, name, state)
+
+      return [name, values]
+    }),
+  )
+  const vertexIsClipped = new Array<boolean>(state.vertices).fill(false)
+
+  for (let vertex = 0; vertex < state.vertices; vertex++) vertexIsClipped[vertex] = outputClipped[vertex] === 1
+
+  return { index: Array.from(outputIndex.subarray(0, state.corners)), attributes, vertexIsClipped }
 }
 
 /** Upstream's `constructMesh`'s geometry, from what the clip wrote. */

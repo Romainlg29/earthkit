@@ -38,6 +38,46 @@ declare module '3d-tiles-renderer/src/three/plugins/utilities/GeometryClipper.js
     clipObject<Target extends Object3D>(object: Target): Target
     clip(mesh: Mesh, range?: { start: number; count: number } | null): Mesh
     splitTriangle(triangle: ClipTriangle, keepNegative: boolean, target: ClipTriangle[]): void
+    getClippedData(mesh: Mesh, range?: { start: number; count: number } | null, target?: Partial<ClippedData>): ClippedData
+    constructMesh(attributes: Partial<Record<string, number[]>>, index: number[], sourceMesh: Mesh): Mesh
+  }
+
+  /** What `getClippedData` returns: plain arrays of the kept attributes' values, unrounded. */
+  export interface ClippedData {
+    index: number[]
+    attributes: Partial<Record<string, number[]>>
+    vertexIsClipped: boolean[]
+  }
+
+  /** Upstream's vertex hash: each number rounded to 1e-5, joined. */
+  export function hashVertex(...values: number[]): string
+}
+
+declare module '3d-tiles-renderer/src/three/plugins/utilities/QuantizedMeshClipper.js' {
+  import type { Mesh, Vector3 } from 'three'
+
+  import type { GeometryClipper, ClippedData } from '3d-tiles-renderer/src/three/plugins/utilities/GeometryClipper.js'
+
+  /** The `Ellipsoid` of 3DTilesRenderer, as the clipper uses it. */
+  interface ClipperEllipsoid {
+    copy(ellipsoid: object): this
+    getPositionToNormal(position: Vector3, target: Vector3): Vector3
+  }
+
+  /** Cuts a quantized-mesh tile's quadrant out of it, with skirts (`QuantizedMeshPlugin`'s `quantized_tile_split`). */
+  export class QuantizedMeshClipper extends GeometryClipper {
+    ellipsoid: ClipperEllipsoid
+    skirtLength: number
+    smoothSkirtNormals: boolean
+    solid: boolean
+    // oxlint-disable-next-line earthkit/no-abbreviations -- upstream's name
+    minLat: number
+    // oxlint-disable-next-line earthkit/no-abbreviations -- upstream's name
+    maxLat: number
+    minLon: number
+    maxLon: number
+    clipToQuadrant(sourceMesh: Mesh, left: boolean, bottom: boolean): Mesh
+    adjustVertices(info: ClippedData, position: Vector3, offset: number): void
   }
 }
 
