@@ -109,6 +109,8 @@ export default defineConfig({
       '@earthkit/draw > earcut',
       '@earthkit/measure > geographiclib-geodesic',
       '@earthkit/globe > 3d-tiles-renderer/three/plugins',
+      // Imported only by the tile split worker, which Vite finds late and reloads the page for.
+      '@earthkit/globe > 3d-tiles-renderer/src/three/renderer/math/Ellipsoid.js',
       '@react-three/fiber',
       '@react-three/fiber/extension',
       '@react-three/tsl',
