@@ -10,7 +10,7 @@ import { type Anchor } from '@earthkit/globe'
 import { earthCenteredToGeodetic, geodeticToEarthCentered, type GeodeticRadians } from '@earthkit/globe/geodesy'
 import { type PluginContext, type PluginFrame, type RenderPassInputs } from '@earthkit/globe/plugin'
 import { ScreenEffect, type ScreenEffectInspection, type ScreenEffectOptions } from '@earthkit/postprocessing'
-import { EventDispatcher, MathUtils, Vector2, Vector3 } from 'three'
+import { EventDispatcher, MathUtils, Vector3 } from 'three'
 import { dot, float, Fn, If, isBackgroundDepth, max, mix, pow, screenUV, select, smoothstep, toneMappingExposure, uniform, vec3, vec4 } from 'three/tsl'
 import type { Node } from 'three/webgpu'
 
@@ -63,7 +63,6 @@ const scratchEast = new Vector3()
 const scratchNorth = new Vector3()
 const scratchUp = new Vector3()
 const scratchStrike = new Vector3()
-const scratchSize = new Vector2()
 const scratchPoint = [0, 0, 0]
 const scratchGeodetic: GeodeticRadians = { longitude: 0, latitude: 0, heightMeters: 0 }
 
@@ -365,17 +364,16 @@ export class Lightning extends ScreenEffect {
     if (bolt === null || anchor === null) return
 
     bolt.show(this.striking ? this.brightness.value * this.settingsValue.intensity : 0)
-    if (bolt.brightness.value > 0) this.followCamera(camera, renderer, bolt, anchor)
+    if (bolt.brightness.value > 0) this.followCamera(camera, bolt, anchor)
   }
 
-  /** The camera in the strike's frame and a pixel's angle, which the bolt's ribbons face and keep a few pixels wide by. @hot */
-  protected followCamera(camera: PluginFrame['camera'], renderer: PluginFrame['renderer'], bolt: LightningBolt, anchor: Anchor): void {
+  /** The camera in the strike's frame and the view's angular height, which the bolt's ribbons face and keep a few pixels wide by. @hot */
+  protected followCamera(camera: PluginFrame['camera'], bolt: LightningBolt, anchor: Anchor): void {
     anchor.updateMatrixWorld()
     bolt.cameraPosition.value.copy(scratchPosition)
     anchor.worldToLocal(bolt.cameraPosition.value)
-    renderer.getDrawingBufferSize(scratchSize)
-    // The screen's height over the projection's vertical scale: its zoom counted, as the field of view alone would not.
-    bolt.pixelAngle.value = 2 / (camera.projectionMatrix.elements[5]! * Math.max(scratchSize.y, 1))
+    // The projection's vertical scale: its zoom counted, as the field of view alone would not.
+    bolt.viewHeightAngle.value = 2 / camera.projectionMatrix.elements[5]!
   }
 
   protected build({ color, depth, camera }: RenderPassInputs): Node {

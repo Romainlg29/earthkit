@@ -1377,6 +1377,49 @@ On an M4 (2880×1800, low views with the horizon, frames of 4.5 to 5.4 ms) it sa
 most on the terrain, after tone mapping. In the same views 4× MSAA costs 0.5 ms on top of FXAA, and dropping FXAA instead leaves the edges
 jagged.
 
+### Atmosphere composite cost
+
+The full-screen composite (`AerialPerspectiveNode` and what follows it: tone mapping, dithering) was about 1.0 ms of an
+M4's 1080p frame, and on SwiftShader as long as the terrain example's scene pass. What made its shader large, and what
+changed (WGSL of `?example=earth&fixtures`, then the terrain example, which turns the volume on):
+
+| | earth: WGSL, texture reads, `exp` | terrain |
+|---|---|---|
+| before | 232 KB, 81, 175 | 269 KB, 96, 181 |
+| the volume's fill no longer inlined | same | 227 KB, 80, 175 |
+| one haze lookup for geometry and for what lies over the sky | 169 KB, 55, 120 | 164 KB, 54, 120 |
+| the Moon's haze reuses the sun's transmittance | 142 KB, 47, 114 | 137 KB, 46, 114 |
+| the fog takes each exponential once | 140 KB, 47, 50 | 135 KB, 46, 50 |
+
+- **The volume's fill ran in the composite.** `AerialPerspectiveVolume` is made while the composite builds (its first
+  reader's `setup`), and its fill's `toVar` went onto the current TSL stack, the composite's: every pixel evaluated the
+  whole fill and threw it away. A `VarNode` made directly is not stacked. Any node a pass makes in another's `setup` with
+  `toVar`, `toConst` or `If` lands in that pass's shader the same way.
+- **One haze lookup.** The geometry's branch and the sky's (for what the scene drew there without depth, hazed at the
+  nearest geometry beside it) each held the fog and the exact aerial perspective. Each branch now only fills
+  `pixel.haze` (the light, the distance, the fog's and the air's weights, whether it reads the volume), and `hazeLight`
+  runs once after them. The sky's own fog, at its own distance, stays in its branch.
+- **The Moon's haze.** `getHaze` looked the segment up twice, for the sun and for the Moon, each with the transmittance and
+  its fallback integration (nine steps). Only the scattering lookups depend on the light:
+  `getSkyRadianceToPoint(...).radianceFromLight` reuses the rest.
+- **The scene's colour** was sampled in each branch that read it; it is read once at the top.
+- **Fog.** `integrateFog` took exp() of each segment's end height and transmittance twice (as the end of one segment and the
+  start of the next); they are carried over.
+
+Output: the screenshots of `earth`, `terrain`, a sunset, the night side, the stars, `weather` foggy and overcast, `labels`
+and light shafts (`?fixtures`, fixed `?time`), and `shapes`' see-through tower against the sky (which takes the haze over
+the sky), match the code before within run-to-run noise: identical where two runs of the old code are (terrain, labels,
+stars, light shafts, the tower), 2/255 at most on the night side as between two old runs, and in the views that change
+between runs (the sea's waves, some tile edges) differences of the same size and in the same places as between two old runs.
+
+On SwiftShader at 640×400, alternating runs on a shared machine: the composite took 330 and 441 ms per frame before, 249 and
+251 after (terrain), 417 and 359 before, 273 and 239 after (earth). SwiftShader runs a branch that no pixel takes: hiding the
+sky's branch behind a uniform that is never true kept its cost, so there its time follows the shader's size, and the
+gains on a GPU, which skips such branches, will be smaller. They come there from warps on the horizon (sky and ground in
+one warp ran both lookups) and from a smaller shader. Not measured on a GPU yet. Left as they are: the night sky's terms
+(already behind uniform branches: stars, Moon, airglow, moonlight), the light shafts and the height fog (uniform branches
+while off), and the refraction's exp() of the camera's altitude (one per sky pixel, uniform).
+
 ### Ellipsoid mapping
 
 `correctPositionForEllipsoid` moves an Earth-centred position radially so that its distance from the centre minus
@@ -1390,7 +1433,8 @@ radial direction (up to 0.19°); directions must be rotated to match (`getEllips
 
 Why `AtmosphereLight` is a light node rather than a `DirectionalLight` whose colour the CPU updates: a CPU colour would
 be one value for the whole view, and the sky irradiance would need a light probe re-fitted every frame. A light node
-reads the lookup textures where each fragment is (so mountains are brighter than valleys at sunset) and works with any
+reads the lookup textures where each vertex is (so mountains are brighter than valleys at sunset; see "Atmosphere light
+per vertex") and works with any
 node material that uses the standard lighting model (`MeshStandardNodeMaterial`, `MeshPhysicalNodeMaterial`, ...), so
 terrain tiles need no custom material. three r187 binds light classes to node classes with `Light.registerNode()` (the
 renderer-wide `renderer.library.addLight()` is deprecated).
@@ -1402,6 +1446,45 @@ orange at sunset and pale towards the horizon. The sun's disc is left out: the l
 (dimmed by the sun shadows, which are the clouds on the same path, from the fragment towards the sun). What stands in
 the sky (`earth.skyLayers`: clouds) shows in the mirror direction over the atmosphere's sky (`skyThroughLayers`, from the
 atmosphere's sky layer map), so a sea under broken cloud mirrors the clouds rather than a clear blue.
+
+### Atmosphere light per vertex
+
+`AtmosphereLightNode` splits `getSunAndSkyIlluminance` in two (`AtmosphereContext.getIlluminanceFacingUp` and
+`getSkyIlluminanceOnNormal`): what depends on the point alone (the sunlight after the air, the moonlight, the skylight on a
+surface facing up, the overcast's share, the ellipsoid's normal and the altitude) is looked up in the vertex stage
+(`getIlluminancePerVertex`); per pixel there remain the sky's tilt by the normal (`(n·up + 1) / 2`, the clear and the overcast
+sky are both linear in it), the sun shadow map, the object shadows and the mirror reflection. Terrain tiles have 65 × 65
+vertices, so on screen the light is interpolated over a few pixels.
+
+Traps met on the way:
+
+- `toConst()` adds its node to the current TSL stack. Built inside `setupDirect`, the model's constants (`clampToGround`, the
+  sky's `clearSky`) landed in the fragment shader even with every result in a varying: the irradiance lookups stayed per
+  pixel. The lookups now run in one `Fn` (its own stack) whose result is the sun's varying and which assigns the others
+  (`varyingProperty`); the sun carries them because every lit shader reads it.
+- Interpolated linearly, the sun at 1–2° reddened less between vertices a few kilometres apart (fixture terrain at 30 km:
+  per vertex 6–10/255 bluer over a whole tile): transmittance is exponential in the air mass. The sun's varying holds its
+  base-2 logarithm (floored at 2⁻⁶⁰, far under the moonlight), which brought that to the noise.
+- Extrapolated past a silhouette (MSAA shades edge pixels at their centre), the logarithm's exponential flared: the sun's
+  varying is sampled at the centroid.
+- Every lit shader pays the interpolants: WebGPU guarantees 16 vec4 between the stages, WebGL 2 15, and a vec3 takes a whole
+  one. With three (sun, sky, moon) the scatter impostors (14 of their own) failed to compile. The light now uses two: the
+  sun's logarithm with the altitude in its fourth component, and the sky facing up. The moonlight is looked up per pixel (one
+  transmittance read, in a uniform branch skipped while it is off) and the ellipsoid's normal recomputed from the position.
+  The varyings a material declares are not all known when the light is set up, so a material that cannot spare two is marked
+  instead (`lightWithAtmospherePerPixel`, the impostors). Most lit pipelines seen: 12 (a night building), terrain with water 11.
+
+Measured on SwiftShader at 640 × 400 (`gpuprof.cjs`, before and after alternated three times on a shared, loaded machine), the
+scene pass did not change beyond the noise: `?example=terrain` (fixture terrain, 15:00) 590 → 546 ms on average, but the
+composite pass beside it fell as much (188 → 174 ms), so the ratio stayed at 3.14; `?example=earth` 229 → 193 ms, within a
+spread of 172–310 ms. SwiftShader shades as many vertices as a 640 × 400 view has a few times over pixels, and the vertex shader
+now does the lookups: the saving grows with the pixels per vertex (1080p and up, real GPUs), which this machine could not
+measure. The terrain's fragment shader went from 32.8 KB
+and 21 texture reads to 24.3 KB and 15 (the six transmittance and irradiance reads moved to the vertex shader, 4.3 →
+12.2 KB). Per pixel against per vertex in the same page, the same frame, shaders recompiled in between (fixture terrain,
+`?example=terrain`): afternoon at most 1/255; sun 2° up at 60 km and 1° up at 30 km, low oblique, 99.9th percentile 1/255;
+from 400 km at sunset 4/255; the globe from orbit with the terminator 3/255; no bias, only isolated pixels on edges up to
+about 20/255 (37 on the orbit's imagery speckle).
 
 ### Air density profiles
 
@@ -1542,9 +1625,12 @@ whole globe from orbit). Beyond, no shadow. A shadow registered or removed chang
 compiled in the background while the map keeps its last content.
 
 It is drawn again when what it holds changed (`DrawnValues`): a shadow's `revision` (the clouds': 2 m of drift, a
-setting, the fade to the flat map), the sun by 1e-4 rad (held until then, so the snapped centres stand still), a texel of
-camera movement in either cascade, or their extents; 30 frames after the last draw at the latest. A shadow without a
-`revision` is drawn every frame. With a 10 m/s wind that is about 5 draws a second instead of 60.
+setting, the fade to the flat map), the sun by 1e-4 rad (held until then, so the snapped centres stand still), camera
+movement of a sixteenth of a cascade's half width (`RECENTRE_SHARE`: the readers use the placement drawn, so the camera only
+sits a little off centre), or their extents; 30 frames after the last draw at the latest. A shadow without a `revision` is
+drawn every frame. With a 10 m/s wind that is about 5 draws a second instead of 60. Following each texel instead (31 m in
+the near cascade at the least) drew it on most frames of a pan; on SwiftShader, at 60 simulated frames a second, panning
+at 55 m a frame, 0.19 draws a frame became 0.04, and each draw cost half a frame there.
 
 ### Object shadows
 
@@ -1576,7 +1662,11 @@ that point. A reflection elsewhere reads it where its mirror ray meets the lowes
 height, along its own direction. Rays that look below the point's horizon read the horizon. A layer registered or
 removed changes no shader but the map's own pass, compiled in the background while the map keeps its last content. It is
 drawn again like the sun shadow map: a layer's `revision`, the sun, the ground point by 0.5 % of the layer's height, or
-the light and the air (`AtmosphereContext.followLight`).
+the light and the air (`AtmosphereContext.followLight`); and only in a frame that draws a reader. Each read
+(`SkyLayerMap.radiance`) is a node that, before the frame's first object drawn with it, draws the map if `update` found it
+stale, from within the render as the object shadows are; a material whose roughness is a number at or above the mirror's
+range (`mayReflectSky`) does not count, as its shader skips the read. Drawn on every frame of a pan before (the ground
+point moves by more than 50 m), it was 18 % of the GPU time of a cloudy view with nothing glossy on SwiftShader.
 
 ## Atmosphere and @aeronautic effects
 
@@ -2771,8 +2861,70 @@ Simulated with a seeded share of frames dropped at every resolution (other work 
 moves, at 18–35% it descends once, climbs back and stays at its finest (`test/quality.test.ts`). That took a lone slow
 window to step down only past 40 fps, quick windows to count only in a row, and a try back up that passes to remember its
 step's slow frame time, which no longer steps down.
-Left open: seen from under the layer, the far layer reads as a flatter, greyer overcast than the volume it replaces, so the
-end of a fade still shows; the far layer's cover near the camera should match the volume's.
+Without the volume, the far layer (the 2D fractal field) drawn up to the camera was another cloud field altogether: on master
+1134f82, RTX, looking up 30°, it covered 85 % of the sky where the volume covered 29 % (76 % against 44 % at the horizon), at a
+quarter to half the contrast, its darkest tenth 2.5 to 2.8 times too bright and warm where the volume's bases are grey-blue; from a
+plane near the layer it was hidden (`layerNearFade`), and the shadows and the reflections switched with the reach. So, built only for
+`'auto'` (a named quality never gives the volume up), within the volume's reach (`volumeLookKilometers`, kept when `'auto'` gives it up)
+the near layer (`cloudNearLayer.ts`) reads the volume's own columns, as the shadow does, with no march. Its span starts where the volume
+ends (the reach fades into it with no gap) and ends at the look's end, the layer's or the scene's. Its first version (a0082e2f) read three
+cells at fixed shares of the span aimed at fixed heights; on the Iris Xe its low-resolution pass took 1.9 ms from the ground and 1.2 ms
+inside the layer (the far layer 3.2 ms, the volume 3.4 ms at a sixth of the screen), but each tall cloud showed as two or three stacked
+flat discs with blue lines between them (each read height draws its own cross-section), bases four times too bright and warm from just
+below (the column's depth was scaled by the pixel's cover, so thin edges lit as thin cloud), and a plane's walls lit as heads. So now:
+one envelope read where the span starts (the weather, the type, the coverage map, the clouds' noise; again each 20 km a level ray goes,
+as the volume reads the weather again every 25 km), then up to ten cell reads that step from cloud to cloud. A read is inside a cloud where its cell's strength passes the least strength a cell needs to stand at that height
+(`nearLayerRequiredStrength`: over its base, under its head); short of it, the ray steps as far as that margin lets a cell come nearer
+(`nearLayerStepKilometers`: 1 per kilometre across the ground, the cells' mean gradient, half that up while climbing, the head's own
+growth coming down, times 1.2 (more skipped the cells' thin parts from above, as slices); never more than 0.45 of the tallest
+cells' height down at once, which a steep ray from above needs). The reads start where the ray rises over the highest base (a cell's edge: from the layer's bottom the steps overshoot the thin bases,
+whose need falls fast, and the cover from below fell to 23 % at 60° on the CPU) or comes down to the tallest head and stop where it leaves
+them, with the ground curving away under the ray (d² / 2R), so a level ray inside the layer reads out to where it rises through the heads; where they meet nothing, the ray stays clear up to the far layer's usual start. The second version (f93d9f70) averaged the rest of the band instead, as the shadow averages
+clouds: on the Iris Xe 1.5 ms from the ground and 1.0 ms inside, no flicker, and cover that matched the volume's (29 against 28 % looking
+up), but only because that average drew one smooth pale band with a hard top edge, a white wall across the view from under or inside the
+layer and a flat sheet over the horizon from the ground. Handing the rest to the far layer (`findLayer`) from the last read instead
+(01ea2892) drew that layer's own sheet up to the camera: 71 % cover looking up against the volume's 29 %, 99.5 % inside the layer against
+7 %, seams around each near cloud, and 3.8 ms on the Iris Xe (its march through the thickness near the camera). Because each read's place follows the cells rather than a height, neighbouring pixels read neighbouring
+places and a cloud's outline is one shape. The hit is placed where the margin crosses zero between the last two reads. Its light comes
+from the column above it (a head seen from above, the whole column), not scaled by the cover, which sets only the opacity; its surface
+faces from how high up its column the ray meets it: a base down, a side towards the camera and halfway to the sun, a head up; a side is
+lit as a top by the square root of that height, a head seen from above in full however thin (lit by its depth, thin heads from 8 km were
+dark blue). Its opacity is its cell's edge across the ground, so its inside is solid however near its surface the read falls (by the
+margin alone, cores showed the ground), and its light is read at the cell where the ray crossed in, between the reads, so it does not jump
+where the read that met it changes. A normal from the strength's slope (between reads and one more read towards the sun) made hard light and dark patches on
+the bases that flickered on 0.5 % of the pixels (the volume: 0.08 %): it changes from pixel to pixel with where the reads fall. 4cdedc0f, with
+four reads, cost 1.6 ms looking up and 1.1 ms inside on the Iris Xe at 'low' (the volume at half that resolution 3.3 and 2.3 ms), flickered
+on 0.01 % of the pixels, but ran out of reads on level rays: inside the layer 0.9 % cover against 6.9 %. 973234b3, with eight reads, cost
+the same (1.6 and 1.1 ms; 1.2 ms level inside), flickered on 0.04 % (the volume 0.07 %) and brought most of the clouds back (7.2 % inside
+against 6.9 %, 24 % at 2.9 km against 44 %), but lit them flat: the deviation of the light at 3.7 km .003 against the volume's .169, the darkest
+tenth at 8 km .257 against .032, warm off-white where the volume's shaded sides are bluish. So now each hit reads the cells twice towards
+the sun (0.3 and 0.9 km) and takes the sun's light on its top and sides through how deep that way runs inside the cloud (`sunShadeAt`, 4 per
+kilometre inside): a head's far side and the shaded flanks keep the sky's light alone. A base lit from below keeps the volume's base light
+unshaded: shading it as well made the bases from the ground too dark and blue (darkest tenth .018 against .030). One more read where the
+margins cross places the hit and its cell (`crossInto`). Ten reads at most. 4e80f90b, with these and each step at least 0.15 of the way
+read, cost about 0.2 ms more on the Iris Xe; from planes the deviation of the light was .124, .058 and .099 against the volume's .132, .170
+and .151, the darkest tenth .030, .150 and .059 against .033, .037 and .031, the shaded sides bluish. The least step broke the clouds into
+floating plates and flickered on 0.35 % of the pixels looking up in wind (0.30 % at 0.05); without it, 0.07 % as the volume, the clouds
+from the ground and from 8 km whole, and the cover about the same (25 % up 30°, 25 % at 2.9 km, 32 % at 8 km), so it is gone. A steep ray
+leaves the clouds after a few reads, a level one uses them all; a hit costs three more texture reads, two when the first read meets the cloud (no crossing read). A hit under half opaque lets the far
+layer draw behind it where that finds a cloud, so a faint rim does not hide it. On the CPU over the real cells
+(`test/nearLayer.test.ts`, a cumulus field's cells without billows, against a 50 m march through the whole chord, up to 100 km): from
+below 99, 99 and 97 % of the cover at 60°, 30° and 10° (the fixed reads: 94, 89, 78; four steps: 98, 97, 84; eight: 99, 99, 96), from
+above 93, 93 and 94 % (92, 87, 74; 93, 84, 70; 93, 93, 87); from the ground at 2° and 5°, 93 and 94 % (four steps: 73, 75; eight: 87, 89),
+from above at 3° 58 % (29; 47), inside the layer level, rising and falling at 3°, 87, 93 and 95 % (63, 69, 77; 81, 87, 90), level near the
+heads 66 % (eight: 59). Over views 20° tall, the pixels inside an outline the reads leave clear are under 0.5 % of those they find cloudy from
+the ground and inside the layer, 3.9 % from above at 12°, where the steps reach far heads;
+in a prototype of the fixed reads over similar views they were 3 % inside the layer and 9 % from above at 12°. It hands over to the
+far layer across the volume's own fade band, so far away nothing changes. The other qualities' shader is unchanged.
+Left open: the last GPU measures are 4e80f90b's; the unshaded bases, the envelope read again, the band's curvature and the far layer
+behind faint rims are not measured on a GPU. The tall clouds at 2.9 km still show as stacked plates and
+the big cloud overhead has a seam between two discs, also without the least step and with the crossing read; large tops from planes are
+still flat white. Billows, the detail noise and the
+light through a cell are left out; a cloud a step goes past is lost, and level rays are clear between the last read (about 10 to 25 km out) and the far layer at 140 km
+(70 % of the 200 km look), so from a plane the cover is lower than the volume's (25 % against 44 % at 2.9 km); at a read just past
+the volume's end the whole column is counted, also the part the volume drew. `createTransmittanceAlongRay` still follows the volume's
+reach, so an effect that reads it sees no clouds while `'auto'` draws without the volume: its march would cost every pixel of the effect
+on the slow GPUs that gave the volume up.
 Where lowering the resolution gained nothing (a display capped at 30 per second), the clouds climb back a step a window and
 do not step down again at that frame time until a window is quick. Leaving a resolution as too slow, or a try of it that proves
 slow, delays the next try of it, so a scene that costs more one way than the other does not switch back and forth.
@@ -2840,6 +2992,44 @@ That alone changed nothing measurable: the imagery overlays also split a loaded 
 after the job's first `await`, where the queue does not see it. Once the first view has loaded `TileSplitQueue` keeps those
 for the next frames, 4 ms each and one tile at least; the tile is drawn whole meanwhile.
 
+### Tile splitting: cutting only what a split crosses
+
+A CPU profile on an M4 (dev build, panning the weather example) put 3DTilesRenderer's `GeometryClipper` at 11.2 ms a frame
+under `TileSplitQueue.run` (1.4 ms in the terrain example): one split always runs, and one alone was over the 4 ms budget.
+For each of the four children it ran every triangle through its general clip: three split callbacks per triangle and split,
+three small arrays per cut, a string hash per vertex, every value pushed to a plain array. `splitTileForImagery` is a copy
+of its `expandVirtualChildren` (0.5.4) with `TileSplitClipper` in place of the clipper:
+
+- Each vertex's split values are taken once per tile for the four children, with the callback's arithmetic in its order.
+- A triangle on one side of every split is copied (its vertices shared) or dropped; only those a split crosses are cut, with
+  upstream's own `splitTriangle`. A triangle a split crosses is dropped at once when a later split leaves all of it more than
+  1 mm on the far side, where upstream cuts it and drops the pieces.
+- Cut vertices are merged by upstream's rule (every attribute rounded to 1e-5), keyed by integers instead of a string.
+- The material clone upstream's `constructMesh` made per child, and threw away, is gone (each about 30 µs for a node
+  material); the child's own clone stays.
+
+The children are the same to the last bit: indices, every attribute, bounding volumes, errors (`tileSplitClipper.test.ts`, on
+grids and on the playground's quantized-mesh tiles with skirts, and along splits through vertices). Upstream's private keys
+on split tiles are module symbols, read once off a one-triangle tile it splits (`findSplitKeys`); unless that tile and its children hold exactly those, upstream splits. A split that throws part way puts the tile back as it was (its hash and raised error) and frees the children it made, so the tile is drawn whole.
+
+Medians of one split in Node on the cloud VM (noisy: rounds vary by a third), upstream then ours: a 32 × 32 grid 10.0 to 12.7 ms
+and 1.2 to 2.3 ms, 64 × 64 (a raster DEM tile's size) 35 to 42 ms and 3.2 to 4.5 ms, a quantized-mesh fixture tile of 2,304
+triangles 10.5 to 16.7 ms and 1.4 to 2.6 ms: 5 to 11 times faster. What is left: about 60% clipping, a fifth the children's
+regions (upstream's `getMeshesCartographicRange`, one ellipsoid conversion per vertex: caching it per source vertex saved
+nothing, each vertex being in one child), the rest cloning and bounds. Not measured in a browser yet.
+
+The children past the source's last level (`quantized_tile_split`, see Tile parsing) come from upstream's
+`QuantizedMeshClipper.clipToQuadrant`, on the same `GeometryClipper`. `clipTileSplitsQuickly` runs that branch of
+`QuantizedMeshPlugin.parseToMesh` (0.5.4) with `QuantizedTileClipper`: its cap is clipped as above (uv split values once per
+vertex), and its skirt, which upstream dedupes by a string `hashVertex` of eight numbers built through spreads (two thirds
+of the time once the cap was fast), by the same eight rounded integers. At install the plugin's own branch and the port each split a
+probe tile once: the plugin is wrapped only when its branch writes its private `TILE_SPLIT_SOURCE_SCENE` symbol alone (found
+by description), sets the region and expands the tile as 0.5.4 does, and both meshes match, so another version stays upstream's. Same mesh to the last bit, -0 included
+(`quantizedTileClipper.test.ts`: three fixture tiles of 2,304 triangles, four quadrants, with and without skirts and
+bottoms, three levels of splits of splits, and through the plugin against its own `parseToMesh`). Medians per child in Node
+on the cloud VM: upstream 2.9 to 3.1 ms, ours 0.7 to 0.9 ms (3.2 to 4.1 times) without a bottom, 3.8 to 4.9 and 0.7 to 1.2 ms
+(4.1 to 5.3 times) with one; the cap's clip alone made it 1.5 to 1.6 ms. Not measured in a browser yet.
+
 ### Frame cost: where it goes, and what the scene pass leaves behind
 
 Measured on a Mac mini (M4, Chrome, 2880×1800) with the Metal tools: fragment work is nearly the whole frame, vertex work
@@ -2858,6 +3048,37 @@ under 0.7 ms, JavaScript no bottleneck. So a saving counts when it is per pixel.
 - **Tried and dropped: the terrain hidden under the wave mesh.** Drawing the mesh first, for the depth test to skip the terrain,
   and ending the terrain's shader where it discards (WGSL runs a discarded fragment to the end) saved nothing measurable on
   the M4, and the extra branch may have cost 0.2 ms.
+
+### Automatic render scale
+
+`EarthRenderPipeline`'s `resolutionScale` sizes the scene pass (`PassNode.setResolutionScale`), FXAA's input (the composite's
+8-bit `rtt`) and the translucent pass alike, so the composite reads scene colour and depth texel for texel (the sky or ground
+decision per pixel is unchanged, only coarser) and FXAA, sampling its input by UV with its input's texel size, scales the
+picture up to the canvas. Without FXAA (`antialiasing: 'none'`, or no atmosphere) the output samples the smaller scene colour
+bilinearly and its depth nearest. Targets that passes before FXAA size from the canvas at full resolution (`rtt(color)`:
+`Bloom`'s and `LensDroplets`' copies of the stage, read by UV) follow the scale too, else the composite would draw at full size
+into them; FXAA's input is then the scaled target, also when a pass hands FXAA a texture of its own. A target at a scale of its
+own (the clouds' `rtt`s, their temporal history) keeps it, set from the canvas. A new scale is set on those nodes, which resize
+their targets on their next draw: no node graph changes, so no shader compiles. Sizes in pixels follow the target drawn into
+(`screenSize`): the stars' and the Moon's edge, the lightning bolt's least width. What should look the same at any scale reads
+the canvas: the pivot marker's size, the grass blades' least width, the labels and lines in CSS pixels. The scene pass is drawn
+at its own scale times this one, and gets its own back on `detach` and when it is replaced. A target whose pass changed its
+scale since keeps the pass's. `'resolutionscalechange'` (also once on `attachInputs` at a scale other than 1) tells an app with
+its own pass when to set it.
+
+`'auto'` (`AdaptiveResolutionScale`) follows the clouds' `AdaptiveCloudQuality`, simplified: it measures only frames the frame
+before asked for (`earth.frameIntervalSeconds`, NaN after a frame that asked for none, so a pause between two drags is no
+frame time), none longer than a second, none before the first view loaded or while shaders compile in the background or a new
+composite compiles (it then draws twice). A window of 60 frames is judged by the mean past its slowest twentieth: slow over
+1/50 s (two windows in a row, or one over 1/40 s) steps down 1 → 0.85 → 0.7 → 0.6; quick (at most 1.1 times the display's
+refresh, the shortest tenth-fastest interval seen, and not under 1/60 s) for two windows tries one step finer, judged on 30
+frames; a failed try waits 20 windows, then twice as long each time (up to 640). A descent whose lowest step is not 15 %
+quicker than where it started is not the GPU's: it goes back there, and frames as slow do not step down again until three
+windows are clearly quicker. That is how a 30 Hz display or a busy main thread keeps full resolution, after one descent.
+Frame times step by the refresh, so a quick window cannot tell how much the GPU has left: the tries are the only way to know.
+
+Not measured yet: the picture at 0.7 and 0.6 (text in imagery, the limb against the sky) and the gain on an Iris Xe or a phone.
+Default 1, as `'auto'` changes the picture on a machine that only seems slow, until those are checked.
 
 ### Fading tiles without a compile
 

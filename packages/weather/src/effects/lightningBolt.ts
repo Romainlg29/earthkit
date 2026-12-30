@@ -1,6 +1,6 @@
 import { compileInBackground } from '@earthkit/globe/rendering'
 import { BufferAttribute, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Mesh, Vector3 } from 'three'
-import { abs, attribute, cross, float, length, max, min, mix, normalize, select, toneMappingExposure, uniform, varying, vec3 } from 'three/tsl'
+import { abs, attribute, cross, float, length, max, min, mix, normalize, screenSize, select, toneMappingExposure, uniform, varying, vec3 } from 'three/tsl'
 import { MeshBasicNodeMaterial, type Node } from 'three/webgpu'
 
 import { LIGHTNING_CHANNEL_SEGMENT_CAPACITY, type LightningChannel } from '../lightningChannel.js'
@@ -29,8 +29,8 @@ export class LightningBolt {
   readonly brightness = uniform(0)
   /** The camera in the strike's frame, metres. */
   readonly cameraPosition = uniform(new Vector3())
-  /** A pixel's angle at the screen's middle, radians. */
-  readonly pixelAngle = uniform(0.001)
+  /** The view's height as an angle at its middle (2 over the projection's vertical scale): a pixel's angle times the target's height. */
+  readonly viewHeightAngle = uniform(1)
   protected readonly segments = new InstancedInterleavedBuffer(new Float32Array(LIGHTNING_CHANNEL_SEGMENT_CAPACITY * SEGMENT_STRIDE), SEGMENT_STRIDE)
   protected segmentCount = 0
 
@@ -104,8 +104,9 @@ export class LightningBolt {
     // Across the segment as the camera sees it; a segment pointing at the camera takes any side.
     const side = cross(along, toCamera)
     const across = select(length(side).greaterThan(1e-6), normalize(side), vec3(1, 0, 0))
-    // Never thinner than a pixel and a half, so a far bolt still draws a line, dimmer as its channel is then under a pixel.
-    const pixelMeters = length(toCamera).mul(this.pixelAngle)
+    // Never thinner than a pixel and a half, so a far bolt still draws a line, dimmer as its channel is then under a pixel. A
+    // pixel of the target drawn into (`screenSize`): the render scale makes it larger than the canvas's.
+    const pixelMeters = length(toCamera).mul(this.viewHeightAngle).div(max(screenSize.y, 1))
     const halfWidth = max(look.x.mul(0.5), pixelMeters.mul(SMALLEST_HALF_WIDTH_PIXELS)).toConst()
 
     material.positionNode = point.add(across.mul(corner.y.mul(halfWidth)))

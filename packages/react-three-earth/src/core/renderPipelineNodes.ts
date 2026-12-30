@@ -6,30 +6,50 @@ import { Node, type UniformNode } from 'three/webgpu'
 import type { RegisteredRenderPass, RenderPassDefinition, RenderPassResource } from '../plugins/renderPasses.js'
 import { interleavedGradientNoise } from './screenNodes.js'
 
+/** The part of three's `RTTNode` the render scale sets: FXAA's input, the composite's target. */
+export interface ScalableTarget {
+  setResolutionScale(resolutionScale: number): unknown
+}
+
+/** Whether `node` is a three `RTTNode` sized from the canvas (`rtt(node)` without a width and height). */
+export const isAutoResizedTarget = (node: unknown): node is ScalableTarget => {
+  const { isRTTNode, autoResize } = node as { isRTTNode?: boolean; autoResize?: boolean }
+
+  return isRTTNode === true && autoResize === true
+}
+
 /**
  * The built-in antialiasing, registered in the `display` stage after every other pass. `onComposite` receives the
  * material that draws everything before it into FXAA's input (the frame's largest shader: aerial perspective, sky,
- * the passes), to compile in the background.
+ * the passes), to compile in the background, that input's target, which the render scale sizes, and FXAA's output.
  */
-export const createFxaaEntry = (onComposite: (material: Material) => void): RegisteredRenderPass => {
+export const createFxaaEntry = (onComposite: (material: Material | null, target: ScalableTarget | null, output: Node) => void): RegisteredRenderPass => {
   const definition: RenderPassDefinition = {
     name: 'fxaa',
     stage: 'display',
     order: Number.MAX_SAFE_INTEGER,
     build: ({ color, disposeOnRebuild }) => {
-      // FXAA samples neighbours, so it needs a texture. 8 bits are enough for display-referred colour: a quarter
-      // of the default half-float target's memory.
-      if ((color as Node & { isTextureNode?: boolean }).isTextureNode === true) return fxaa(color as never) as unknown as Node
+      // FXAA samples neighbours, so it needs a texture. A pass before it may hand one over (its own `rtt`): the composite
+      // is drawn into that, which the render scale then sizes.
+      if ((color as Node & { isTextureNode?: boolean }).isTextureNode === true) {
+        const output = fxaa(color as never) as unknown as Node
 
+        onComposite(null, isAutoResizedTarget(color) ? color : null, output)
+
+        return output
+      }
+
+      // 8 bits are enough for display-referred colour: a quarter of the default half-float target's memory.
       const input = rtt(color, null, null, { type: UnsignedByteType, depthBuffer: false })
 
       disposeOnRebuild(input as unknown as RenderPassResource)
       // Three r187's RTTNode draws with its `_quadMesh`.
       const material = (input as unknown as { _quadMesh?: { material?: Material } })._quadMesh?.material
+      const output = fxaa(input as never) as unknown as Node
 
-      if (material !== undefined) onComposite(material)
+      onComposite(material ?? null, input as unknown as ScalableTarget, output)
 
-      return fxaa(input as never) as unknown as Node
+      return output
     },
   }
 

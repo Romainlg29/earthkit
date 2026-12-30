@@ -3,6 +3,7 @@ import { Scene, type Material, type Object3D } from 'three'
 
 import type { EarthTilesRenderer } from '../tiles/EarthTilesRenderer.js'
 import { FrameBudgetQueue } from '../tiles/FrameBudgetQueue.js'
+import { clipTileSplitsQuickly } from '../tiles/quantizedTileSplits.js'
 import { keepTileSplitsOnSourceHeights, type QuantizedMeshPluginLike } from '../tiles/terrainEditSplits.js'
 import type { TerrainEditTiles } from '../tiles/TerrainEditTiles.js'
 import { recomposeTerrainMaterial } from '../tiles/terrainMaterialSlots.js'
@@ -81,7 +82,7 @@ export const budgetTiles = (tiles: object, overlays: { deferSplits(): void }, me
 }
 
 /**
- * Splits quantized-mesh tiles from their source heights rather than the edited ones, and brings each tile model up to the
+ * Splits quantized-mesh tiles quickly and from their source heights rather than the edited ones, and brings each tile model up to the
  * shadings and edits that changed while its plugins were still processing it (it was not listed as loaded then).
  *
  * @internal
@@ -93,7 +94,11 @@ export const prepareLoadedModels = (tiles: object, { terrainEdits, requestRender
   }
   const quantizedMesh = renderer.getPluginByName('QUANTIZED_MESH_PLUGIN')
 
-  if (quantizedMesh != null) keepTileSplitsOnSourceHeights(quantizedMesh)
+  if (quantizedMesh != null) {
+    // First, so the source heights `keepTileSplitsOnSourceHeights` swaps in surround the faster clip.
+    clipTileSplitsQuickly(quantizedMesh)
+    keepTileSplitsOnSourceHeights(quantizedMesh)
+  }
 
   renderer.addEventListener('load-model', ({ scene, tile }) => {
     if (terrainEdits.catchUp(scene, tile) > 0) requestRender()

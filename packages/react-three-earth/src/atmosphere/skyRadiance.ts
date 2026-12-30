@@ -37,6 +37,15 @@ export interface SkyRadianceSteps {
   extrapolatedSingleMieScattering: (scattering: Vec4Node) => Vec3Node
 }
 
+/**
+ * `AtmosphereModel.getSkyRadianceToPoint`'s result: the sun's light and the transmittance, and the same segment's light
+ * under another source (the Moon), which shares the transmittance and the ray instead of looking them up again.
+ */
+export interface SkyRadianceToPoint extends RadianceAndTransmittance {
+  /** The light scattered along the segment from a source in `lightDirection` (model frame), as `radiance` is the sun's. */
+  radianceFromLight: (lightDirection: Vec3Node) => Vec3Node
+}
+
 /** Moves a camera variable from space to where its ray enters the atmosphere: its radius and radius times view cosine. */
 const enterAtmosphere = (model: AtmosphereModel, camera: Vec3Node, viewDirection: Vec3Node): { radius: FloatNode; radiusTimesCosine: FloatNode } => {
   const radius = camera.length().toVar()
@@ -107,7 +116,7 @@ export const skyRadianceToPoint = (
   textures: AtmosphereTextureSet,
   pointPosition: Vec3Node,
   ray: Omit<SkyRay, 'viewDirection'>,
-): RadianceAndTransmittance => {
+): SkyRadianceToPoint => {
   const { model } = steps
   const camera = steps.clampToGround(ray.cameraPosition).toVar()
   const point = steps.clampToGround(pointPosition).toConst()
@@ -119,7 +128,7 @@ export const skyRadianceToPoint = (
   const missesAtmosphere = radius.greaterThan(model.topRadiusKilometers + 1e-3)
 
   const coordinates = steps.viewCoordinates({ camera, radius, radiusTimesCosine, viewDirection }, ray.sunDirection)
-  const { viewZenithCosine, sunZenithCosine, viewSunCosine, rayIntersectsGround } = coordinates
+  const { viewZenithCosine, rayIntersectsGround } = coordinates
   // Behind the camera's entry point (a point in space beyond the atmosphere): nothing in between.
   const reached = max(point.sub(camera).dot(viewDirection), 0).toConst()
   // The sea at the horizon can lie a little under the model's sphere: the lookups hold only up to where the ray meets the
@@ -127,25 +136,30 @@ export const skyRadianceToPoint = (
   const distance = select(rayIntersectsGround, min(reached, radius.mul(viewZenithCosine).negate()), reached).toConst()
 
   const transmittance = model.getTransmittance(textures.transmittance, { radius, viewZenithCosine, distance, rayIntersectsGround }).toConst()
-  const atCamera = steps.getCombinedScattering(textures.scattering, coordinates)
-
   const pointRadius = model.radiusAlongRay(radius, viewZenithCosine, distance).toConst()
-  const atPoint = steps.getCombinedScattering(textures.scattering, {
-    radius: pointRadius,
-    viewZenithCosine: model.clampCosine(radius.mul(viewZenithCosine).add(distance).div(pointRadius)),
-    sunZenithCosine: model.clampCosine(radius.mul(sunZenithCosine).add(distance.mul(viewSunCosine)).div(pointRadius)),
-    viewSunCosine,
-    rayIntersectsGround,
-  })
+  const pointViewZenithCosine = model.clampCosine(radius.mul(viewZenithCosine).add(distance).div(pointRadius)).toConst()
+  // The scattering lookups are all that depends on the light: a second source (the Moon) reuses the transmittance.
+  const radianceFromCoordinates = (light: ScatteringCoordinates): Vec3Node => {
+    const atCamera = steps.getCombinedScattering(textures.scattering, light)
+    const atPoint = steps.getCombinedScattering(textures.scattering, {
+      radius: pointRadius,
+      viewZenithCosine: pointViewZenithCosine,
+      sunZenithCosine: model.clampCosine(radius.mul(light.sunZenithCosine).add(distance.mul(light.viewSunCosine)).div(pointRadius)),
+      viewSunCosine: light.viewSunCosine,
+      rayIntersectsGround,
+    })
+    const rayleigh = max(atCamera.combined.rgb.sub(transmittance.mul(atPoint.combined.rgb)), vec3(0)).toConst()
+    const mieRed = max(atCamera.combined.a.sub(transmittance.r.mul(atPoint.combined.a)), 0)
+    // As Bruneton: extrapolate single Mie from the difference, then fade it with the sun below the horizon
+    // to hide artefacts.
+    const mie = steps.extrapolatedSingleMieScattering(vec4(rayleigh, mieRed)).mul(smoothstep(0, 0.01, light.sunZenithCosine))
 
-  const rayleigh = max(atCamera.combined.rgb.sub(transmittance.mul(atPoint.combined.rgb)), vec3(0)).toConst()
-  const mieRed = max(atCamera.combined.a.sub(transmittance.r.mul(atPoint.combined.a)), 0)
-  // As Bruneton: extrapolate single Mie from the difference, then fade it with the sun below the horizon
-  // to hide artefacts.
-  const mie = steps.extrapolatedSingleMieScattering(vec4(rayleigh, mieRed)).mul(smoothstep(0, 0.01, sunZenithCosine))
+    return select(missesAtmosphere, vec3(0), steps.applyPhaseFunctions(rayleigh, mie, light.viewSunCosine))
+  }
 
   return {
-    radiance: select(missesAtmosphere, vec3(0), steps.applyPhaseFunctions(rayleigh, mie, viewSunCosine)),
+    radiance: radianceFromCoordinates(coordinates),
     transmittance: select(missesAtmosphere, vec3(1), transmittance),
+    radianceFromLight: lightDirection => radianceFromCoordinates(steps.viewCoordinates({ camera, radius, radiusTimesCosine, viewDirection }, lightDirection)),
   }
 }

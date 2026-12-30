@@ -45,14 +45,14 @@ Read `getting-started` first. The atmosphere is the library's own port of Brunet
 atmospheric scattering (2017). It provides three things:
 
 - a sun light (a `DirectionalLight`) that lights stock `MeshStandardNodeMaterial`s with attenuated
-  sunlight, sky irradiance as ambient, and the sky's reflection: below roughness 0.6 a surface mirrors the sky along
+  sunlight and sky irradiance (looked up per vertex: subdivide a mesh whose triangles are kilometres wide, or it loses a low sun's reddening between corners), and the sky's reflection: below roughness 0.6 a surface mirrors the sky along
   its reflected direction (a smooth sea turns blue overhead, pale towards the horizon, orange at sunset), fading to the
   even sky above. A draw whose roughness is 0.6 or more everywhere (the default terrain, roughness 1) skips that
   lookup; where glossy and matte pixels meet (a coast), the GPU pays for it on both. A material whose `roughnessNode` is
   a constant of 0.6 or more (`float(1)`, as on the default terrain and buildings) leaves it out of its shader entirely,
   which keeps the clouds' lookup out too; a `roughness` property or computed node keeps it, as it may change. With a sky layer installed
   (`earth.skyLayers`: `@earthkit/clouds`), the mirrored sky shows it too, as `sky * a + rgb`: one read of the sky
-  layer map (`atmosphere.context.skyLayerMap`, drawn each frame) per glossy pixel, skipped for rays into the ground,
+  layer map (`atmosphere.context.skyLayerMap`, drawn when it changed, in frames that draw a glossy surface) per glossy pixel, skipped for rays into the ground,
 - a post-processing node that draws the sky and sun and hazes distant geometry (aerial perspective). With
   `<AtmosphereAerialPerspectiveVolume />` (a child of `<Atmosphere>`; off by default), geometry within
   256 km reads its haze from a 32 × 32 × 32 volume refilled once per frame (Hillaire 2020) instead of the full model per
@@ -434,10 +434,8 @@ A plugin's `transmittance` gets a point's ECEF position in kilometres and animat
 
 ### HIGH: Two components setting the render pipeline
 
-`<RenderPipeline>` owns R3F's render pipeline output through `useRenderPipeline`. Another component that
-also calls `useRenderPipeline` replaces the sky (R3F warns that more than one component configures it).
-Register effects as render passes instead (screen effects inside `<RenderPipeline>`), or leave `<RenderPipeline>` out and build the
-one pipeline yourself. Without `<RenderPipeline>` R3F renders the scene directly and no plugin render pass runs.
+`<RenderPipeline>` owns R3F's render pipeline output through `useRenderPipeline`. Another component that also calls `useRenderPipeline`
+replaces the sky (R3F warns that more than one component configures it). Register effects as render passes instead (screen effects inside `<RenderPipeline>`), or leave `<RenderPipeline>` out and build the one pipeline yourself. Without `<RenderPipeline>` R3F renders the scene directly and no plugin render pass runs.
 
 ### HIGH: Passing the post-processing camera to `createAerialPerspective`
 
@@ -447,11 +445,14 @@ Pass the scene camera. Inside a post-processing pass the renderer's camera is th
 
 With `<Atmosphere>` removed, nothing lights the terrain and it renders black. Add `<ambientLight>` and `<directionalLight>` then.
 
+### HIGH: "Vertex output variable … has a location (16) that is too large"
+
+The atmosphere's light takes two of a shader's 16 interpolants (15 on WebGL 2); a lit material with more varyings of its own is not drawn. Mark it with `lightWithAtmospherePerPixel(material)` (`@earthkit/globe/nodes`) before its first render, to be lit per pixel; a clone is not marked.
+
 ### MEDIUM: `scene.environment` set under `<Atmosphere>`
 
-The atmosphere's light already gives physically based materials the sky's reflection. An environment map adds its own
-on top, so glossy surfaces reflect twice. Leave `scene.environment` unset, or set `envMapIntensity` to 0 on materials that
-should reflect only the sky.
+The atmosphere's light already gives physically based materials the sky's reflection; an environment map adds its own, so glossy
+surfaces reflect twice. Leave `scene.environment` unset, or set `envMapIntensity` to 0 on materials that should reflect only the sky.
 
 ### MEDIUM: No `reversedDepthBuffer`
 
@@ -459,8 +460,7 @@ Haze bands on distant terrain seen from orbit, and a one-time warning. Create th
 
 ### MEDIUM: Screenshots taken before `ready`
 
-The first frames show the approximate stand-in sky, not the real one. On a CPU rasteriser (SwiftShader in automated browser tests) paced generation takes minutes, so
-tests pass `generationBudgetMillisecondsPerFrame={Infinity}`; on a real GPU it is much shorter. Wait for `ready`.
+The first frames show the approximate stand-in sky. On a CPU rasteriser (SwiftShader in browser tests) paced generation takes minutes, so tests pass `generationBudgetMillisecondsPerFrame={Infinity}`. Wait for `ready`.
 
 ### MEDIUM: Expecting haze on objects that write no depth
 

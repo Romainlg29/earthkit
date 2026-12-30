@@ -2,7 +2,7 @@ import { useRenderPipeline } from '@react-three/tsl'
 import { createContext, use, useLayoutEffect, type ReactNode } from 'react'
 import type { PassNode } from 'three/webgpu'
 
-import { EarthRenderPipeline, type EarthRenderPipelineAntialiasing } from '../core/EarthRenderPipeline.js'
+import { EarthRenderPipeline, type EarthRenderPipelineAntialiasing, type EarthRenderPipelineResolutionScale } from '../core/EarthRenderPipeline.js'
 import { useEarth } from './context.js'
 import { useInstance } from './useInstance.js'
 
@@ -33,13 +33,19 @@ export const useEarthRenderPipeline = (): EarthRenderPipeline => {
 }
 
 /**
- * The props of `<RenderPipeline>`: antialiasing, dithering and the effects inside it.
+ * The props of `<RenderPipeline>`: antialiasing, dithering, the render scale and the effects inside it.
  */
 export interface RenderPipelineProps {
   /** Edge antialiasing, last in the `display` stage, while an `<Atmosphere>` is inside. Default: `'fxaa'`. */
   antialiasing?: EarthRenderPipelineAntialiasing
   /** Noise against banding in smooth skies, while an `<Atmosphere>` is inside. Default: true. */
   dithering?: boolean
+  /**
+   * The share of the canvas's width and height the 3D scene is drawn at, in (0, 1], or `'auto'` to lower it (to 0.6 at the
+   * least) while frames are slower than the display's refresh, for phones and integrated GPUs. Read the scale drawn now from
+   * `useEarthRenderPipeline().currentResolutionScale`. Default: 1.
+   */
+  resolutionScale?: EarthRenderPipelineResolutionScale
   /** An `<Atmosphere>` and screen effects (`<Bloom>`, `<Precipitation>`, `<Effect>`) join the pipeline by being inside it. */
   children?: ReactNode
 }
@@ -55,19 +61,19 @@ export interface RenderPipelineProps {
  *
  * export const Example = () => (
  *   <Earth>
- *     <RenderPipeline antialiasing="fxaa">
+ *     <RenderPipeline antialiasing="fxaa" resolutionScale="auto">
  *       <Atmosphere />
  *     </RenderPipeline>
  *   </Earth>
  * )
  * ```
  */
-export const RenderPipeline = ({ antialiasing = 'fxaa', dithering = true, children }: RenderPipelineProps) => {
+export const RenderPipeline = ({ antialiasing = 'fxaa', dithering = true, resolutionScale = 1, children }: RenderPipelineProps) => {
   const earth = useEarth()
   // Freed one task after unmounting: `useRenderPipeline` releases the pipeline then and may render it until it does, and a render
   // after `dispose` would allocate FXAA's targets again and leak them.
   const pipeline = useInstance(
-    () => new EarthRenderPipeline(earth, { antialiasing, dithering }),
+    () => new EarthRenderPipeline(earth, { antialiasing, dithering, resolutionScale }),
     [earth],
     unmounted => void setTimeout(() => unmounted.dispose()),
   )
@@ -80,7 +86,8 @@ export const RenderPipeline = ({ antialiasing = 'fxaa', dithering = true, childr
   useLayoutEffect(() => {
     pipeline.antialiasing = antialiasing
     pipeline.dithering = dithering
-  }, [pipeline, antialiasing, dithering])
+    pipeline.resolutionScale = resolutionScale
+  }, [pipeline, antialiasing, dithering, resolutionScale])
 
   useLayoutEffect(() => {
     // Under StrictMode the set-up runs again without the pipeline callback: rebuild through it.

@@ -14,6 +14,8 @@ sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/earth/inspectEarth.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/Terrain.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/core/PerformanceMonitor.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/core/adaptiveResolutionScale.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/react/RenderPipeline.tsx'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/react/PerformanceStats.tsx'
   - 'Romainlg29/earthkit:apps/playground/tests/run.mjs'
   - 'Romainlg29/earthkit:docs/spike/SPIKE.md'
@@ -92,13 +94,56 @@ In React, get the Earth with `useEarth()`; for a HUD use `useEarth(selector)` or
 | `memoryBudgetBytes` (default 300 MB) | `<Terrain>` | tile cache ceiling; lower on low-memory phones |
 | `imageryCompositionBudgetMilliseconds` (default 2) | `<Terrain>` | main-thread time per frame for imagery composition; lower smooths panning, higher fills imagery faster |
 | `dpr={[1, 2]}` | `<Canvas>` | caps pixel ratio; 3x phones otherwise render 2.25 times the pixels |
-| `antialias` | `<Canvas renderer>` | 4× MSAA costs fill rate: 0.5 ms of a 5 ms frame on an M4 at 2880×1800, and 13 ms with Gaussian splats. With an atmosphere, FXAA smooths the edges by itself: compare thin things in motion (wires, grass) before you turn MSAA off |
+| `antialias` | `<Canvas renderer>` | 4× MSAA costs fill rate: 8–11% of the GPU time on an M4 at 1600×900 (2–5% at pixel ratio 2), 0.5 ms of a 5 ms frame at 2880×1800, and 13 ms with Gaussian splats; terrain flickers no more without it while FXAA is on. With an atmosphere, FXAA smooths the edges by itself: compare thin things in motion (wires, grass) before you turn MSAA off |
 | `<AtmosphereAerialPerspectiveVolume />` | `<Atmosphere>` | haze from a small volume rather than the model per pixel: about as much less, same picture |
-| `frameloop="demand"` | `<Canvas>` | no rendering when idle (see `react-hooks-and-frame-loop` for the controls caveat) |
+| `resolutionScale` (default 1) | `<RenderPipeline>` | the share of the canvas's width and height the 3D scene and its composite are drawn at, FXAA scaling up to the canvas; `'auto'` lowers it to 0.85, 0.7, then 0.6 on a GPU too slow for 60 fps (see below) |
+| `frameloop="demand"` | `<Canvas>` | no rendering while nothing moves; `<EarthControls>` asks for frames on input (see `react-hooks-and-frame-loop`) |
 | atmosphere `textureSizesTexels` | `AtmosphereParameters` | smaller lookup textures generate faster |
 
 Measure frame time on the target device, not on a desktop or a CPU rasteriser. `imageryMainThreadMilliseconds`
 shows the library's own main-thread imagery cost per frame.
+
+### Lower the render scale on slow GPUs
+
+On a phone or an integrated GPU (Intel Iris Xe) the scene pass and the composite cost per pixel. `resolutionScale="auto"`
+on `<RenderPipeline>` (`resolutionScale: 'auto'` on `EarthRenderPipeline`) measures the frames the earth asked for (a camera
+move, an animation; not pauses, not before the first view loads, not while shaders compile) a second at a time and steps
+through `AUTO_RESOLUTION_SCALES` (1, 0.85, 0.7, 0.6) while they are slower than 50 per second, trying a step finer once they
+are quick again (waiting longer after each try that fails). When the lowest scale shortened nothing (the main thread or a
+30 Hz display sets the frame rate), it goes back to full resolution and stays. A change resizes render targets only, never a
+shader. The console tells of each step. Clouds keep their own `quality: 'auto'` on top of it. A number fixes the scale.
+
+```tsx
+import { Atmosphere, Earth, RenderPipeline, useEarthRenderPipeline } from '@earthkit/globe/react'
+import { useEffect } from 'react'
+
+// Inside <RenderPipeline>: hands the scale drawn now to a panel outside the canvas, each time it changes.
+function RenderScale({ onScale }: { onScale: (scale: number) => void }) {
+  const pipeline = useEarthRenderPipeline()
+  useEffect(() => {
+    const listener = ({ resolutionScale }: { resolutionScale: number }) => onScale(resolutionScale)
+    onScale(pipeline.currentResolutionScale)
+    pipeline.addEventListener('resolutionscalechange', listener)
+    return () => pipeline.removeEventListener('resolutionscalechange', listener)
+  }, [pipeline, onScale])
+  return null
+}
+
+export const Map = ({ onScale }: { onScale: (scale: number) => void }) => (
+  <Earth>
+    <RenderPipeline resolutionScale="auto">
+      <Atmosphere />
+      <RenderScale onScale={onScale} />
+    </RenderPipeline>
+  </Earth>
+)
+```
+
+With `attachInputs` (a scene pass of your own) the scale sizes the composite only: give your pass `currentResolutionScale` with
+`setResolutionScale` before attaching, then the event's `resolutionScale` on each `'resolutionscalechange'` (one fires on attach at a
+scale other than 1). A pass's own `rtt(color)` before FXAA follows the scale; one
+made with a `resolutionScale` of its own keeps it. Without FXAA (`antialiasing="none"`, or no `<Atmosphere>`) the canvas
+samples the smaller scene bilinearly. Text in draped imagery softens below 0.85; compare before you fix a lower number.
 
 ### Show frame rate and frame times
 
@@ -167,6 +212,11 @@ takes minutes on it: generate in one go with `generationBudgetMillisecondsPerFra
 ### HIGH: Judging performance on SwiftShader or a desktop GPU
 
 Numbers from CI or a laptop say nothing about a Pixel or an iPhone. Profile on the device.
+
+### MEDIUM: Expecting `resolutionScale` to make the clouds cheaper
+
+The clouds draw at their own share of the canvas (`quality: 'auto'` lowers it apart). The render scale saves the scene pass
+and the composite only: on an M4 at 1080p about 3 ms of a 7.7 ms frame, of which a scale of 0.7 saves about half.
 
 ### HIGH: Polling `inspect()` into React state every frame
 

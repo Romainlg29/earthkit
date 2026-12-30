@@ -33,6 +33,7 @@ const LOWEST_SUN_SINE = 0.1
 const SHADOW_HEIGHTS = 8
 const SHADOW_HEIGHTS_POWER = 1.5
 const SHADOW_SPREAD_KILOMETERS: readonly [number, number] = [2, 4]
+
 /** How many more clouds a ray meets for each kilometre of that way past the first ones, for the average shade: fitted to rays through the cells. */
 const SHADOW_CLOUDS_PER_KILOMETER = 0.3
 const SHADOW_ONE_CLOUD_KILOMETERS = 1
@@ -48,7 +49,7 @@ interface CloudShadowRay {
 
 /**
  * The share of the direct light the clouds let through to the ground along a ray: under each heaped cloud the volume draws, where the
- * sheet's field covers its core in full; the sheet's where the volume is off, in a sheet and in placed storms.
+ * sheet's field covers its core in full (also while `'auto'` draws without it); the sheet's in a flat sheet and in placed storms.
  *
  * @internal
  */
@@ -64,7 +65,7 @@ export const cloudShadowTransmittance = (shading: CloudShading, ray: CloudShadow
   const heaping = shading.heaping(shading.driftedPoint(point), footprintKilometers).toConst() as unknown as Node<'float'>
   const heapedShare = shading
     .heapedShare({ lumpiness: smoothstep(0, 0.5, heaping) as unknown as Node<'float'> })
-    .mul(shading.volumeRangeKilometers.greaterThan(0).select(1, 0))
+    .mul(shading.volumeLookKilometers.greaterThan(0).select(1, 0))
     .toConst()
   const transmittance = float(1).toVar()
 
@@ -201,8 +202,16 @@ const shadowDensityAtHeights = (shading: CloudShading, ray: CloudShadowRay, { he
   return deepest.mul(SHADOW_DENSITY) as unknown as Node<'float'>
 }
 
-/** How far inside a single cloud a point of the layer is, at a height (a share of the layer). */
-const strengthAt = (shading: CloudShading, { drifted, height }: { drifted: Node<'vec3'>; height: Node<'float'> }, envelope: CloudEnvelope): Node<'float'> => {
+/**
+ * How far inside a single cloud a point of the layer is, at a height (a share of the layer).
+ *
+ * @internal
+ */
+export const strengthAt = (
+  shading: CloudShading,
+  { drifted, height }: { drifted: Node<'vec3'>; height: Node<'float'> },
+  envelope: CloudEnvelope,
+): Node<'float'> => {
   return heapedStrength(
     {
       textures: cloudNoiseTextures(),

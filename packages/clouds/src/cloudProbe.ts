@@ -294,10 +294,10 @@ export class CloudProbes {
     return probe
   }
 
-  /** Reads the clouds at every probe, or clear air on the flat map and where no volume is drawn. @hot */
+  /** Reads the clouds at every probe, or clear air on the flat map and where the clouds are flat. @hot */
   update(renderer: WebGPURenderer, atmosphere: Atmosphere | null, revision: number, visibility: number): void {
-    const { coverage, volumeRangeKilometers } = this.source.shading
-    const isDrawn = visibility > 0 && coverage.value > 0 && volumeRangeKilometers.value > 0
+    const { coverage, volumeLookKilometers } = this.source.shading
+    const isDrawn = visibility > 0 && coverage.value > 0 && volumeLookKilometers.value > 0
 
     for (const probe of this.probes) probe.update(renderer, atmosphere, revision, isDrawn)
   }

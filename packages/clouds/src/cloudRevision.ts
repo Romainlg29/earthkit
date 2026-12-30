@@ -14,7 +14,7 @@ const REDRAW_FADE = 1 / 255
 
 /**
  * Counts the changes of the clouds that their sun shadow and their reflection show (`SunShadowDefinition.revision`): the
- * settings, the coverage map, the volume (its range, 0 while off), the fade to the flat map and the wind's drift. The sun and the air are the maps' own.
+ * settings, the coverage map, the volume's look (`volumeLookKilometers`, 0 while flat), the fade to the flat map and the wind's drift. The sun and the air are the maps' own.
  *
  * @internal
  */
@@ -41,7 +41,7 @@ export class CloudRevision {
     const map = shading.coverageTexture.value
     const mapWeight = shading.mapWeight.value
     const visibility = shading.shadowVisibility.value
-    const volumeRange = shading.volumeRangeKilometers.value
+    const volumeRange = shading.volumeLookKilometers.value
     // Not `>=`: NaN, before the first frame, counts as a change.
     const moved = !(travelledMeters - this.travelledMeters < REDRAW_DRIFT_METERS)
     const faded = !(Math.abs(visibility - this.visibility) < REDRAW_FADE) || (visibility === 0) !== (this.visibility === 0)

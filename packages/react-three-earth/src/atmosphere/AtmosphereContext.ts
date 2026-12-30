@@ -109,6 +109,18 @@ export interface SunAndSkyIlluminanceNodes {
   moon: Node<'vec3'>
 }
 
+/** What `AtmosphereContext.getIlluminanceFacingUp` gives: the light at a point that does not depend on a surface's normal. */
+export interface IlluminanceFacingUpNodes {
+  /** Sunlight on a surface facing the sun, after the air above the point (`SunAndSkyIlluminanceNodes.sun`). */
+  sun: Node<'vec3'>
+  /** Moonlight on a surface facing the Moon (`SunAndSkyIlluminanceNodes.moon`). */
+  moon: Node<'vec3'>
+  /** Skylight on a surface facing up, moonlit sky included, once the lookup textures are ready (no fallback). */
+  skyFacingUp: Node<'vec3'>
+  /** The ellipsoid's normal at the point (world axes). */
+  up: Node<'vec3'>
+}
+
 /**
  * Options of `AtmosphereContext.getSunAndSkyIlluminance`.
  *
@@ -403,54 +415,88 @@ export class AtmosphereContext {
    * @param normal World normal of the lit surface. Default: the ellipsoid's normal (a surface facing up).
    */
   getSunAndSkyIlluminance(positionKilometers: Node<'vec3'>, normal?: Node<'vec3'>, options: SunAndSkyIlluminanceOptions = {}): SunAndSkyIlluminanceNodes {
+    const { sun, moon, skyFacingUp, up } = this.getIlluminanceFacingUp(positionKilometers, options)
+
+    return { sun, moon, sky: this.getSkyIlluminanceOnNormal(skyFacingUp, up, normal) }
+  }
+
+  /**
+   * The part of `getSunAndSkyIlluminance` that depends on the point alone, not on the surface's normal: it varies slowly
+   * over a surface, so a light may look it up per vertex (`AtmosphereLightNode`) and tilt the sky per pixel with
+   * `getSkyIlluminanceOnNormal`.
+   *
+   * @param positionKilometers ECEF position in kilometres (see `getSunAndSkyIlluminance`).
+   */
+  getIlluminanceFacingUp(positionKilometers: Node<'vec3'>, options: SunAndSkyIlluminanceOptions = {}): IlluminanceFacingUpNodes {
     const position = this.toAtmosphereFrame(positionKilometers)
     // Sun elevation and sky factor against the true (ellipsoid) vertical: normal and sun are world
     // directions, untouched by the model's radial mapping.
     const up = this.ellipsoidNormal(positionKilometers).toConst()
-    const { sun, sky } = this.model.getSunAndSkyIrradiance(this.textures, {
-      pointPosition: position,
-      normal: normal ?? up,
-      sunDirection: this.sunDirection,
-      up,
-    })
+    const { sun, sky } = this.model.getSunAndSkyIrradiance(this.textures, { pointPosition: position, normal: up, sunDirection: this.sunDirection, up })
     const unattenuated = this.model.solarIrradianceWattsPerSquareMeterNanometer.mul(this.sunLuminanceFactor)
     const ready = this.texturesReady.greaterThan(0.5)
     // The Moon lights like a faint sun from its own direction (the scattering is linear in the light), through the same
     // lookups; surface and sky moonlight are each built only from the part of the result they read.
-    const moonlit = (part: 'sun' | 'sky', factor: Node<'vec3'>): Node<'vec3'> =>
-      this.whenMoonlit(() => {
-        const moonIrradiance = this.model.getSunAndSkyIrradiance(this.textures, {
-          pointPosition: position,
-          normal: normal ?? up,
-          sunDirection: this.nightSky.moonDirection,
-          up,
-        })
-
-        return moonIrradiance[part].mul(factor)
+    const moon = this.moonlightOnSurface(position, up)
+    const moonSky = this.whenMoonlit(() => {
+      const { sky: moonlitSky } = this.model.getSunAndSkyIrradiance(this.textures, {
+        pointPosition: position,
+        normal: up,
+        sunDirection: this.nightSky.moonDirection,
+        up,
       })
-    const moon = moonlit('sun', this.sunLuminanceFactor)
-    const moonSky = moonlit('sky', this.skyLuminanceFactor)
-    const clearSky = sky.mul(this.skyLuminanceFactor).add(moonSky).toConst()
-    const fallbackSky = unattenuated.mul(FALLBACK_SKY_SHARE)
 
-    if (options.overcast === false) {
-      return { sun: this.fromTextures(ready, sun.mul(this.sunLuminanceFactor), unattenuated), sky: this.fromTextures(ready, clearSky, fallbackSky), moon }
-    }
+      return moonlitSky.mul(this.skyLuminanceFactor)
+    })
+    const clearSky = sky.mul(this.skyLuminanceFactor).add(moonSky).toConst()
+    const sunlight = this.fromTextures(ready, sun.mul(this.sunLuminanceFactor), unattenuated)
+
+    if (options.overcast === false) return { sun: sunlight, moon, skyFacingUp: clearSky, up }
 
     // Under an overcast, the covered share of the sky gives the deck's diffuse light (`getOvercastSkyIlluminance`): the
-    // sun's and the Moon's light on the deck pass through it as skylight.
-    const skyFactor = (normal ?? up).dot(up).mul(0.5).add(0.5)
+    // sun's and the Moon's light on the deck pass through it as skylight. Linear in the sky factor, as the clear sky is.
     const onHorizontal = sun
       .mul(this.sunLuminanceFactor)
       .mul(max(up.dot(this.sunDirection), 0))
       .add(moon.mul(max(up.dot(this.nightSky.moonDirection), 0)))
-    const overcastSky = clearSky.add(onHorizontal.mul(skyFactor)).mul(OVERCAST_DIFFUSE_TRANSMITTANCE)
+    const overcastSky = clearSky.add(onHorizontal).mul(OVERCAST_DIFFUSE_TRANSMITTANCE)
 
-    return {
-      sun: this.fromTextures(ready, sun.mul(this.sunLuminanceFactor), unattenuated),
-      sky: this.fromTextures(ready, mix(clearSky, overcastSky, this.sunOcclusion), fallbackSky),
-      moon: moon.mul(this.uncovered),
-    }
+    return { sun: sunlight, moon: moon.mul(this.uncovered), skyFacingUp: mix(clearSky, overcastSky, this.sunOcclusion), up }
+  }
+
+  /**
+   * The moonlight of `getIlluminanceFacingUp` alone, for a shader that keeps the rest per vertex: one transmittance lookup,
+   * in a uniform branch skipped while the moonlight is off (`moonlightOn`).
+   *
+   * @param positionKilometers ECEF position in kilometres (see `getSunAndSkyIlluminance`).
+   */
+  getMoonIlluminance(positionKilometers: Node<'vec3'>, options: SunAndSkyIlluminanceOptions = {}): Node<'vec3'> {
+    const moon = this.moonlightOnSurface(this.toAtmosphereFrame(positionKilometers), this.ellipsoidNormal(positionKilometers).toConst())
+
+    return options.overcast === false ? moon : moon.mul(this.uncovered)
+  }
+
+  /** Moonlight on a surface facing the Moon, after the air above `position` (the model's frame), before any overcast. */
+  protected moonlightOnSurface(position: Node<'vec3'>, up: Node<'vec3'>): Node<'vec3'> {
+    return this.whenMoonlit(() => {
+      const { sun } = this.model.getSunAndSkyIrradiance(this.textures, { pointPosition: position, normal: up, sunDirection: this.nightSky.moonDirection, up })
+
+      return sun.mul(this.sunLuminanceFactor)
+    })
+  }
+
+  /**
+   * `getSunAndSkyIlluminance`'s skylight from the parts `getIlluminanceFacingUp` gives (as they are, or interpolated
+   * from the vertices), on a surface with a world normal. Until the lookup textures are ready: the fallback skylight.
+   *
+   * @param normal World normal of the lit surface. Default: facing up.
+   */
+  getSkyIlluminanceOnNormal(skyFacingUp: Node<'vec3'>, up: Node<'vec3'>, normal?: Node<'vec3'>): Node<'vec3'> {
+    const ready = this.texturesReady.greaterThan(0.5)
+    const fallbackSky = this.model.solarIrradianceWattsPerSquareMeterNanometer.mul(this.sunLuminanceFactor).mul(FALLBACK_SKY_SHARE)
+    const sky = normal === undefined ? skyFacingUp : skyFacingUp.mul(normal.dot(up).mul(0.5).add(0.5))
+
+    return this.fromTextures(ready, sky, fallbackSky)
   }
 
   /**
@@ -488,9 +534,7 @@ export class AtmosphereContext {
     const farPoint = this.toAtmosphereFrame(positionKilometers.add(worldDirection.mul(distance)))
     const point = mix(nearPoint, farPoint, smoothstep(10, 20, distance))
     const between = this.model.getSkyRadianceToPoint(this.textures, atmospherePosition, point, directionRotation.mul(this.sunDirection))
-    const moonlit = this.whenMoonlit(
-      () => this.model.getSkyRadianceToPoint(this.textures, atmospherePosition, point, directionRotation.mul(this.nightSky.moonDirection)).radiance,
-    )
+    const moonlit = this.whenMoonlit(() => between.radianceFromLight(directionRotation.mul(this.nightSky.moonDirection)))
     const transmittance = between.transmittance.toConst()
     // Under an overcast, the haze is lit by the deck: towards its light, as much as the air hides (an even sky's limit).
     const clear = between.radiance.add(moonlit).mul(this.skyLuminanceFactor)

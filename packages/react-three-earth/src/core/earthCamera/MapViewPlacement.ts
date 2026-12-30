@@ -6,7 +6,7 @@ import { placeCameraAround, type CameraPlacement } from '../camera.js'
 import type { Earth } from '../Earth.js'
 import type { EarthCamera, MapView, MapViewChange } from '../EarthCamera.js'
 import type { ElevatedTuple } from '../geographicTuple.js'
-import { headingAndPitch, intersectEllipsoidOrHorizon, wrapLongitudeDegrees, type LocalFrame } from '../projection.js'
+import { headingAndPitch, intersectEllipsoidOrHorizon, wrapLongitudeDegrees, type HeadingAndPitch, type LocalFrame } from '../projection.js'
 import {
   focalLengthPixels,
   groundMetersPerPixelToZoom,
@@ -82,6 +82,9 @@ const isCompleteChange = (change: MapViewChange): boolean => {
 export class MapViewPlacement {
   protected readonly placement: Placement = { longitudeDegrees: 0, latitudeDegrees: 0, heightMeters: 0, headingRadians: 0, pitchRadians: 0 }
 
+  protected readonly offset = { rightPixels: 0, downPixels: 0 }
+  protected readonly angles: HeadingAndPitch = { headingRadians: 0, pitchRadians: 0 }
+
   constructor(protected readonly options: MapViewPlacementOptions) {}
 
   /** `getView`, on the ellipsoid (the map's plane in 2D) when `followTerrain` is false: no terrain raycast. */
@@ -116,11 +119,19 @@ export class MapViewPlacement {
     this.shiftForPadding(camera, distanceMeters / focalLength)
   }
 
-  /** How far the padded centre sits from the middle of the screen, in CSS pixels (right and down). */
+  /**
+   * How far the padded centre sits from the middle of the screen, in CSS pixels (right and down). The object is reused.
+   *
+   * @hot
+   */
   paddingOffset(): { rightPixels: number; downPixels: number } {
     const { topPixels, rightPixels, bottomPixels, leftPixels } = this.options.camera.padding
+    const offset = this.offset
 
-    return { rightPixels: (leftPixels - rightPixels) / 2, downPixels: (topPixels - bottomPixels) / 2 }
+    offset.rightPixels = (leftPixels - rightPixels) / 2
+    offset.downPixels = (topPixels - bottomPixels) / 2
+
+    return offset
   }
 
   /** The zoom at which the camera is this far from a centre at this latitude. */
@@ -157,7 +168,7 @@ export class MapViewPlacement {
   }
 
   protected readGlobeView(focalLength: number, followTerrain: boolean): MapView {
-    const point = (followTerrain ? this.options.rays.intersectTerrain(ray, surfacePoint) : null) ?? intersectEllipsoidOrHorizon(ray, surfacePoint)?.point
+    const point = (followTerrain ? this.options.rays.intersectTerrain(ray, surfacePoint) : null) ?? intersectEllipsoidOrHorizon(ray, surfacePoint)
     // Looking away from the Earth: use the point under the camera.
     const center = point ?? WGS84_ELLIPSOID.getPositionToSurfacePoint(cameraPosition, surfacePoint)
 
@@ -166,7 +177,7 @@ export class MapViewPlacement {
     // Along the camera's axis (the same as straight to the centre without padding).
     const distanceMeters = cameraPosition.distanceTo(center) * ray.direction.dot(forward)
     const latitudeDegrees = MathUtils.radToDeg(cartographic.lat)
-    const { headingRadians, pitchRadians } = headingAndPitch(forward, cameraUp, localFrame)
+    const { headingRadians, pitchRadians } = headingAndPitch(forward, cameraUp, localFrame, this.angles)
 
     return {
       center: [MathUtils.radToDeg(cartographic.lon), latitudeDegrees, cartographic.height],
@@ -193,7 +204,7 @@ export class MapViewPlacement {
     east.set(1, 0, 0)
     north.set(0, 1, 0)
     up.set(0, 0, 1)
-    const { headingRadians, pitchRadians } = headingAndPitch(flatForward, cameraUp.transformDirection(view.earthToFlat), localFrame)
+    const { headingRadians, pitchRadians } = headingAndPitch(flatForward, cameraUp.transformDirection(view.earthToFlat), localFrame, this.angles)
 
     return {
       center: [wrapLongitudeDegrees(MathUtils.radToDeg(longitudeRadians)), MathUtils.radToDeg(latitudeRadians), heightMeters],
@@ -299,6 +310,7 @@ export class MapViewPlacement {
       viewPoint.copy(forward).transformDirection(view.earthToFlat),
       flatScenePoint.copy(cameraUp).transformDirection(view.earthToFlat),
       localFrame,
+      this.angles,
     )
   }
 
@@ -306,6 +318,6 @@ export class MapViewPlacement {
     WGS84_ELLIPSOID.getCartographicToPosition(latitude, longitude, heightMeters, scenePoint)
     WGS84_ELLIPSOID.getEastNorthUpAxes(latitude, longitude, east, north, up)
 
-    return headingAndPitch(forward, cameraUp, localFrame)
+    return headingAndPitch(forward, cameraUp, localFrame, this.angles)
   }
 }

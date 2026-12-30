@@ -3,6 +3,9 @@ import { MapControl } from './Controls.js'
 import { resolveLocale, type ControlsLocale } from './locale.js'
 import { computeScaleBar, formatScaleBar, type ScaleBar, type ScaleUnit } from './scale.js'
 
+/** How often the bar follows a moving camera: ten times a second reads as live, and its label changes in steps anyway. */
+const MOVE_UPDATE_INTERVAL_MILLISECONDS = 100
+
 /**
  * What a `ScaleControl` needs: the earth, and optionally the unit and the longest the bar may be.
  */
@@ -72,12 +75,34 @@ export class ScaleControl extends MapControl<ScaleControlState> {
     this.update()
   }
 
+  /** When the bar was last read during a move, in `performance.now()` milliseconds. */
+  protected lastMoveUpdateMilliseconds = Number.NEGATIVE_INFINITY
+
   protected attach(): void {
-    for (const type of ['move', 'zoom', 'moveend', 'zoomend'] as const) this.earth.addEventListener(type, this.update)
+    this.earth.addEventListener('move', this.updateWhileMoving)
+    this.earth.addEventListener('zoom', this.updateWhileMoving)
+    this.earth.addEventListener('moveend', this.update)
+    this.earth.addEventListener('zoomend', this.update)
   }
 
   protected detach(): void {
-    for (const type of ['move', 'zoom', 'moveend', 'zoomend'] as const) this.earth.removeEventListener(type, this.update)
+    this.earth.removeEventListener('move', this.updateWhileMoving)
+    this.earth.removeEventListener('zoom', this.updateWhileMoving)
+    this.earth.removeEventListener('moveend', this.update)
+    this.earth.removeEventListener('zoomend', this.update)
+  }
+
+  /**
+   * Reads the bar at most every `MOVE_UPDATE_INTERVAL_MILLISECONDS` while the camera moves: each read casts a ray at the terrain
+   * (0.4 to 1.6 ms a frame on an M4), and `moveend` reads the final one. @hot
+   */
+  protected readonly updateWhileMoving = (): void => {
+    const now = performance.now()
+
+    if (now - this.lastMoveUpdateMilliseconds < MOVE_UPDATE_INTERVAL_MILLISECONDS) return
+
+    this.lastMoveUpdateMilliseconds = now
+    this.update()
   }
 
   protected computeState(): ScaleControlState {

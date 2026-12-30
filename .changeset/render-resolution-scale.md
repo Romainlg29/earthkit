@@ -1,0 +1,5 @@
+---
+'@earthkit/globe': minor
+---
+
+`resolutionScale` on `<RenderPipeline>` and `EarthRenderPipeline`: draw the 3D scene and its composite at a share of the canvas's width and height, FXAA scaling the picture up. `'auto'` lowers it (0.85, 0.7, then 0.6, `AUTO_RESOLUTION_SCALES`) while frames are slower than 50 per second, and raises it again once they are quick; a 30 Hz display or a busy main thread keeps full resolution. `currentResolutionScale` reads the scale drawn now, `EarthRenderPipeline` dispatches `'resolutionscalechange'` when it changes (for a scene pass of your own under `attachInputs`), and `earth.frameIntervalSeconds` gives the time of a frame the one before asked for. Targets that passes before FXAA make with `rtt(color)` (`<Bloom>`'s, the lens droplets') follow the scale; one made with a `resolutionScale` of its own keeps it. Without FXAA (`antialiasing: 'none'`, or no atmosphere) the output samples the smaller scene bilinearly. The scene pass is drawn at its own scale times this one, and gets its own back on `detach` and `dispose`; under `attachInputs`, the event also fires on attach at a scale other than 1. Default 1.

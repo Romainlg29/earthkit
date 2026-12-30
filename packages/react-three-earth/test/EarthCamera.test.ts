@@ -447,7 +447,9 @@ describe('Earth events', () => {
     earth.camera.jumpTo({ zoom: 5 })
     expect(fired).toEqual(['framerequest'])
     expect(earth.update(camera, renderer, 0.016)).toBe(true) // one more frame, to see the camera stop
+    expect(earth.frameIntervalSeconds).toBeNaN() // the frame before asked for none: a pause
     expect(earth.update(camera, renderer, 0.016)).toBe(false)
+    expect(earth.frameIntervalSeconds).toBeGreaterThanOrEqual(0) // asked for: a frame's time
     expect(fired).toEqual(['framerequest', 'movestart', 'move', 'moveend', 'idle'])
   })
 })

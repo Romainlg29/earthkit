@@ -193,9 +193,10 @@ moves, so `moveend` fires. Call
 and also after changing `<EarthProvider date>`, `<Imagery opacity>` or `<Atmosphere exposure>`: those props
 update the vanilla objects without requesting a frame.
 
-`<EarthControls>` does not request frames on pointer input yet, so with `frameloop="demand"` dragging
-does nothing until something else invalidates. Use demand mode for static or scripted views, and keep the
-default loop for interactive maps.
+`<EarthControls>` asks for a frame on pointer, wheel, touch and key input over the map, and the camera's motion
+(a drag, a fling, a keyboard ease) keeps asking until it stops, so interactive maps work in demand mode too. A map
+that stands still then draws nothing: the biggest saving there is for a battery or a slow GPU. Anything that animates
+by itself keeps drawing: drifting clouds (`windMetersPerSecond` above 0), a playing `@earthkit/tracks` clock, waves.
 
 ## Common Mistakes
 

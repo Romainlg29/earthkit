@@ -20,6 +20,7 @@ import {
   zoomOutFromCenter,
   zoomTowardsOnGlobe,
 } from './globe/globeMotion.js'
+import { intersectEllipsoid } from './projection.js'
 
 /** Above this height a zoom out moves away from the Earth's centre rather than around the point under the pointer. */
 const ZOOM_OUT_AROUND_POINT_MAXIMUM_HEIGHT_METERS = 600_000
@@ -121,7 +122,7 @@ export class GlobeController extends PointerCameraController {
       return
     }
 
-    if (WGS84_ELLIPSOID.intersectRay(getScreenRay(camera, screenCenter), gesturePivot) === null) return
+    if (intersectEllipsoid(getScreenRay(camera, screenCenter), gesturePivot) === null) return
 
     WGS84_ELLIPSOID.getPositionToNormal(gesturePivot, gestureUp)
     this.updateTiltRange()
