@@ -2,6 +2,7 @@ import earcut from 'earcut'
 
 import { Growable } from './Growable.js'
 import { cumulativeDistances, flattenPolygon, removeDuplicatePoints, segmentNormals, splitIntoDashes, subdivideLine } from './lineGeometry.js'
+import { SolidStroker } from './SolidStroker.js'
 import type { Rgba } from './styleLayers.js'
 import type { DrawGroup, PatternRectangle, ShapeMesh } from './types.js'
 
@@ -66,6 +67,8 @@ interface StrokeState {
 
 const LINE_PATTERN_MAPPING: PatternMapping = { kind: 'line' }
 
+/** Bevelled and round joins still mitre a turn this slight, where the mitre is no longer than this. */
+const BEVELLED_MITRE_LIMIT = 1.05
 /** Segments per half turn for round caps, joins and circles. */
 const ROUND_SEGMENTS = 8
 /** Cosines and sines of the rim points of a circle (`addCircle`), counter-clockwise from +x. */
@@ -88,6 +91,7 @@ export class ShapeBuilder {
   protected readonly positions = new Growable(size => new Float32Array(size))
   protected readonly colors = new Growable(size => new Uint8Array(size))
   protected readonly indices = new Growable(size => new Uint32Array(size))
+  protected readonly solidStroker = new SolidStroker(this.positions, this.indices)
   protected readonly groups: DrawGroup[] = []
   protected color: Rgba = [0, 0, 0, 0]
   /** Created by the first non-zero colour slot; earlier vertices get slot 0. */
@@ -239,6 +243,12 @@ export class ShapeBuilder {
 
   /** Adds a stroked polyline. Closed rings repeat their first point at the end. */
   addLine(points: readonly Point[], style: LineStyle): void {
+    if (this.isSolidStroke(style)) {
+      this.addSolidLine(points, style)
+
+      return
+    }
+
     let line = removeDuplicatePoints(points)
 
     if (line.length < 2 || style.width <= 0) return
@@ -251,6 +261,35 @@ export class ShapeBuilder {
       // The undashed line is free of repeated points already (a gradient's subdivision may add some).
       this.addDash(dash, dash === line && style.gradient === undefined ? line : removeDuplicatePoints(dash), style)
     }
+  }
+
+  /** Whether a line is one the solid stroker draws, in a tile without patterns or blurred shapes so far. */
+  protected isSolidStroke({ gradient, dashes, offset = 0, gapWidth = 0, blurWidth = 0, cap = 'butt', join }: LineStyle): boolean {
+    if (this.patternRectangles !== null || this.edges !== null || gradient !== undefined || (dashes !== undefined && dashes.length >= 2)) return false
+
+    return offset === 0 && gapWidth <= 0 && blurWidth <= 0 && cap === 'butt' && join !== 'round'
+  }
+
+  protected addSolidLine(points: readonly Point[], { width, join = 'miter', miterLimit = 2 }: LineStyle): void {
+    if (points.length < 2 || width <= 0) return
+
+    const first = this.vertexCount
+
+    this.solidStroker.stroke(points, width, join === 'miter' ? miterLimit : BEVELLED_MITRE_LIMIT)
+    this.colorFrom(first)
+  }
+
+  /** Gives the current colour and slot to the vertices from this one on, whose positions are already in. */
+  protected colorFrom(first: number): void {
+    const [red, green, blue, alpha] = this.color
+    const { colorSlots, colorSlot, vertexCount } = this
+
+    this.colors.reserve((vertexCount - first) * 4)
+    for (let vertex = first; vertex < vertexCount; vertex++) this.colors.push4(red, green, blue, alpha)
+
+    if (colorSlots === null) return
+
+    for (let vertex = first; vertex < vertexCount; vertex++) colorSlots.push1(colorSlot)
   }
 
   /** Strokes one dash (`piece`: the dash without repeated points), or draws it as a dot when it has no length. */
@@ -454,7 +493,7 @@ export class ShapeBuilder {
     const cosine = bisectorLength / 2 // cos of half the turn angle
     const miterScale = bisectorLength > 1e-6 ? 1 / cosine : Infinity
 
-    if (join === 'miter' ? miterScale <= miterLimit : miterScale <= 1.05) {
+    if (join === 'miter' ? miterScale <= miterLimit : miterScale <= BEVELLED_MITRE_LIMIT) {
       // The mitre points along the normals' bisector: the frame of the mean direction, stretched by the mitre.
       this.setLineFrame(point, bisectorX / bisectorLength, bisectorY / bisectorLength, index)
       this.lineFrame.acrossScale = miterScale
