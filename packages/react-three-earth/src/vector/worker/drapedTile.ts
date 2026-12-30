@@ -71,6 +71,10 @@ const addFeature = (context: DrapedTileContext, draped: DrapedTile, pass: LayerP
   const { shapeTile } = draped
   const { zoom } = shapeTile
   const vectorFeature = pass.sourceLayer.feature(index)
+
+  // A fill's reach is the same whatever the feature: one outside is not even filtered
+  if (context.shapes.isOutsideTile(shapeTile, pass, vectorFeature, null)) return
+
   const accepted = context.style.acceptFeature(layer, vectorFeature, zoom, pass.featureSource)
 
   if (accepted === null) return
@@ -78,6 +82,9 @@ const addFeature = (context: DrapedTileContext, draped: DrapedTile, pass: LayerP
   const { feature, key, state } = accepted
 
   if (key !== undefined && layer.featureStateDependence === 'geometry') shapeTile.uses.rebuildKeys.add(key)
+
+  // After the key above: a state that widens a line builds the tile again
+  if (context.shapes.isOutsideTile(shapeTile, pass, vectorFeature, accepted)) return
 
   const geometry = scaleGeometry(vectorFeature.loadGeometry(), pass.factor)
 

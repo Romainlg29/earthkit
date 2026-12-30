@@ -61,7 +61,7 @@ const addWindowTiles = (tiles: RegionTile[], tileWindow: SourceTileWindow, textO
 
 /**
  * Which tiles of a style's sources a `MapStyleOverlay` region draws: those under it at its zoom, plus a ring of
- * neighbours for labels and custom layers crossing its edges.
+ * neighbours where draped labels or custom layers cross its edges.
  *
  * @internal
  */
@@ -139,9 +139,9 @@ export class RegionTileLayout {
   }
 
   /**
-   * How far ring tiles are read, in tiles of zoom `z`. Labels reach up to about 256 px beyond their tile, half a tile,
-   * and custom layers up to their reach (at most a tile); less when overzoomed. Raster tiles have no ring; elevation
-   * tiles a thin one, for the slopes at the edge.
+   * How far ring tiles are read, in tiles of zoom `z`; negative for none. Only draped labels (up to about 256 px past
+   * their tile) and custom layers with reach are drawn from them; less when overzoomed. Elevation tiles have a thin
+   * ring, for the slopes at the edge.
    */
   protected ringReach(summary: MapStyleSummary | null, source: MapStyleSourceSummary, level: number, z: number): number {
     const type = source.type ?? 'vector'
@@ -150,7 +150,12 @@ export class RegionTileLayout {
 
     if (type !== 'vector') return -1
 
-    return Math.max(0.5, this.layerTypes.maximumReachPixelsAt(summary, level) / TILE_SIZE_PIXELS) / 2 ** (level - z)
+    const reachPixels = this.layerTypes.maximumReachPixelsAt(summary, level)
+
+    // Shapes, circles included, come from the tile's own buffer
+    if (reachPixels === 0 && !(summary?.drapedLabelSources ?? []).includes(source.id)) return -1
+
+    return Math.max(0.5, reachPixels / TILE_SIZE_PIXELS) / 2 ** (level - z)
   }
 
   /** A raster source's bounds in normalised Web Mercator; null for the whole world. */
