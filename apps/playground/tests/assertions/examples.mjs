@@ -213,6 +213,12 @@ export const EXPECTATIONS = {
     ['the orbit takes over, 3 km from the summit', Math.abs(result.controllers.orbitDistance - 3000) < 150],
     ['back on the map, the keyboard zooms again', result.controllers.mapZoomed],
   ],
+  'gallery example, bottom sheet': ({ opened, headerUp, headerDown, half, listScrolled, listDown }) => [
+    ['dragging the header up raises the sheet', headerUp.cardTop < opened.cardTop - 100],
+    ['dragging it down lowers the sheet to its peek', headerDown.cardTop > opened.cardTop + 100],
+    ['a list with room above scrolls, and the sheet stays', listScrolled.listTop === 0 && listScrolled.cardTop === half.cardTop],
+    ['dragging the list down from its top lowers the sheet', listDown.cardTop > half.cardTop + 100],
+  ],
   'gallery example, embedded': result => [
     [
       'a plain wheel over the map scrolls the page, not the map',

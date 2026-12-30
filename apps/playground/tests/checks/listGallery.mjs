@@ -6,6 +6,7 @@ import {
   effectsExample,
   afterburnerExample,
   embeddedExample,
+  bottomSheetExample,
   starsExample,
   moonExample,
 } from './examplesTools.mjs'
@@ -21,6 +22,7 @@ export const LIST_GALLERY = [
   ['examples/effects', effectsExample],
   ['examples/afterburner', afterburnerExample],
   ['examples/embedded', embeddedExample],
+  ['examples/bottom-sheet', bottomSheetExample],
   ['examples/stars', () => starsExample()],
   ['examples/stars-webgl2', () => starsExample('&webgl', 'webgl2')],
   ['examples/moon', () => moonExample()],
