@@ -192,7 +192,10 @@ class Projector {
 }
 
 const ringArea = (coordinates: Coordinates, start: number, end: number): number => {
-  let area = 0
+  const first = start * 3
+  const last = (end - 1) * 3
+  // The closing segment's share: nothing for a closed ring, and an open one far from the origin has the wrong sign without it
+  let area = (coordinates[last]! * coordinates[first + 1]! - coordinates[first]! * coordinates[last + 1]!) / 2
 
   for (let at = (start + 1) * 3; at < end * 3; at += 3) area += (coordinates[at - 3]! * coordinates[at + 1]! - coordinates[at]! * coordinates[at - 2]!) / 2
 

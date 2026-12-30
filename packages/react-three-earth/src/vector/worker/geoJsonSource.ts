@@ -124,7 +124,6 @@ export class GeoJsonTileSource implements VectorTileProvider {
     source: GeoJsonSourceSpecification,
     protected readonly context: FetcherContext,
   ) {
-    checkPrecision(source.precision, sourceId)
     this.options = resolveOptions(source)
     this.maximumZoom = this.options.maximumZoom
     if (typeof source.attribution === 'string') this.attribution = source.attribution
@@ -160,6 +159,8 @@ export class GeoJsonTileSource implements VectorTileProvider {
    */
   setData(data: GeoJSON | string | ShapeTable): Promise<GeoJsonDataChange> {
     return this.enqueue(async () => {
+      if (typeof data === 'string') checkPrecision(this.options.precision, this.sourceId)
+
       // A URL's data is a table from here on: the objects are garbage once it is built
       const loaded = typeof data === 'string' ? tableOrData(await fetchGeoJson(data, this.context), this.options.precision) : data
       const before = this.dataRectangles()
