@@ -1,3 +1,4 @@
+import { releaseRenderObjects } from '../../core/releaseRenderObjects.js'
 import { Group, Matrix4, type Vector3 } from 'three'
 
 import { BackgroundCompilationGroup, waitingForFirstDraw } from '../../core/backgroundCompilation.js'
@@ -564,6 +565,8 @@ export class Extrusions implements FlatMorphHost {
       for (const layer of tile.layers) {
         layer.color.geometry.dispose()
         layer.depth.geometry.dispose()
+        releaseRenderObjects(layer.color)
+        releaseRenderObjects(layer.depth)
       }
     }
 
