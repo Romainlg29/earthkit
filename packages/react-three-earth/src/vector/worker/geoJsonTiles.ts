@@ -6,7 +6,7 @@ import Supercluster from 'supercluster'
 
 import type { ShapePrecision } from '../shapes/types.js'
 import { ShapeTable } from '../ShapeTable.js'
-import { boundsRectangles, geoJsonBounds, type GeoJsonFeatureId } from './geoJsonData.js'
+import { boundsRectangles, geoJsonBounds, toFeatures, type GeoJsonFeatureId } from './geoJsonData.js'
 import type { MercatorRectangle } from './rectangles.js'
 import type { Point } from './ShapeBuilder.js'
 import type { ClusterSettings, TableClusters } from './table/tableClusters.js'
@@ -42,7 +42,8 @@ export interface GeoJsonSourceSpecification extends TileSourceSpecification {
   promoteId?: string
   filter?: unknown
   /**
-   * The precision of the `ShapeTable` a URL's data is kept in: `'centimeter'` (the default) or `'full'`.
+   * The precision of the `ShapeTable` the worker keeps a URL's or a large collection's data in: `'centimeter'` (the
+   * default) or `'full'`.
    * An earthkit extension, not in MapLibre's specification.
    */
   precision?: ShapePrecision
@@ -186,7 +187,7 @@ export const compileClusterProperties = (clusterProperties: Record<string, [unkn
 /** Supercluster's properties of a cluster: its own plain object, which `reduce` updates in place. */
 type ClusterPropertyValues = Record<string, unknown>
 
-export const fetchGeoJson = async (url: string, context: FetcherContext): Promise<GeoJSON> => {
+const fetchGeoJson = async (url: string, context: FetcherContext): Promise<GeoJSON> => {
   const absolute = resolveUrl(url, context.baseUrl)
   const response = await context.fetch(absolute, { headers: context.requestHeaders }, 'Source')
 
@@ -195,11 +196,28 @@ export const fetchGeoJson = async (url: string, context: FetcherContext): Promis
   return (await response.json()) as GeoJSON
 }
 
-/**
- * A URL's GeoJSON as the source keeps it: a table, so the objects are freed. Only this worker has them, so nothing
- * else reads them; data a table cannot hold stays as objects.
- */
-export const tableOrData = (data: GeoJSON, precision: ShapePrecision | undefined): GeoJSON | ShapeTable => {
+/** Fewer features than this draw as fast from objects. */
+const MINIMUM_TABLE_FEATURES = 1000
+/** With more properties than this per feature, writing the columns takes longer than the tiles save. */
+const MAXIMUM_TABLE_PROPERTIES = 16
+const SAMPLED_FEATURES = 100
+
+/** Whether GeoJSON objects draw sooner once turned into a table: many features, with few properties each. */
+const drawsSoonerAsTable = (data: GeoJSON): boolean => {
+  const features = toFeatures(data)
+
+  if (features.length < MINIMUM_TABLE_FEATURES) return false
+
+  const step = Math.floor(features.length / SAMPLED_FEATURES)
+  let properties = 0
+
+  for (let i = 0; i < SAMPLED_FEATURES; i++) properties += Object.keys(features[i * step]?.properties ?? {}).length
+
+  return properties <= MAXIMUM_TABLE_PROPERTIES * SAMPLED_FEATURES
+}
+
+/** GeoJSON as a table, so the worker can free the objects; data a table cannot hold stays as objects. */
+const tableOrData = (data: GeoJSON, precision: ShapePrecision | undefined): GeoJSON | ShapeTable => {
   try {
     return ShapeTable.fromGeoJson(data, precision === undefined ? {} : { precision })
   } catch {
@@ -208,10 +226,24 @@ export const tableOrData = (data: GeoJSON, precision: ShapePrecision | undefined
 }
 
 /** Caught here: `tableOrData` would take the table's own error for data it cannot hold. */
-export const checkPrecision = (precision: unknown, sourceId: string): void => {
+const checkPrecision = (precision: unknown, sourceId: string): void => {
   if (precision !== undefined && precision !== 'centimeter' && precision !== 'full') {
     throw new Error(`GeoJsonSource: source "${sourceId}" has an unknown precision ${JSON.stringify(precision)}; use 'centimeter' or 'full'.`)
   }
+}
+
+/** The data as the source keeps it: a URL's and large collections as a table, other data as it is. */
+export const readData = async (
+  data: GeoJSON | string | ShapeTable,
+  precision: ShapePrecision | undefined,
+  sourceId: string,
+  context: FetcherContext,
+): Promise<GeoJSON | ShapeTable> => {
+  if (typeof data !== 'string' && (data instanceof ShapeTable || !drawsSoonerAsTable(data))) return data
+
+  checkPrecision(precision, sourceId)
+
+  return tableOrData(typeof data === 'string' ? await fetchGeoJson(data, context) : data, precision)
 }
 
 /** A cluster query, answered by supercluster or by a table's clusters. */

@@ -77,7 +77,9 @@ export const Roads = () => {
 Passing the file's URL as `data` needs none of this: the vector worker fetches it (through `transformRequest`) and keeps
 a table by itself. Build one in the app when the app also reads the features, or fetches them its own way.
 
-Already holding parsed objects? `ShapeTable.fromGeoJson(data)` builds on the page: once, outside render.
+Already holding parsed objects? Pass them: from 1,000 features with up to 16 properties each on average, the worker
+turns them into a table by itself. `ShapeTable.fromGeoJson(data)` builds one on the page instead (once, outside render),
+to let go of the objects there or for features with more properties.
 
 Vanilla code passes the table the same way: the `data` option of `GeoJsonSource`, or `setData(table)`.
 
@@ -95,10 +97,10 @@ Put it inside `<MapStyleSource>`. Nothing else changes: `source.data` and `getSt
 filters, ids, feature-state and queries work as with objects.
 
 - `precision` on the source (`'centimeter'` by default, or `'full'`) sets the table's; a style's `geojson` source takes
-  the same key. It applies to URLs only.
+  the same key. It also applies to objects the worker turns into a table.
 - Data a table cannot hold (a `GeometryCollection`, more than three numbers per position, longitudes past ±214.7° at
   `'centimeter'`) is kept as objects, with no error.
-- Queries and cluster leaves give the table's positions (within 1 cm), and `properties` keys in the order the file's
+- For large object collections as for URLs, queries and cluster leaves give the table's positions (within 1 cm), and `properties` keys in the order the
   features first name them. At low zooms, polygons simplified to no area are left out.
 
 ### Building in the worker
