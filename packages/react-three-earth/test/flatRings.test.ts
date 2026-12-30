@@ -3,10 +3,11 @@ import { classifyRings } from '@maplibre/maplibre-gl-style-spec'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { ShapeTable } from '../src/vector/index.js'
-import { ringPoints, type FlatRings } from '../src/vector/worker/flatRings.js'
+import { isFlat, pointsOf, type FlatRings } from '../src/vector/worker/flatRings.js'
 import { MapStyleProcessor } from '../src/vector/worker/MapStyleProcessor.js'
-import { ShapeBuilder, type LineStyle, type Point } from '../src/vector/worker/ShapeBuilder.js'
+import { ShapeBuilder, type LineStyle } from '../src/vector/worker/ShapeBuilder.js'
 import { ShapeLayers } from '../src/vector/worker/shapeLayers.js'
+import { StyleImages } from '../src/vector/worker/sprites.js'
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -20,8 +21,6 @@ const flatten = (rings: readonly (readonly [number, number][])[]): FlatRings => 
 
   return { coordinates: Int16Array.from(all.flat(2)), ringEnds: Uint32Array.from(ringEnds), first: 1, end: all.length }
 }
-
-const pointsOf = (flat: FlatRings): Point[][] => Array.from({ length: flat.end - flat.first }, (_unused, index) => ringPoints(flat, flat.first + index))
 
 const build = (add: (builder: ShapeBuilder) => void) => {
   const builder = new ShapeBuilder()
@@ -155,7 +154,7 @@ const sieve = (holes: number): Position[][] => {
   ]
 }
 
-const drawFill = async (holes: number, paint: Record<string, unknown>, layout: Record<string, unknown> = {}) => {
+const drawLayer = async (holes: number, layer: { type: string; paint: Record<string, unknown>; layout?: Record<string, unknown> | undefined }) => {
   const data = ShapeTable.fromGeoJson({
     type: 'FeatureCollection',
     features: [
@@ -169,12 +168,27 @@ const drawFill = async (holes: number, paint: Record<string, unknown>, layout: R
       { type: 'Feature', id: 3, properties: { kind: 'a' }, geometry: { type: 'LineString', coordinates: sieve(0)[0]! } },
     ],
   })
-  const style = { version: 8, sources: { shapes: { type: 'geojson', data } }, layers: [{ id: 'shapes', type: 'fill', source: 'shapes', paint, layout }] }
+  const style = {
+    version: 8,
+    sources: { shapes: { type: 'geojson', data, lineMetrics: 'line-gradient' in layer.paint } },
+    layers: [{ id: 'shapes', source: 'shapes', layout: {}, ...layer }],
+  }
   const processor = await MapStyleProcessor.create({ style, baseUrl: 'https://maps.test/', requestHeaders: {}, localFontFamily: 'x' } as never, {
     fetch: () => Promise.reject(new Error('no network')),
   })
 
   return (await processor.processTile({ sourceId: 'shapes', x: 0, y: 0, z: 0, zoom: 0 })).shapes
+}
+
+const drawFill = (holes: number, paint: Record<string, unknown>, layout?: Record<string, unknown>) => drawLayer(holes, { type: 'fill', paint, layout })
+
+/** Hands every shape over as points, as tiles without flat rings do. */
+const drawFromPoints = () => {
+  const add = ShapeLayers.prototype.add
+
+  vi.spyOn(ShapeLayers.prototype, 'add').mockImplementation(function (this: ShapeLayers, ...[tile, layer, accepted, geometry]) {
+    add.call(this, tile, layer, accepted, pointsOf(geometry))
+  })
 }
 
 const COLORS = { 'fill-color': ['match', ['get', 'kind'], 'a', '#ff0000', '#00ff00'], 'fill-outline-color': '#0000ff' }
@@ -192,7 +206,7 @@ describe('fill layers of table tiles', () => {
   ])('draws a fill %s the same from flat rings and from points', async (_name, holes, paint, layout) => {
     const flat = await drawFill(holes, paint, layout)
 
-    vi.spyOn(ShapeLayers.prototype, 'drawsFlatFill').mockReturnValue(false)
+    drawFromPoints()
     expect(flat).not.toBeNull()
     expect(flat).toEqual(await drawFill(holes, paint, layout))
   })
@@ -208,12 +222,61 @@ describe('fill layers of table tiles', () => {
     expect(await drawFill(2, { ...COLORS, 'fill-pattern': 'missing', 'fill-antialias': false })).toBeNull()
   })
 
-  it('makes no points for a plain fill', async () => {
-    const add = vi.spyOn(ShapeLayers.prototype, 'add')
+  it('draws a pattern the same from flat rings and from points', async () => {
+    vi.spyOn(StyleImages.prototype, 'getPattern').mockReturnValue({ x: 1, y: 2, width: 8, height: 8, pixelRatio: 1 })
+    const paint = { 'fill-pattern': 'dots', 'fill-translate': [3, 5] }
+    const flat = await drawFill(9, paint)
 
-    await drawFill(2, COLORS)
-    expect(add).not.toHaveBeenCalled()
-    await drawFill(2, { ...COLORS, 'fill-translate': [3, 5] })
+    expect(flat!.patterns).not.toBeNull()
+    drawFromPoints()
+    expect(flat).toEqual(await drawFill(9, paint))
+  })
+})
+
+const LINE = { 'line-color': ['match', ['get', 'kind'], 'a', '#ff0000', '#00ff00'], 'line-width': 6 }
+
+describe('line layers of table tiles', () => {
+  it.each<[string, Record<string, unknown>, Record<string, unknown>?]>([
+    ['solid', LINE],
+    ['wide with long mitres', { ...LINE, 'line-width': 30 }, { 'line-miter-limit': 6 }],
+    ['round', LINE, { 'line-cap': 'round', 'line-join': 'round' }],
+    ['dashed', { ...LINE, 'line-dasharray': [2, 1] }],
+    ['offset with a gap', { ...LINE, 'line-offset': 4, 'line-gap-width': 3 }],
+    ['blurred', { ...LINE, 'line-blur': 2 }],
+    ['translated', { ...LINE, 'line-translate': [3, 5] }],
+    ['sorted', LINE, { 'line-sort-key': ['coalesce', ['get', 'rank'], 0] }],
+    ['with a gradient', { 'line-width': 6, 'line-gradient': ['interpolate', ['linear'], ['line-progress'], 0, '#ff0000', 1, '#0000ff'] }],
+  ])('draws %s lines the same from flat rings and from points', async (_name, paint, layout) => {
+    const flat = await drawLayer(9, { type: 'line', paint, layout })
+
+    expect(flat).not.toBeNull()
+    drawFromPoints()
+    expect(flat).toEqual(await drawLayer(9, { type: 'line', paint, layout }))
+  })
+
+  it('draws a pattern the same from flat rings and from points', async () => {
+    vi.spyOn(StyleImages.prototype, 'getPattern').mockReturnValue({ x: 1, y: 2, width: 8, height: 8, pixelRatio: 1 })
+    const layer = { type: 'line', paint: { 'line-pattern': 'dots', 'line-width': 6 } }
+    const flat = await drawLayer(9, layer)
+
+    expect(flat!.patterns).not.toBeNull()
+    drawFromPoints()
+    expect(flat).toEqual(await drawLayer(9, layer))
+  })
+})
+
+describe('shapes of table tiles', () => {
+  it('reach the tile without points', async () => {
+    const add = vi.spyOn(ShapeLayers.prototype, 'add')
+    const addLine = vi.spyOn(ShapeBuilder.prototype, 'addLine')
+    const addPolygons = vi.spyOn(ShapeBuilder.prototype, 'addPolygons')
+
+    await drawFill(2, { ...COLORS, 'fill-translate': [3, 5] }, { 'fill-sort-key': ['get', 'rank'] })
+    await drawLayer(2, { type: 'line', paint: LINE })
+
     expect(add).toHaveBeenCalled()
+    expect(add.mock.calls.every(([, , , geometry]) => isFlat(geometry))).toBe(true)
+    expect(addLine).not.toHaveBeenCalled()
+    expect(addPolygons).not.toHaveBeenCalled()
   })
 })

@@ -4,7 +4,7 @@ import type { GeoJsonProperties } from 'geojson'
 
 import { assignProperty } from '../../shapes/readers.js'
 import type { ShapeTable } from '../../ShapeTable.js'
-import { ringPoints, type FlatRings } from '../flatRings.js'
+import { pointsOf, type FlatRings } from '../flatRings.js'
 import type { Point } from '../ShapeBuilder.js'
 import { tileFeatureGeometry, type VectorTileFeatureLike, type VectorTileLike } from '../tileProviders.js'
 import { TILE_EXTENT } from '../types.js'
@@ -73,12 +73,7 @@ class CutFeature extends TableRowFeature {
   }
 
   loadGeometry(): Point[][] {
-    const flat = this.flatRings()
-    const rings = new Array<Point[]>(flat.end - flat.first)
-
-    for (let index = 0; index < rings.length; index++) rings[index] = ringPoints(flat, flat.first + index)
-
-    return rings
+    return pointsOf(this.flatRings())
   }
 
   flatRings(): FlatRings {

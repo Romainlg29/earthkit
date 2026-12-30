@@ -3,12 +3,13 @@ import { layoutDrapedLabels, type PlacedLabel } from './drapedLabels.js'
 import { bucketKeyOf, tileSerial, type FeatureQueries } from './featureQueries.js'
 import { shapeSortKeyProperty } from './layerProperties.js'
 import type { AcceptedFeature, AcceptedFeatureSource, StyleState } from './styleState.js'
-import { ShapeBuilder, type Point } from './ShapeBuilder.js'
+import { pointsOf, type ShapeGeometry } from './flatRings.js'
+import { ShapeBuilder } from './ShapeBuilder.js'
 import { MAXIMUM_POLYGON_RINGS, type ShapeLayers, type ShapeTile } from './shapeLayers.js'
 import { createSymbolCandidate, type SymbolCandidate } from './symbolCandidates.js'
 import type { CompiledStyleLayer } from './styleLayers.js'
 import { scaleGeometry, tileUnitsPerPixel } from './tileGeometry.js'
-import type { VectorTileLike } from './tileProviders.js'
+import type { VectorTileFeatureLike, VectorTileLike } from './tileProviders.js'
 import { TILE_EXTENT, TILE_SIZE_PIXELS, type CustomLayerMesh, type ShapeMesh, type TextMesh, type TileBucket, type TileRequest } from './types.js'
 
 /** The processor's parts a draped tile is built with. */
@@ -31,7 +32,7 @@ export interface DrapedTileJob {
 interface SortedShape {
   sortKey: number
   accepted: AcceptedFeature
-  geometry: Point[][]
+  geometry: ShapeGeometry
 }
 
 /** What a draped tile gathers from its layers before it is built. */
@@ -53,8 +54,8 @@ interface LayerPass {
   featureSource: AcceptedFeatureSource
   /** `fill-sort-key`, `line-sort-key` or `circle-sort-key` when the layer has one. */
   sortKeyProperty: string | null
-  /** Whether the layer's fills can be drawn from flat rings, where the tile has them. */
-  isFlatFill: boolean
+  /** Whether `ShapeLayers` draws the layer: not a label nor a custom layer. */
+  drawsShapes: boolean
 }
 
 /** Whether a style layer draws draped in this tile (and not standing in 3D or facing the viewer instead). */
@@ -66,6 +67,32 @@ const drawsDraped = ({ style }: DrapedTileContext, layer: CompiledStyleLayer, re
 
   // Faces the viewer instead: laid out by `processSymbolTile`, so no candidate, glyph or evaluation here.
   return !(layer.type === 'symbol' && layer.custom === null && style.options.screenSymbols === true)
+}
+
+/** The feature's shape in tile units, as flat numbers where its tile has them. */
+const shapeGeometry = (feature: VectorTileFeatureLike, { factor }: LayerPass): ShapeGeometry => {
+  if (feature.flatRings === undefined || factor !== 1) return scaleGeometry(feature.loadGeometry(), factor)
+
+  const rings = feature.flatRings()
+
+  // Past the limit a polygon loses its smallest rings, which only `classifyRings` does, on points
+  return feature.type === 3 && rings.end - rings.first > MAXIMUM_POLYGON_RINGS ? pointsOf(rings) : rings
+}
+
+const addShape = ({ shapes }: DrapedTileContext, draped: DrapedTile, pass: LayerPass, shape: Omit<SortedShape, 'sortKey'>): void => {
+  const { layer, sortKeyProperty } = pass
+  const { accepted, geometry } = shape
+  const { shapeTile } = draped
+
+  if (sortKeyProperty === null) {
+    shapes.add(shapeTile, layer, accepted, geometry)
+
+    return
+  }
+
+  const sortKey = layer.evaluate<number | undefined>('layout', sortKeyProperty, { zoom: shapeTile.zoom, feature: accepted.feature }) ?? 0
+
+  draped.sorted.push({ ...shape, sortKey })
 }
 
 const addFeature = (context: DrapedTileContext, draped: DrapedTile, pass: LayerPass, index: number): void => {
@@ -88,15 +115,10 @@ const addFeature = (context: DrapedTileContext, draped: DrapedTile, pass: LayerP
   // After the key above: a state that widens a line builds the tile again
   if (context.shapes.isOutsideTile(shapeTile, pass, vectorFeature, accepted)) return
 
-  if (pass.isFlatFill && vectorFeature.flatRings !== undefined) {
-    const rings = vectorFeature.flatRings()
+  if (pass.drawsShapes) {
+    addShape(context, draped, pass, { accepted, geometry: shapeGeometry(vectorFeature, pass) })
 
-    // Past the limit a polygon loses its smallest rings, which only `classifyRings` does, on points
-    if (rings.end - rings.first <= MAXIMUM_POLYGON_RINGS) {
-      context.shapes.addFlatFill(shapeTile, layer, accepted, rings)
-
-      return
-    }
+    return
   }
 
   const geometry = scaleGeometry(vectorFeature.loadGeometry(), pass.factor)
@@ -107,11 +129,7 @@ const addFeature = (context: DrapedTileContext, draped: DrapedTile, pass: LayerP
     const candidate = createSymbolCandidate(context.style.glyphs, layer, accepted, placement)
 
     if (candidate !== null) draped.symbols.push(candidate)
-  } else if (pass.sortKeyProperty !== null) {
-    const sortKey = layer.evaluate<number | undefined>('layout', pass.sortKeyProperty, { zoom, feature }) ?? 0
-
-    draped.sorted.push({ sortKey, accepted, geometry })
-  } else context.shapes.add(shapeTile, layer, accepted, geometry)
+  }
 }
 
 const addLayer = (context: DrapedTileContext, draped: DrapedTile, layer: CompiledStyleLayer): void => {
@@ -133,6 +151,7 @@ const addLayer = (context: DrapedTileContext, draped: DrapedTile, layer: Compile
 
   const factor = TILE_EXTENT / sourceLayer.extent
   const sortKeyProperty = custom === null ? shapeSortKeyProperty(layer) : null
+  const drawsShapes = custom === null && layer.type !== 'symbol'
   const pass: LayerPass = {
     layer,
     sourceLayer,
@@ -141,7 +160,7 @@ const addLayer = (context: DrapedTileContext, draped: DrapedTile, layer: Compile
     custom,
     featureSource: context.style.featureSource(sourceId, layer, layerName),
     sortKeyProperty,
-    isFlatFill: custom === null && sortKeyProperty === null && factor === 1 && context.shapes.drawsFlatFill(layer, zoom),
+    drawsShapes,
   }
 
   for (let index = 0; index < sourceLayer.length; index++) addFeature(context, draped, pass, index)
