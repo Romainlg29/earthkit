@@ -106,7 +106,7 @@ export const EXPECTATIONS = {
     ['nothing custom before the plugins are installed', result.before.magentaShare < 0.001 && result.before.stripeDarkShare < 0.001],
     ...styleLayerExpectations(result.added).map(([label, ok]) => [`installed after the style loaded: ${label}`, ok]),
     ['gone again once the plugins are removed', result.removed.magentaShare < 0.001 && result.removed.stripeDarkShare < 0.001],
-    ['no tile fetched again for either change', result.tileRequestsAfterLoad === 0],
+    ['no tile fetched again for either change', result.tilesFetchedAgain === 0],
   ],
   // Render passes and draped layers (src/effects/), installed at runtime, the selection moved, then removed.
   'render passes and draped layers, webgpu': result => effectExpectations(result, { glowIsMagenta: true }),

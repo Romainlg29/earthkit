@@ -148,6 +148,7 @@ export class StyleTestOverlay extends MapStyleOverlay {
       backgroundPatternByZoom: [],
       missingBackgroundImages: [],
       spriteImageIds: [],
+      drapedLabelSources: ['base'],
       customLayerTypes: [],
       missingLayerTypes: [],
     }

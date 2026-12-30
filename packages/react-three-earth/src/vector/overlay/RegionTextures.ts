@@ -292,21 +292,30 @@ export class RegionTextures {
 
   protected recomposeStaleRegions(): void {
     const compositor = this.options.overlay.compositor
-    const keys = [...this.staleRegions]
+    const keys = new Set(this.staleRegions)
 
     this.staleRegions.clear()
     if (compositor === null || this.options.overlay.isDisposed) return
 
-    for (const key of keys) {
-      const target = this.regions.get(key)
+    // Those on screen ask for their tiles first, so the worker builds what shows before the rest
+    for (const { range } of this.visibleRegions.values()) {
+      const key = regionKey(range, this.options.overlay.calculateLevel(range))
 
-      if (target !== null) {
-        void this.recomposeRegion(key, target, compositor)
-      } else if (this.regions.isLoading(key) && !this.loadingRegions.has(key)) {
-        // Its load just ended and the cache marks it loaded within microtasks: try again next frame (otherwise released meanwhile).
-        this.staleRegions.add(key)
-        compositor.runBeforeNextRender(this.startRecompositions)
-      }
+      if (keys.delete(key)) this.recomposeStaleRegion(key, compositor)
+    }
+
+    for (const key of keys) this.recomposeStaleRegion(key, compositor)
+  }
+
+  protected recomposeStaleRegion(key: string, compositor: ImageryCompositor): void {
+    const target = this.regions.get(key)
+
+    if (target !== null) {
+      void this.recomposeRegion(key, target, compositor)
+    } else if (this.regions.isLoading(key) && !this.loadingRegions.has(key)) {
+      // Its load just ended and the cache marks it loaded within microtasks: try again next frame (otherwise released meanwhile).
+      this.staleRegions.add(key)
+      compositor.runBeforeNextRender(this.startRecompositions)
     }
   }
 

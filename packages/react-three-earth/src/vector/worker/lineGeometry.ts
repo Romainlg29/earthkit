@@ -1,5 +1,5 @@
 // Line and polygon geometry the shape builder strokes and fills: dashes, subdivisions, normals, distances.
-import type { Point } from './ShapeBuilder.js'
+import type { LineStyle, Point } from './ShapeBuilder.js'
 
 /** Writes a polygon's rings (those of 3 points or more) as earcut reads them: flat coordinates, hole starts. */
 export const flattenPolygon = (polygon: readonly (readonly Point[])[], coordinates: number[], holes: number[]): void => {
@@ -127,4 +127,13 @@ const walkSegment = (walk: DashWalk, from: Point, to: Point): void => {
   walk.remaining -= length - travelled
   if (walk.on) walk.current.push(to)
   else walk.current = [to]
+}
+
+/** The farthest a stroke's vertices go from its line, in the units of its widths: mitres and square caps included. */
+export const strokeReach = ({ width, gapWidth = 0, offset = 0, cap = 'butt', join = 'miter', miterLimit = 2 }: LineStyle): number => {
+  const half = gapWidth > 0 ? gapWidth / 2 + width : width / 2
+  // Round and bevel joins still mitre a turn this slight
+  const joins = join === 'miter' ? miterLimit : 1.05
+
+  return (Math.abs(offset) + half) * Math.max(joins, cap === 'square' ? Math.SQRT2 : 1, 1)
 }

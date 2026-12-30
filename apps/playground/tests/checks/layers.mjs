@@ -94,7 +94,8 @@ export const styleLayerTypes = async (name, query, { late = false } = {}) => {
     })
     await settleRedraw()
     result.removed = await measure('-removed')
-    result.tileRequestsAfterLoad = tileRequests.length - requestsBefore
+    // A type with reach also reads neighbour tiles, so only a URL asked for before counts
+    result.tilesFetchedAgain = tileRequests.filter((url, index) => index >= requestsBefore && tileRequests.indexOf(url) < index).length
   } else {
     Object.assign(result, await measure(''))
     result.layerTypes = await page.evaluate(() => [...window.earth.styleLayerTypes.values()].map(definition => definition.type))

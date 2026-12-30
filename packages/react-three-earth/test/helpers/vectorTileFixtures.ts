@@ -98,6 +98,7 @@ export const overlayWithSource = (maximumZoom: number) => {
     backgroundPatternByZoom: [],
     missingBackgroundImages: [],
     spriteImageIds: [],
+    drapedLabelSources: ['base'],
     customLayerTypes: [],
     missingLayerTypes: [],
   }

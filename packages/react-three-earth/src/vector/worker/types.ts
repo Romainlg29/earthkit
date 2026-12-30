@@ -239,6 +239,8 @@ export interface MapStyleSummary {
   missingBackgroundImages: string[]
   /** Image ids the style's sprites provide (`sprite-id:name` for sprites other than `default`). */
   spriteImageIds: string[]
+  /** Sources whose labels are drawn into the ground (`symbols: 'draped'`): they reach into neighbouring tiles. Default: none. */
+  drapedLabelSources?: string[]
   /** Custom layer types (plugins) that drawn layers use. */
   customLayerTypes: string[]
   /** Layers whose type is neither MapLibre's nor provided by an installed plugin, as [layer id, type]. */
