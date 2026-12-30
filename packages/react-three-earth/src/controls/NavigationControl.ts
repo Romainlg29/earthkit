@@ -3,6 +3,9 @@ import { MapControl } from './Controls.js'
 import { resolveLocale, type ControlsLocale } from './locale.js'
 import { compassIsReset, compassRotation, compassTransform } from './navigation.js'
 
+/** Past this latitude the compass reads the view on the terrain while turning too. */
+const POLAR_LATITUDE_DEGREES = 85
+
 /**
  * What a `NavigationControl` needs: the earth, and optionally the zoom step and whether the compass shows the pitch.
  */
@@ -134,15 +137,21 @@ export class NavigationControl extends MapControl<NavigationControlState> {
    */
   protected readonly updateWhileMoving = (): void => {
     this.moving = true
-    this.update()
-    this.moving = false
+
+    try {
+      this.update()
+    } finally {
+      this.moving = false
+    }
   }
 
   protected computeState(): NavigationControlState {
     const { locale, visualizePitch } = this
     const camera = this.earth.camera
     const ready = camera.ready
-    const view = ready ? (this.moving ? camera.readEllipsoidView() : camera.getView()) : null
+    const quick = ready && this.moving ? camera.readEllipsoidView() : null
+    // Near a pole the ellipsoid's centre and the terrain's can sit on either side of it, headings half a turn apart.
+    const view = ready ? (quick !== null && Math.abs(quick.center[1]) < POLAR_LATITUDE_DEGREES ? quick : camera.getView()) : null
     const headingDegrees = view?.headingDegrees ?? 0
     const pitchDegrees = view?.pitchDegrees ?? -90
     const { rotateDegrees, tiltDegrees } = compassRotation(headingDegrees, pitchDegrees, visualizePitch)
