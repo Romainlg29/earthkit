@@ -40,6 +40,29 @@ describe('AdaptiveResolutionScale', () => {
     expect(changes.length).toBeLessThanOrEqual(2 + 2 * 5)
   })
 
+  it('leaves a finer scale that only reaches 54 frames per second, and tries it again ever more rarely', () => {
+    const adaptive = new AdaptiveResolutionScale()
+    let frame = 0
+    let missed = 0
+    // Frames of 16.7 ms with a 33.3 ms one in between often enough that the mean is the GPU's time (18.7 ms at full resolution).
+    const changes = run(adaptive, 60 * 600, scale => {
+      const gpuSeconds = (frame++ < 180 ? 0.024 : 0.0187) * scale * scale
+
+      if (gpuSeconds <= REFRESH_SECONDS) return REFRESH_SECONDS
+
+      missed += gpuSeconds / REFRESH_SECONDS - 1
+      if (missed < 1) return REFRESH_SECONDS
+
+      missed -= 1
+
+      return 2 * REFRESH_SECONDS
+    })
+
+    expect(changes[0]).toBe(0.85)
+    expect(adaptive.resolutionScale).toBe(0.85)
+    expect(changes.length).toBeLessThanOrEqual(1 + 2 * 6)
+  })
+
   it('goes back to full resolution when lowering it shortened nothing (a busy main thread), and does not step down again', () => {
     const adaptive = new AdaptiveResolutionScale()
     const changes = run(adaptive, 60 * 300, () => 0.026)

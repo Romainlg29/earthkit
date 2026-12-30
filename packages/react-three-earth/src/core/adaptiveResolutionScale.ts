@@ -14,6 +14,8 @@ const TARGET_FRAME_SECONDS = 1 / 60
 const SLOW_SHARE = 1.2
 /** A window is quick up to this share of the display's refresh (or the target, if longer): 55 frames per second at 60. */
 const QUICK_SHARE = 1.1
+/** A finer scale is kept up to this share of the refresh: about 55 frames per second, as the mean leaves the slowest frames out. */
+const KEEP_SHARE = 1.05
 /** A lone slow window steps down only past this frame time; under it, two slow windows in a row are needed. */
 const CLEARLY_SLOW_FRAME_SECONDS = 1 / 40
 /** A step gains something when its frame time is under this share of the other's. */
@@ -61,6 +63,8 @@ export class AdaptiveResolutionScale {
   protected refreshSeconds = Number.POSITIVE_INFINITY
   /** Whether the current window judges a finer scale just tried. */
   protected trying = false
+  /** Whether a try reached this scale: it is kept only while it stays quick, not merely short of slow. */
+  protected raised = false
   protected slowWindows = 0
   protected quickWindows = 0
   /** Quick windows in a row clearly under `cappedSeconds`. */
@@ -103,7 +107,11 @@ export class AdaptiveResolutionScale {
 
   /** The decision a window leads to. @hot */
   protected judge(frameSeconds: number): boolean {
-    const slow = frameSeconds > TARGET_FRAME_SECONDS * SLOW_SHARE && !(frameSeconds <= this.cappedSeconds / GAIN_SHARE)
+    const capped = frameSeconds <= this.cappedSeconds / GAIN_SHARE
+    const frameLimit = Math.max(TARGET_FRAME_SECONDS, this.refreshSeconds)
+    const quick = frameSeconds <= QUICK_SHARE * frameLimit
+    // A finer scale that lands between kept and slow (54 frames per second) costs more than the coarser one it left.
+    const slow = !capped && (frameSeconds > TARGET_FRAME_SECONDS * SLOW_SHARE || ((this.trying || this.raised) && frameSeconds > KEEP_SHARE * frameLimit))
 
     if (this.trying) return this.judgeTry(slow)
 
@@ -119,8 +127,6 @@ export class AdaptiveResolutionScale {
 
     this.slowWindows = 0
     this.descentStart = -1
-    const quick = frameSeconds <= QUICK_SHARE * Math.max(TARGET_FRAME_SECONDS, this.refreshSeconds)
-
     this.quickWindows = quick ? this.quickWindows + 1 : 0
 
     return this.quickWindows >= QUICK_WINDOWS_TO_TRY && this.tryFiner()
@@ -133,6 +139,8 @@ export class AdaptiveResolutionScale {
       this.descentStart = this.scaleIndex
       this.descentStartSeconds = frameSeconds
     }
+
+    if (this.raised) return this.leaveFinerScale()
 
     if (this.scaleIndex < AUTO_RESOLUTION_SCALES.length - 1) {
       // Left as too slow: no quick window comes back to it soon, or a scene that costs more one way would switch back and forth.
@@ -171,14 +179,23 @@ export class AdaptiveResolutionScale {
   /** The window after a try: slow, it goes back and waits twice as long before the next. @hot */
   protected judgeTry(slow: boolean): boolean {
     this.trying = false
-    const index = this.scaleIndex
 
     if (!slow) {
-      this.failures[index] = Math.max(this.failures[index]! - 1, 0)
+      this.raised = true
+      this.failures[this.scaleIndex] = Math.max(this.failures[this.scaleIndex]! - 1, 0)
 
       return false
     }
 
+    return this.leaveFinerScale()
+  }
+
+  /** Back to the coarser scale a try left, waiting twice as long as last time before the next try. @hot */
+  protected leaveFinerScale(): boolean {
+    const index = this.scaleIndex
+
+    this.raised = false
+    this.descentStart = -1
     this.failures[index]!++
     this.retryAt[index] = this.windows + Math.min(RETRY_WINDOWS * 2 ** this.failures[index]!, LONGEST_RETRY_WINDOWS)
     this.scaleIndex++
