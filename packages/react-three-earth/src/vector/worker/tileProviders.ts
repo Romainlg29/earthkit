@@ -12,6 +12,10 @@ export interface VectorTileFeatureLike {
   type: 0 | 1 | 2 | 3
   id?: number | string | undefined
   properties: Record<string, number | string | boolean>
+  /** One property, without building the others (table tiles). */
+  property?(name: string): unknown
+  /** The properties of these names, for a layer that reads no others (table tiles). */
+  propertiesFor?(names: ReadonlySet<string>): Record<string, number | string | boolean>
   /** Rings (or lines, or one ring per point) in the layer's `extent` units, y down. */
   loadGeometry(): Point[][]
   /** The box around the geometry, in the layer's `extent` units: minimum x, minimum y, maximum x, maximum y. */

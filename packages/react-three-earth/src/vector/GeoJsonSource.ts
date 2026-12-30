@@ -2,6 +2,8 @@ import type { Feature, GeoJSON, Point } from 'geojson'
 
 import type { ExpressionSpecification, StyleFilter } from './styleTypes.js'
 import type { MapStyle } from './MapStyle.js'
+import { toGeoJsonData } from './shapes/sourceData.js'
+import type { ShapeTable } from './ShapeTable.js'
 import { applyGeoJsonDiff, toFeatures, type GeoJsonFeatureId, type GeoJsonSourceDiff } from './worker/geoJsonData.js'
 import type { GeoJsonSourceSpecification } from './worker/geoJsonSource.js'
 
@@ -12,8 +14,11 @@ import type { GeoJsonSourceSpecification } from './worker/geoJsonSource.js'
 export interface GeoJsonSourceOptions {
   /** The style source id that layers read (`source` on a layer). An existing source of this id is replaced. */
   id: string
-  /** GeoJSON (a FeatureCollection, a Feature or a geometry), or a URL answering GeoJSON (the app's URL). */
-  data: GeoJSON | string
+  /**
+   * GeoJSON (a FeatureCollection, a Feature or a geometry), a URL answering GeoJSON (the app's URL), or a `ShapeTable`,
+   * which takes much less memory and is cut into tiles from its arrays.
+   */
+  data: GeoJSON | string | ShapeTable
   /** Deepest zoom tiles are cut at; deeper zooms draw from it. Default: 18. */
   maximumZoom?: number
   /** Credit shown in the attribution. */
@@ -94,7 +99,7 @@ export class GeoJsonSource {
   /** The options, with `data` as it is now (`updateData` changes applied). */
   protected options: GeoJsonSourceOptions
   /** The `data` the app last passed (constructor, `update`, `setData`): `update` compares the next one with it. */
-  protected suppliedData: GeoJSON | string
+  protected suppliedData: GeoJSON | string | ShapeTable
   protected style: MapStyle | null = null
   /** Ids of the features left out of the tiles (`setHiddenFeatureIds`). */
   protected hiddenIds: readonly GeoJsonFeatureId[] = []
@@ -106,7 +111,7 @@ export class GeoJsonSource {
   }
 
   /** The data as it is now, with `updateData` changes applied (a URL stays a URL). */
-  get data(): GeoJSON | string {
+  get data(): GeoJSON | string | ShapeTable {
     return this.options.data
   }
 
@@ -214,7 +219,7 @@ export class GeoJsonSource {
    * Replaces the data: GeoJSON or a URL. Keep the object unchanged afterwards (pass a new one for the next change).
    * Only the regions where the old or the new data lie are redrawn.
    */
-  setData(data: GeoJSON | string): void {
+  setData(data: GeoJSON | string | ShapeTable): void {
     this.options = { ...this.options, data }
     this.suppliedData = data
     this.style?.setGeoJsonSourceData(this.id, data)
@@ -242,7 +247,7 @@ export class GeoJsonSource {
     }
 
     // Applied here first, so a diff naming no feature throws to the caller and changes nothing.
-    const { features } = applyGeoJsonDiff(toFeatures(data), diff, promoteId, this.id)
+    const { features } = applyGeoJsonDiff(toFeatures(toGeoJsonData(data)), diff, promoteId, this.id)
 
     this.options = { ...this.options, data: { type: 'FeatureCollection', features } }
     this.style?.updateGeoJsonSourceData(this.id, diff)

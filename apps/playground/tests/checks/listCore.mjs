@@ -12,7 +12,7 @@ import { cloudBands, placedStorm } from './cloudStorms.mjs'
 import { cloudLayer, precipitation } from './clouds.mjs'
 import { controls, pointerControls } from './controls.mjs'
 import { drawing, editing } from './drawing.mjs'
-import { geoJsonSources, lifecycle, provider } from './geojson.mjs'
+import { geoJsonSources, lifecycle, provider, shapeTables } from './geojson.mjs'
 import { HEATMAP_2D_VIEW, heatmaps } from './heatmap.mjs'
 import { screenSymbols, scriptLabels, symbolEffects } from './labels.mjs'
 import { renderPassesAndDrapedLayers, styleLayerTypes } from './layers.mjs'
@@ -67,6 +67,7 @@ export const LIST_CORE = [
   ['geojson/webgpu', () => geoJsonSources('webgpu', '')],
   ['geojson/webgl2', () => geoJsonSources('webgl2', '&webgl')],
   ['geojson/strict-mode', () => geoJsonSources('strict mode', '&strict')],
+  ['geojson/shape-table', () => shapeTables()],
   ['heatmap/2d', () => heatmaps('2d', HEATMAP_2D_VIEW)],
   ['heatmap/2d-webgl2', () => heatmaps('2d webgl2', `${HEATMAP_2D_VIEW}&webgl`)],
   ['heatmap/3d', () => heatmaps('3d', '&camera=139.15,35.3,0,30000,20,-35')],

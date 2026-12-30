@@ -1,3 +1,5 @@
+import { mapCommandGeoJsonData, mapStyleGeoJsonData } from './featureTransfer.js'
+import { ShapeTable } from './ShapeTable.js'
 import { APPLICABLE_COMMANDS, applyStyleCommand, copyStyleDocument, IGNORED_COMMANDS, type StyleDocument } from './worker/styleDocument.js'
 import type { ManagedStyleLayer, ManagedStyleSource } from './mapStyleTypes.js'
 import type { StyleCommand } from './worker/types.js'
@@ -32,6 +34,34 @@ export const sameValue = (left: unknown, right: unknown): boolean => {
 /** Root properties MapLibre's style diff sets with commands the renderer skips (`IGNORED_COMMANDS`). */
 const ROOT_PROPERTIES = ['center', 'centerAltitude', 'zoom', 'bearing', 'pitch', 'roll', 'transition', 'light', 'terrain', 'sky', 'projection'] as const
 
+/** Stands each `ShapeTable` in a style for a token of its identity, and puts it back in the commands. */
+class TableTokens {
+  protected readonly tokens = new Map<ShapeTable, { [TABLE_TOKEN]: number }>()
+
+  hide(document: StyleDocument): unknown {
+    return mapStyleGeoJsonData(document, data => {
+      if (!(data instanceof ShapeTable)) return data
+
+      let token = this.tokens.get(data)
+
+      if (token === undefined) {
+        token = { [TABLE_TOKEN]: this.tokens.size }
+        this.tokens.set(data, token)
+      }
+
+      return token
+    })
+  }
+
+  restore(commands: StyleCommand[]): StyleCommand[] {
+    const tables = new Map<unknown, ShapeTable>(Array.from(this.tokens, ([table, token]) => [token, table]))
+
+    return mapCommandGeoJsonData(commands, data => tables.get(data) ?? data)
+  }
+}
+
+const TABLE_TOKEN = '__earthkitShapeTableIdentity__'
+
 /**
  * The commands that turn `current` into `target` (MapLibre's `diffStyles`), or null when one of them cannot be applied
  * and the style has to be reloaded instead.
@@ -41,12 +71,14 @@ export const styleDiffCommands = (
   target: StyleDocument,
   diffStyles: (before: never, after: never) => unknown[],
 ): StyleCommand[] | null => {
-  const all = diffStyles(current as never, target as never) as Array<{ command: string; args: unknown[] }>
+  // MapLibre's diff compares deeply, every element of a table's arrays: tables are compared by identity instead.
+  const tables = new TableTokens()
+  const all = diffStyles(tables.hide(current) as never, tables.hide(target) as never) as Array<{ command: string; args: unknown[] }>
   const relevant = all.filter(command => !IGNORED_COMMANDS.has(command.command))
 
   if (!relevant.every(command => APPLICABLE_COMMANDS.has(command.command))) return null
 
-  const commands = relevant as StyleCommand[]
+  const commands = tables.restore(relevant as StyleCommand[])
   // Applied to a copy first: if one does not apply, reload instead of stopping halfway.
   const scratch = copyStyleDocument(current)
 

@@ -1,4 +1,4 @@
-import { GeoJsonSource } from '@earthkit/globe/vector'
+import { GeoJsonSource, ShapeTable } from '@earthkit/globe/vector'
 import type { Feature, FeatureCollection } from 'geojson'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -139,6 +139,16 @@ describe('Draw editing a GeoJSON source, write-back by id', () => {
     expect(draw.getFeatures().features).toEqual([])
     expect(features(source)).toHaveLength(3) // the source keeps its data
   })
+  it('edits a source holding a ShapeTable, which holds GeoJSON from the first change', () => {
+    const data = { type: 'FeatureCollection' as const, features: [pointFeature('a', 1), pointFeature('b', 2)] }
+    const source = new GeoJsonSource({ id: 'table', data: ShapeTable.fromGeoJson(data) })
+    const draw = new Draw({ source })
+
+    expect(draw.getFeatures().features.map(feature => feature.id)).toEqual(['a', 'b'])
+    draw.removeFeatures(['b'])
+    expect(features(source).map(feature => feature.id)).toEqual(['a'])
+  })
+
   it('gives features without an id one in a single setData, and keeps numeric ids numeric in the source', () => {
     const source = new GeoJsonSource({ id: 'places', data: { type: 'FeatureCollection', features: [pointFeature(7, 1, null), pointFeature(undefined, 2)] } })
     const setData = vi.spyOn(source, 'setData')

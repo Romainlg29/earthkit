@@ -3,6 +3,7 @@ import { createExpression, featureFilter, type FeatureFilter, type StyleExpressi
 import type { Feature, GeoJSON } from 'geojson'
 import type { LegacyFeature } from 'geojson-vt'
 
+import type { ShapeTable } from '../ShapeTable.js'
 import { boundsRectangles, geoJsonBounds, type GeoJsonFeatureId } from './geoJsonData.js'
 import type { MercatorRectangle } from './rectangles.js'
 import type { Point } from './ShapeBuilder.js'
@@ -21,8 +22,8 @@ export const GEOJSON_LAYER = '_geojsonTileLayer'
 /** A `geojson` style source, as MapLibre defines it. */
 export interface GeoJsonSourceSpecification extends TileSourceSpecification {
   type: 'geojson'
-  /** GeoJSON, or a URL (relative to the style) that answers GeoJSON. */
-  data?: GeoJSON | string
+  /** GeoJSON, a URL (relative to the style) that answers GeoJSON, or a `ShapeTable`. */
+  data?: GeoJSON | string | ShapeTable
   maxzoom?: number
   buffer?: number
   tolerance?: number

@@ -1,3 +1,4 @@
+import { toPostedData } from './shapes/sourceData.js'
 import type { StyleCommand } from './worker/types.js'
 
 /**
@@ -20,7 +21,12 @@ export interface FeatureTransfer {
 type DataMapper = (data: unknown) => unknown
 
 /** A GeoJSON `data` value with a large `features` array, as a transferred stand-in; anything else as it is. */
-const standIn = (data: unknown, transfers: FeatureTransfer[], nextTransfer: () => number): unknown => {
+const standIn = (value: unknown, transfers: FeatureTransfer[], nextTransfer: () => number): unknown => {
+  // A table's typed arrays copy fast: it goes whole.
+  const data = toPostedData(value)
+
+  if (data !== value) return data
+
   if (typeof data !== 'object' || data === null) return data
 
   const features = (data as { features?: unknown }).features
@@ -36,7 +42,9 @@ const standIn = (data: unknown, transfers: FeatureTransfer[], nextTransfer: () =
 
 /** The commands with every GeoJSON `data` mapped (a copy where one changed; the caller's objects stay as they are). */
 export const mapCommandGeoJsonData = (commands: readonly StyleCommand[], map: DataMapper): StyleCommand[] => {
-  return commands.map(command => mapCommandData(command, map))
+  const mapped = commands.map(command => mapCommandData(command, map))
+
+  return mapped.every((command, index) => command === commands[index]) ? (commands as StyleCommand[]) : mapped
 }
 
 const mapCommandData = (command: StyleCommand, map: DataMapper): StyleCommand => {
@@ -90,7 +98,7 @@ export const splitLargeCollections = <Value>(
   const transfers: FeatureTransfer[] = []
   const mapped = mapValue(value, data => standIn(data, transfers, nextTransfer))
 
-  return { value: transfers.length === 0 ? value : mapped, transfers }
+  return { value: mapped, transfers }
 }
 
 /** Worker: puts the received features back into a stand-in (and forgets them); anything else as it is. */
