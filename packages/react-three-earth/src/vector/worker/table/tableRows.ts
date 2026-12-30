@@ -30,6 +30,8 @@ export class TableRows {
   /** The rows the source filter keeps; null without one. */
   protected readonly drawn: Uint32Array | null
   protected readonly promoteId: string | undefined
+  /** A mark per row that `updateData` changed or removed since: no longer drawn. Null before any. */
+  protected superseded: Uint8Array | null = null
 
   constructor(table: ShapeTable, { promoteId, filter, filterExpression }: TableRowsOptions) {
     this.table = table
@@ -71,9 +73,43 @@ export class TableRows {
     return properties
   }
 
+  /** Leaves these rows out from now on. */
+  supersede(rows: readonly number[]): void {
+    for (const row of rows) (this.superseded ??= new Uint8Array(this.table.length))[row] = 1
+  }
+
+  /** How many rows the source filter keeps, superseded ones included. */
+  get drawnCount(): number {
+    return this.drawn?.length ?? this.table.length
+  }
+
+  /** A row's place among the drawn ones (its `generateId` id), or undefined when the filter leaves it out. */
+  placeOf(row: number): number | undefined {
+    if (this.drawn === null) return row
+
+    const place = searchPlace(this.drawn, row)
+
+    return this.drawn[place] === row ? place : undefined
+  }
+
   /** West, south, east, north of the drawn rows in degrees; null without positions. */
   get bounds(): GeoJsonBounds | null {
+    if (this.superseded !== null) return boundsOfRows(this.arrays, this.liveRows())
+
     return this.drawn === null ? this.table.bounds : boundsOfRows(this.arrays, this.drawn)
+  }
+
+  protected liveRows(): Uint32Array {
+    const rows = new Uint32Array(this.drawnCount)
+    let count = 0
+
+    for (let i = 0; i < rows.length; i++) {
+      const row = this.drawn?.[i] ?? i
+
+      if (this.superseded![row] !== 1) rows[count++] = row
+    }
+
+    return rows.subarray(0, count)
   }
 
   /** The drawn features that hiding `next` instead of `previous` hides or shows again. */
@@ -83,10 +119,10 @@ export class TableRows {
     const before = previous.size === 0 ? null : this.marksOf(previous)
     const after = next.size === 0 ? null : this.marksOf(next)
 
-    for (let i = 0; i < (this.drawn?.length ?? this.table.length); i++) {
+    for (let i = 0; i < this.drawnCount; i++) {
       const row = this.drawn === null ? i : this.drawn[i]!
 
-      if ((before?.[row] ?? 0) !== (after?.[row] ?? 0)) features.push(this.table.getFeature(row))
+      if (this.superseded?.[row] !== 1 && (before?.[row] ?? 0) !== (after?.[row] ?? 0)) features.push(this.table.getFeature(row))
     }
 
     return features
@@ -120,4 +156,19 @@ export class TableRows {
 
     return rows.slice(0, count)
   }
+}
+
+/** Where a value is, or would be, in an ascending array. */
+const searchPlace = (values: Uint32Array, value: number): number => {
+  let low = 0
+  let high = values.length - 1
+
+  while (low < high) {
+    const middle = (low + high) >>> 1
+
+    if (values[middle]! < value) low = middle + 1
+    else high = middle
+  }
+
+  return low
 }

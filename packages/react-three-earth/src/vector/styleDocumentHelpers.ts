@@ -1,4 +1,5 @@
 import { mapCommandGeoJsonData, mapStyleGeoJsonData } from './featureTransfer.js'
+import { dataIdentity, EditedTable } from './shapes/editedTable.js'
 import { ShapeTable } from './ShapeTable.js'
 import { APPLICABLE_COMMANDS, applyStyleCommand, copyStyleDocument, IGNORED_COMMANDS, type StyleDocument } from './worker/styleDocument.js'
 import type { ManagedStyleLayer, ManagedStyleSource } from './mapStyleTypes.js'
@@ -10,11 +11,33 @@ export const clone = <Value>(value: Value): Value => {
   return value === undefined ? value : (JSON.parse(JSON.stringify(value)) as Value)
 }
 
-/** A copy of a source object, keeping its GeoJSON `data` by reference (it can be large, and is treated as immutable). */
+/**
+ * A copy of a source object, keeping its GeoJSON `data` by reference (it can be large, and is treated as immutable).
+ * An edited table changes in place, so the copy takes its own changes.
+ */
 export const cloneSource = (source: object): object => {
   const { data, ...rest } = source as { data?: unknown }
 
-  return data === undefined ? clone(rest) : { ...clone(rest), data }
+  if (data === undefined) return clone(rest)
+
+  return { ...clone(rest), data: data instanceof EditedTable ? data.fork() : data }
+}
+
+/** A copy of a source as the app reads it: an edited table is GeoJSON, built only if `data` is read. */
+export const readableSource = (source: object): object => {
+  const copy = cloneSource(source) as { data?: unknown }
+  const { data } = copy
+
+  if (data instanceof EditedTable) Object.defineProperty(copy, 'data', { get: () => data.toGeoJson(), enumerable: true, configurable: true })
+
+  return copy
+}
+
+/** `cloneDocument` with every source readable by the app. */
+export const readableDocument = (document: StyleDocument): StyleDocument => {
+  const sources = Object.fromEntries(Object.entries(document.sources).map(([sourceId, source]) => [sourceId, readableSource(source as object)]))
+
+  return { ...clone({ ...document, sources: {} }), sources } as StyleDocument
 }
 
 /**
@@ -34,29 +57,35 @@ export const sameValue = (left: unknown, right: unknown): boolean => {
 /** Root properties MapLibre's style diff sets with commands the renderer skips (`IGNORED_COMMANDS`). */
 const ROOT_PROPERTIES = ['center', 'centerAltitude', 'zoom', 'bearing', 'pitch', 'roll', 'transition', 'light', 'terrain', 'sky', 'projection'] as const
 
-/** Stands each `ShapeTable` in a style for a token of its identity, and puts it back in the commands. */
+/** Stands each table in a style, edited or not, for a token of its identity, and puts it back in the commands. */
 class TableTokens {
-  protected readonly tokens = new Map<ShapeTable, { [TABLE_TOKEN]: number }>()
+  protected readonly tokens = new Map<unknown, number>()
+  protected readonly tables: unknown[] = []
 
   hide(document: StyleDocument): unknown {
     return mapStyleGeoJsonData(document, data => {
-      if (!(data instanceof ShapeTable)) return data
+      const identity = dataIdentity(data)
 
-      let token = this.tokens.get(data)
+      // Plain GeoJSON is compared deeply, unless it is what an edited table of the other document read as
+      if (!(data instanceof ShapeTable) && !(data instanceof EditedTable) && !this.tokens.has(identity)) return data
+
+      let token = this.tokens.get(identity)
 
       if (token === undefined) {
-        token = { [TABLE_TOKEN]: this.tokens.size }
-        this.tokens.set(data, token)
+        token = this.tables.push(data) - 1
+        this.tokens.set(identity, token)
       }
 
-      return token
+      return { [TABLE_TOKEN]: token }
     })
   }
 
   restore(commands: StyleCommand[]): StyleCommand[] {
-    const tables = new Map<unknown, ShapeTable>(Array.from(this.tokens, ([table, token]) => [token, table]))
+    return mapCommandGeoJsonData(commands, data => {
+      const token = (data as { [TABLE_TOKEN]?: number } | null)?.[TABLE_TOKEN]
 
-    return mapCommandGeoJsonData(commands, data => tables.get(data) ?? data)
+      return token === undefined ? data : this.tables[token]
+    })
   }
 }
 

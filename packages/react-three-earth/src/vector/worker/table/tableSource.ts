@@ -37,7 +37,12 @@ export class TableSource extends TableRows implements TableFeatureSource {
   idOf(row: number): unknown {
     if (!this.generateId) return this.ids?.read(row)
 
-    return this.drawn === null ? row : placeOf(this.drawn, row)
+    return this.placeOf(row)
+  }
+
+  override supersede(rows: readonly number[]): void {
+    super.supersede(rows)
+    this.cutter.superseded = this.superseded
   }
 
   /** One tile without the hidden features, or null when nothing is left of it. */
@@ -47,19 +52,4 @@ export class TableSource extends TableRows implements TableFeatureSource {
 
     return cut.rows.length === 0 ? null : tableTile(this, cut, this.layerName)
   }
-}
-
-/** The index of a value that an ascending array holds. */
-const placeOf = (values: Uint32Array, value: number): number => {
-  let low = 0
-  let high = values.length - 1
-
-  while (low < high) {
-    const middle = (low + high) >>> 1
-
-    if (values[middle]! < value) low = middle + 1
-    else high = middle
-  }
-
-  return low
 }

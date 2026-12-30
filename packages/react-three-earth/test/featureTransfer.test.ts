@@ -33,6 +33,15 @@ const receive = (transfers: { transfer: number; features: readonly unknown[] }[]
 }
 
 describe('large GeoJSON sent in pieces', () => {
+  it.each([3, null, { features: [] }])("keeps the features of a collection with a member named like a table's changes (%j)", edits => {
+    const large = { ...collection(FEATURES_PER_PIECE + 1), edits }
+    const commands: StyleCommand[] = [{ command: 'setGeoJSONSourceData', args: ['geojson', large as never] }]
+    const { value, transfers } = splitLargeCollections(commands, mapCommandGeoJsonData, () => 1)
+    const received = receive(transfers)
+
+    expect(mapCommandGeoJsonData(value, data => restoreTransferredFeatures(data, received))[0]!.args[1]).toEqual(large)
+  })
+
   it('replaces large collections in commands with stand-ins, and the worker puts their features back in order', () => {
     const large = collection(FEATURES_PER_PIECE * 2 + 5)
     const small = collection(3)

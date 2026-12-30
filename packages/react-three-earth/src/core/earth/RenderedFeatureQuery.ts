@@ -112,7 +112,7 @@ export class RenderedFeatureQuery {
 
   /** Warns once per id that no loaded style has, as MapLibre reports layers it cannot query. */
   protected warnUnknownQueryLayers(layers: readonly string[] | undefined, styles: readonly MapStyleSource[]): void {
-    if (layers === undefined || styles.length === 0 || styles.some(style => style.getStyle() === null)) return
+    if (layers === undefined || styles.length === 0 || styles.some(style => !style.getMapStyle().isLoaded)) return
 
     for (const id of layers) {
       if (this.unknownQueryLayers.has(id) || styles.some(style => style.getLayer(id) !== undefined)) continue
