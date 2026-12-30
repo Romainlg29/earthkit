@@ -3,6 +3,7 @@ import { VectorTile } from '@mapbox/vector-tile'
 import type { Geometry } from 'geojson'
 import Pbf from 'pbf'
 
+import type { FlatRings } from './flatRings.js'
 import type { Point } from './ShapeBuilder.js'
 import { createVectorTileFetcher, type FetcherContext, type TileLoadOptions, type VectorSourceSpecification } from './tileSources.js'
 
@@ -18,6 +19,8 @@ export interface VectorTileFeatureLike {
   propertiesFor?(names: ReadonlySet<string>): Record<string, number | string | boolean>
   /** Rings (or lines, or one ring per point) in the layer's `extent` units, y down. */
   loadGeometry(): Point[][]
+  /** The same as flat numbers, without an object per point (table tiles). */
+  flatRings?(): FlatRings
   /** The box around the geometry, in the layer's `extent` units: minimum x, minimum y, maximum x, maximum y. */
   bbox(): number[]
   /** The feature in longitude-latitude, clipped to the tile (with its buffer), as `@mapbox/vector-tile` answers it. */

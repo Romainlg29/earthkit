@@ -2,6 +2,7 @@ import { classifyRings } from '@maplibre/maplibre-gl-style-spec'
 
 import { colorWithOpacity, lineGeometryOptions, patternName, shapeTranslatePixels } from './layerProperties.js'
 import type { AcceptedFeature, StyleState } from './styleState.js'
+import type { FlatRings } from './flatRings.js'
 import type { Point, ShapeBuilder } from './ShapeBuilder.js'
 import type { CompiledStyleLayer, Rgba, StyleEvaluation, StyleFeature } from './styleLayers.js'
 import { lineGradientAlong, planePatternMapping, type TilePlacement } from './tileGeometry.js'
@@ -32,12 +33,18 @@ export interface ShapeTile {
   uses: FeatureStateUse
 }
 
+/** A polygon with more rings than this keeps its largest ones. */
+export const MAXIMUM_POLYGON_RINGS = 500
+
 /** One feature of a shape layer, about to be drawn. */
-interface ShapeDraw {
+interface FeatureDraw {
   tile: ShapeTile
   layer: CompiledStyleLayer
   accepted: AcceptedFeature
   evaluation: StyleEvaluation
+}
+
+interface ShapeDraw extends FeatureDraw {
   /** The feature's geometry, moved by the layer's translate. */
   geometry: Point[][]
 }
@@ -92,7 +99,7 @@ export class ShapeLayers {
    * Sets the colour of the vertices about to be added; false when there is nothing to draw. A feature whose colour
    * depends on its state gets a slot, and is drawn even while transparent (a hover highlight, for example).
    */
-  protected claimColor(draw: ShapeDraw, role: string, evaluate: (state: FeatureState) => Rgba): boolean {
+  protected claimColor(draw: FeatureDraw, role: string, evaluate: (state: FeatureState) => Rgba): boolean {
     const { tile, layer } = draw
     const { key, state } = draw.accepted
     const color = evaluate(state)
@@ -120,34 +127,65 @@ export class ShapeLayers {
 
   protected addFill(draw: ShapeDraw): void {
     const { tile, layer, evaluation, geometry } = draw
-    const { feature } = draw.accepted
-    const { zoom, unitsPerPixel, shapes } = tile
+    const { unitsPerPixel, shapes } = tile
 
-    if (feature.type !== 3) return
+    if (draw.accepted.feature.type !== 3) return
 
     const prefix = layer.type
-    const opacity = (at: StyleEvaluation) => layer.evaluate<number>('paint', `${prefix}-opacity`, at)
-    const polygons = classifyRings(geometry as never, 500) as unknown as Point[][][]
+    const polygons = classifyRings(geometry as never, MAXIMUM_POLYGON_RINGS) as unknown as Point[][][]
     const pattern = patternName(layer, `${prefix}-pattern`, evaluation)
 
     if (pattern !== null) {
-      this.addPatternFill(draw, pattern, opacity, polygons)
+      this.addPatternFill(draw, pattern, at => layer.evaluate<number>('paint', `${prefix}-opacity`, at), polygons)
 
       return
     }
 
-    if (this.claimColor(draw, 'fill', featureState => colorWithOpacity(layer, `${prefix}-color`, { zoom, feature, featureState }, opacity))) {
-      shapes.addPolygons(polygons)
-    }
+    if (this.claimFillColor(draw)) shapes.addPolygons(polygons)
 
-    if (
-      layer.type === 'fill' &&
-      layer.has('paint', 'fill-outline-color') &&
-      layer.evaluate<boolean>('paint', 'fill-antialias', evaluation) &&
-      this.claimColor(draw, 'outline', featureState => colorWithOpacity(layer, 'fill-outline-color', { zoom, feature, featureState }, opacity))
-    ) {
-      for (const ring of geometry) shapes.addLine(ring, { width: unitsPerPixel, join: 'miter' })
-    }
+    if (this.claimOutlineColor(draw)) for (const ring of geometry) shapes.addLine(ring, { width: unitsPerPixel, join: 'miter' })
+  }
+
+  /** Whether `addFlatFill` draws this layer: a fill without a pattern, where the data puts it. */
+  drawsFlatFill(layer: CompiledStyleLayer, zoom: number): boolean {
+    if (layer.type !== 'fill' || layer.has('paint', 'fill-pattern')) return false
+
+    const [rightPixels, downPixels] = this.shapeTranslate(layer, zoom)
+
+    return rightPixels === 0 && downPixels === 0
+  }
+
+  /** `add` for a feature that gives its rings as flat numbers, in a layer `drawsFlatFill` accepts. */
+  addFlatFill(tile: ShapeTile, layer: CompiledStyleLayer, accepted: AcceptedFeature, rings: FlatRings): void {
+    tile.shapes.setGroup(layer.group)
+    if (accepted.feature.type !== 3) return
+
+    const draw: FeatureDraw = { tile, layer, accepted, evaluation: { zoom: tile.zoom, feature: accepted.feature, featureState: accepted.state } }
+
+    if (this.claimFillColor(draw)) tile.shapes.addFlatPolygons(rings)
+
+    if (this.claimOutlineColor(draw)) tile.shapes.addFlatLines(rings, { width: tile.unitsPerPixel, join: 'miter' })
+  }
+
+  protected claimFillColor(draw: FeatureDraw): boolean {
+    const { layer, tile } = draw
+    const { feature } = draw.accepted
+    const prefix = layer.type
+    const opacity = (at: StyleEvaluation) => layer.evaluate<number>('paint', `${prefix}-opacity`, at)
+
+    return this.claimColor(draw, 'fill', featureState => colorWithOpacity(layer, `${prefix}-color`, { zoom: tile.zoom, feature, featureState }, opacity))
+  }
+
+  /** False without an outline to draw, too. */
+  protected claimOutlineColor(draw: FeatureDraw): boolean {
+    const { layer, tile, evaluation } = draw
+    const { feature } = draw.accepted
+
+    if (layer.type !== 'fill' || !layer.has('paint', 'fill-outline-color') || !layer.evaluate<boolean>('paint', 'fill-antialias', evaluation)) return false
+
+    const opacity = (at: StyleEvaluation) => layer.evaluate<number>('paint', 'fill-opacity', at)
+
+    return this.claimColor(draw, 'outline', featureState => colorWithOpacity(layer, 'fill-outline-color', { zoom: tile.zoom, feature, featureState }, opacity))
   }
 
   /**

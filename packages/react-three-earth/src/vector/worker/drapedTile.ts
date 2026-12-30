@@ -4,7 +4,7 @@ import { bucketKeyOf, tileSerial, type FeatureQueries } from './featureQueries.j
 import { shapeSortKeyProperty } from './layerProperties.js'
 import type { AcceptedFeature, AcceptedFeatureSource, StyleState } from './styleState.js'
 import { ShapeBuilder, type Point } from './ShapeBuilder.js'
-import type { ShapeLayers, ShapeTile } from './shapeLayers.js'
+import { MAXIMUM_POLYGON_RINGS, type ShapeLayers, type ShapeTile } from './shapeLayers.js'
 import { createSymbolCandidate, type SymbolCandidate } from './symbolCandidates.js'
 import type { CompiledStyleLayer } from './styleLayers.js'
 import { scaleGeometry, tileUnitsPerPixel } from './tileGeometry.js'
@@ -53,6 +53,8 @@ interface LayerPass {
   featureSource: AcceptedFeatureSource
   /** `fill-sort-key`, `line-sort-key` or `circle-sort-key` when the layer has one. */
   sortKeyProperty: string | null
+  /** Whether the layer's fills can be drawn from flat rings, where the tile has them. */
+  isFlatFill: boolean
 }
 
 /** Whether a style layer draws draped in this tile (and not standing in 3D or facing the viewer instead). */
@@ -78,6 +80,17 @@ const addFeature = (context: DrapedTileContext, draped: DrapedTile, pass: LayerP
   const { feature, key, state } = accepted
 
   if (key !== undefined && layer.featureStateDependence === 'geometry') shapeTile.uses.rebuildKeys.add(key)
+
+  if (pass.isFlatFill && vectorFeature.flatRings !== undefined) {
+    const rings = vectorFeature.flatRings()
+
+    // Past the limit a polygon loses its smallest rings, which only `classifyRings` does, on points
+    if (rings.end - rings.first <= MAXIMUM_POLYGON_RINGS) {
+      context.shapes.addFlatFill(shapeTile, layer, accepted, rings)
+
+      return
+    }
+  }
 
   const geometry = scaleGeometry(vectorFeature.loadGeometry(), pass.factor)
 
@@ -111,14 +124,17 @@ const addLayer = (context: DrapedTileContext, draped: DrapedTile, layer: Compile
 
   if (custom !== null) draped.customBuilders.push(custom)
 
+  const factor = TILE_EXTENT / sourceLayer.extent
+  const sortKeyProperty = custom === null ? shapeSortKeyProperty(layer) : null
   const pass: LayerPass = {
     layer,
     sourceLayer,
     layerName: layerName!,
-    factor: TILE_EXTENT / sourceLayer.extent,
+    factor,
     custom,
     featureSource: context.style.featureSource(sourceId, layer, layerName),
-    sortKeyProperty: custom === null ? shapeSortKeyProperty(layer) : null,
+    sortKeyProperty,
+    isFlatFill: custom === null && sortKeyProperty === null && factor === 1 && context.shapes.drawsFlatFill(layer, zoom),
   }
 
   for (let index = 0; index < sourceLayer.length; index++) addFeature(context, draped, pass, index)
