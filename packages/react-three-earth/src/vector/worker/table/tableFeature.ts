@@ -1,4 +1,4 @@
-/** A cut tile read like a decoded vector tile: objects are made only for what the style asks. Worker-safe. */
+/** Tile features over table rows, read like decoded vector tile ones: objects are made only for what the style asks. Worker-safe. */
 
 import type { GeoJsonProperties } from 'geojson'
 
@@ -7,39 +7,39 @@ import type { ShapeTable } from '../../ShapeTable.js'
 import type { Point } from '../ShapeBuilder.js'
 import { tileFeatureGeometry, type VectorTileFeatureLike, type VectorTileLike } from '../tileProviders.js'
 import { TILE_EXTENT } from '../types.js'
-import type { CutTile } from './cutTile.js'
+import { METRIC_VALUES, type CutTile } from './cutTile.js'
 
 /** What a tile's features read from their source. */
 export interface TableFeatureSource {
   table: ShapeTable
   typeOf(row: number): 1 | 2 | 3
   idOf(row: number): unknown
-  /** The names among these that the table has a column for. */
-  columnsAmong(names: ReadonlySet<string>): readonly string[]
+  /** The row's values of these names. */
+  propertiesAmong(row: number, names: ReadonlySet<string> | null): Record<string, unknown>
 }
 
-class TableTileFeature implements VectorTileFeatureLike {
+type Properties = Record<string, number | string | boolean>
+
+/** A row's id and properties; a subclass gives its geometry. */
+export abstract class TableRowFeature implements VectorTileFeatureLike {
   readonly type: 1 | 2 | 3
   readonly id: number | string | undefined
   protected readonly source: TableFeatureSource
-  protected readonly tile: CutTile
-  protected readonly index: number
   protected readonly row: number
   protected all: GeoJsonProperties = null
 
-  constructor(source: TableFeatureSource, tile: CutTile, index: number) {
+  constructor(source: TableFeatureSource, row: number, id: unknown) {
     this.source = source
-    this.tile = tile
-    this.index = index
-    this.row = tile.rows[index]!
-    this.type = source.typeOf(this.row)
-
-    const id = source.idOf(this.row)
-
+    this.row = row
+    this.type = source.typeOf(row)
     this.id = (id ?? undefined) as number | string | undefined
   }
 
-  get properties(): Record<string, number | string | boolean> {
+  abstract loadGeometry(): Point[][]
+
+  abstract bbox(): number[]
+
+  get properties(): Properties {
     this.all ??= this.source.table.getProperties(this.row) ?? {}
 
     return this.all
@@ -49,17 +49,26 @@ class TableTileFeature implements VectorTileFeatureLike {
     return this.source.table.getProperty(this.row, name)
   }
 
-  propertiesFor(names: ReadonlySet<string>): Record<string, number | string | boolean> {
-    const properties: NonNullable<GeoJsonProperties> = {}
-    const columns = this.source.columnsAmong(names)
+  propertiesFor(names: ReadonlySet<string>): Properties {
+    return this.source.propertiesAmong(this.row, names) as Properties
+  }
 
-    for (const name of columns) {
-      const value = this.source.table.getProperty(this.row, name)
+  toGeoJSON(x: number, y: number, z: number): ReturnType<VectorTileFeatureLike['toGeoJSON']> {
+    return { geometry: tileFeatureGeometry(this.type, this.loadGeometry(), TILE_EXTENT, { x, y, z }) }
+  }
+}
 
-      if (value !== undefined) assignProperty(properties, name, value)
-    }
+/** A feature of a cut tile. */
+class CutFeature extends TableRowFeature {
+  protected readonly tile: CutTile
+  protected readonly index: number
 
-    return properties
+  constructor(source: TableFeatureSource, tile: CutTile, index: number) {
+    const row = tile.rows[index]!
+
+    super(source, row, source.idOf(row))
+    this.tile = tile
+    this.index = index
   }
 
   loadGeometry(): Point[][] {
@@ -95,23 +104,45 @@ class TableTileFeature implements VectorTileFeatureLike {
 
     return box
   }
+}
 
-  toGeoJSON(x: number, y: number, z: number): ReturnType<VectorTileFeatureLike['toGeoJSON']> {
-    return { geometry: tileFeatureGeometry(this.type, this.loadGeometry(), TILE_EXTENT, { x, y, z }) }
+/** A piece of a line with line metrics: the row's properties and, as geojson-vt tags them, where the piece lies. */
+class MeasuredFeature extends CutFeature {
+  override get properties(): Properties {
+    this.all ??= this.measured(this.source.table.getProperties(this.row) ?? {})
+
+    return this.all
+  }
+
+  /** The metrics come whatever the names: the line gradient reads them, and no style names them. */
+  override propertiesFor(names: ReadonlySet<string>): Properties {
+    return this.measured(super.propertiesFor(names))
+  }
+
+  protected measured(properties: NonNullable<GeoJsonProperties>): Properties {
+    const metrics = this.tile.metrics!
+    const at = this.index * METRIC_VALUES
+
+    assignProperty(properties, 'mapbox_clip_feature_len', metrics[at])
+    assignProperty(properties, 'mapbox_clip_seg_len', metrics[at + 1])
+    assignProperty(properties, 'mapbox_clip_start', metrics[at + 2])
+    assignProperty(properties, 'mapbox_clip_end', metrics[at + 3])
+
+    return properties as Properties
   }
 }
 
-/** The cut tile as a tile of one layer; a feature is made on first use and kept, for the next style layer. */
-export const tableTile = (source: TableFeatureSource, tile: CutTile, layerName: string): VectorTileLike => {
-  const features = new Array<VectorTileFeatureLike | undefined>(tile.rows.length)
+/** A tile of one layer; a feature is made on first use and kept, for the next style layer. */
+export const oneLayerTile = (layerName: string, length: number, create: (index: number) => VectorTileFeatureLike): VectorTileLike => {
+  const features = new Array<VectorTileFeatureLike | undefined>(length)
 
-  return {
-    layers: {
-      [layerName]: {
-        extent: TILE_EXTENT,
-        length: features.length,
-        feature: index => (features[index] ??= new TableTileFeature(source, tile, index)),
-      },
-    },
-  }
+  return { layers: { [layerName]: { extent: TILE_EXTENT, length, feature: index => (features[index] ??= create(index)) } } }
 }
+
+/** The cut tile as a tile of one layer. */
+export const tableTile = (source: TableFeatureSource, tile: CutTile, layerName: string): VectorTileLike =>
+  oneLayerTile(layerName, tile.rows.length, index => {
+    const isMeasured = tile.metrics !== null && source.typeOf(tile.rows[index]!) === 2
+
+    return isMeasured ? new MeasuredFeature(source, tile, index) : new CutFeature(source, tile, index)
+  })

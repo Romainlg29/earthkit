@@ -23,7 +23,11 @@ export const EXPECTATIONS = {
       result.overview.magentaShare > 0.002 && result.overview.cyanShare > 0.001 && result.overview.greenShare > 0.0001,
     ],
     ['the outline of the 2 m strip draws, far and close', result.overview.redShare > 0.0005 && result.close.redShare > 0.001],
-    ['the shape the source filter leaves out does not draw (yellow)', result.overview.yellowShare === 0],
+    [
+      'the shape the source filter leaves out does not draw (yellow), nor a route without its gradient',
+      result.overview.yellowShare === 0 && result.close.yellowShare === 0,
+    ],
+    ['the clusters draw (blue), far and close', result.overview.blueShare > 0.0005 && result.close.blueShare > 0.0005],
     ['both pictures match the GeoJSON ones (under 0.01 % of pixels differ)', result.overview.differentShare < 0.0001 && result.close.differentShare < 0.0001],
   ],
   // GeoJSON sources (`?geojson`): an area, a route with a line gradient, clustered points; setData redraws near the change.

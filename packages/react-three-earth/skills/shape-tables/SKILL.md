@@ -14,6 +14,7 @@ sources:
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/GeoJsonSource.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/geoJsonSource.ts'
   - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/table/tableSource.ts'
+  - 'Romainlg29/earthkit:packages/react-three-earth/src/vector/worker/table/tableClusters.ts'
 requires:
   - map-styles
 ---
@@ -67,11 +68,18 @@ collection and costs as much memory as the original.
 
 Filters, `promoteId`, `generateId`, `hiddenFeatureIds`, feature-state and feature queries work as with GeoJSON.
 
+### Clusters and line gradients
+
+`cluster` (with `clusterProperties` and the cluster queries) and `lineMetrics` (for `line-gradient`) work from the
+table too, with the same clusters and line progress as from GeoJSON. Clustering builds no object per point and reads
+only the properties that `clusterProperties` and the style name. At the default precision, positions are the table's
+(within 1 cm), so a point exactly at a cluster radius may fall on the other side.
+
 ## Common Mistakes
 
 - **Building the table on every render.** Make it once, where the data is loaded.
-- **`cluster`, `lineMetrics` or `updateData` on a large table.** Each turns the table back into GeoJSON objects in the
-  worker: it works, but the gain is lost. After `updateData` the source holds GeoJSON.
+- **`updateData` on a large table.** It turns the table back into GeoJSON objects in the worker: it works, but the gain
+  is lost, and the source holds GeoJSON from then on.
 - **Sending the table through JSON** (a saved style, a `structuredClone` of the app's state): a `ShapeTable` is not
   JSON. Keep it out of serialised state.
 - **Expecting the page's copy to go away.** The source keeps the table as `data`, and the worker holds its own copy.

@@ -4,7 +4,8 @@ import { offsetAt, type ShapeArrays } from '../../shapes/types.js'
 import { Growable } from '../Growable.js'
 import type { BoxTree } from './boxTree.js'
 import { ringClip, Slices, type Band, type Span } from './clipRing.js'
-import { POINT, POLYGON, tileTypeOf, type ProjectedShapes } from './projectShapes.js'
+import { isChordEnough, RUN_VALUES } from './runBoxes.js'
+import { LINE, POINT, POLYGON, tileTypeOf, type ProjectedShapes } from './projectShapes.js'
 
 /** A cut tile: flat coordinates, and where each ring and feature ends. */
 export interface CutTile {
@@ -18,6 +19,8 @@ export interface CutTile {
   /** Per feature, its table row and the end of its rings. */
   rows: Uint32Array
   featureEnds: Uint32Array
+  /** Per feature, `METRIC_VALUES` for its line's place along the whole line (zeros for other shapes); null without line metrics. */
+  metrics: Float64Array | null
 }
 
 export interface CutSettings {
@@ -25,7 +28,11 @@ export interface CutSettings {
   buffer: number
   tolerance: number
   maximumZoom: number
+  lineMetrics: boolean
 }
+
+/** A measured piece's `mapbox_clip_feature_len`, `_seg_len`, `_start` and `_end`. */
+export const METRIC_VALUES = 4
 
 const NO_VALUES = new Float64Array(0)
 
@@ -41,8 +48,14 @@ export class TileCutter {
   protected readonly ringEnds = new Growable(size => new Uint32Array(size))
   protected readonly rows = new Growable(size => new Uint32Array(size))
   protected readonly featureEnds = new Growable(size => new Uint32Array(size))
+  protected readonly metrics = new Growable(size => new Float64Array(size))
   /** The one span handed to the clip and the write, so a ring allocates nothing. */
-  protected readonly span: Span = { values: NO_VALUES, start: 0, end: 0, shiftX: 0 }
+  protected readonly span: Span = { values: NO_VALUES, start: 0, end: 0, shiftX: 0, runs: null, isMeasured: false, metricStart: 0, metricEnd: 0 }
+  /** West, north, east, south of the tile being cut and its buffer, in the frame of the current world copy. */
+  protected readonly window: [number, number, number, number] = [0, 0, 0, 0]
+  /** The measured ring being cut: its full length and table row. */
+  protected lineLength = 0
+  protected lineRow = 0
   protected readonly bandX: Band
   protected readonly bandY: Band
   /** The tile being cut: its tolerance in storage units, and the factors into tile units. */
@@ -83,12 +96,17 @@ export class TileCutter {
     this.ringEnds.length = 0
     this.rows.length = 0
     this.featureEnds.length = 0
+    this.metrics.length = 0
+    this.window[1] = this.bandY.minimum
+    this.window[3] = this.bandY.maximum
 
     for (let copy = 1; copy >= -1; copy--) {
       this.shiftX = copy * worldScale
 
-      const window = [this.bandX.minimum - this.shiftX, this.bandY.minimum, this.bandX.maximum - this.shiftX, this.bandY.maximum] as const
-      const count = this.tree.search(window, this.hits)
+      this.window[0] = this.bandX.minimum - this.shiftX
+      this.window[2] = this.bandX.maximum - this.shiftX
+
+      const count = this.tree.search(this.window, this.hits)
 
       for (let i = 0; i < count; i++) this.add(this.hits[i]!, skipped)
     }
@@ -109,6 +127,7 @@ export class TileCutter {
       ringEnds: this.ringEnds.array.slice(0, this.ringEnds.length),
       rows: this.rows.toArray(),
       featureEnds: this.featureEnds.toArray(),
+      metrics: this.settings.lineMetrics ? this.metrics.array.slice(0, this.metrics.length) : null,
     }
   }
 
@@ -118,12 +137,28 @@ export class TileCutter {
     if (this.shapes.largest[item]! < this.tolerance || skipped?.[row] === 1) return
 
     const before = this.ringEnds.length
+    const type = tileTypeOf(this.table, row)
+    const isMeasured = type === LINE && this.settings.lineMetrics
 
-    if (tileTypeOf(this.table, row) === POINT) this.points(item, row)
+    this.span.isMeasured = isMeasured
+    this.lineRow = row
+
+    if (type === POINT) this.points(item, row)
     else this.rings(item, row)
 
-    if (this.ringEnds.length === before) return
+    // A measured line's pieces are each a feature already
+    if (isMeasured || this.ringEnds.length === before) return
 
+    // Metrics are kept per feature: these have none
+    if (this.settings.lineMetrics) {
+      this.metrics.push2(0, 0)
+      this.metrics.push2(0, 0)
+    }
+
+    this.endFeature(row)
+  }
+
+  protected endFeature(row: number): void {
     this.rows.push1(row)
     this.featureEnds.push1(this.ringEnds.length)
   }
@@ -170,9 +205,31 @@ export class TileCutter {
       span.start = start
       span.end = end
       span.shiftX = this.shiftX
+      span.runs = this.runsOf(ring, crossesX, crossesY)
+
+      if (span.isMeasured) {
+        this.lineLength = this.shapes.lineLengths![ring]!
+        span.metricStart = 0
+        span.metricEnd = this.lineLength
+      }
 
       if (crossesX || crossesY) this.clipped(span, isPolygon, crossesX, crossesY)
       else this.emit(span)
+    }
+  }
+
+  /** The window has no side where nothing is clipped: a hole outside its polygon comes whole from beyond it. */
+  protected runsOf(ring: number, crossesX: boolean, crossesY: boolean): Span['runs'] {
+    const boxes = this.shapes.runs.get(ring)
+
+    if (boxes === undefined) return null
+
+    const [minimumX, minimumY, maximumX, maximumY] = this.window
+
+    return {
+      boxes,
+      tolerance: this.tolerance,
+      window: [crossesX ? minimumX : -Infinity, crossesY ? minimumY : -Infinity, crossesX ? maximumX : Infinity, crossesY ? maximumY : Infinity],
     }
   }
 
@@ -241,14 +298,32 @@ export class TileCutter {
   }
 
   /** Writes one ring's positions that weigh more than the zoom's tolerance. */
-  protected emit({ values, start, end, shiftX }: Span): void {
+  protected emit({ values, start, end, shiftX, runs, metricStart, metricEnd }: Span): void {
     const tolerance = this.tolerance
+    let at = start
 
-    for (let at = start; at < end; at += 3) {
+    while (at < end) {
       if (tolerance === 0 || values[at + 2]! > tolerance) this.write(values[at]! + shiftX, values[at + 1]!)
+
+      // Nothing is clipped here, so only a run with no position to keep is passed over
+      const isSkipped = runs !== null && (at - start) % RUN_VALUES === 0 && at < end - 3 && isChordEnough(runs, (at - start) / RUN_VALUES)
+
+      at = isSkipped ? Math.min(at + RUN_VALUES, end - 3) : at + 3
     }
 
     this.ringEnds.push1(this.coordinates.length)
+
+    if (this.span.isMeasured) this.endPiece(metricStart, metricEnd)
+  }
+
+  /** Makes a measured line's piece a feature of its own, with the values geojson-vt tags it with. */
+  protected endPiece(start: number, end: number): void {
+    const size = this.lineLength
+    const scale = (this.settings.extent * this.tiles) / this.shapes.storage.worldScale
+
+    this.metrics.push2(size * scale, (end - start) * scale)
+    this.metrics.push2(size > 0 ? Math.max(0, start / size) : 0, end >= size ? 1 : end / size)
+    this.endFeature(this.lineRow)
   }
 
   /** @hot */

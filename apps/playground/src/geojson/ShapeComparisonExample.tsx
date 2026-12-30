@@ -47,19 +47,72 @@ const shapes: FeatureCollection = {
   ],
 }
 
-const data = { geojson: shapes, table: ShapeTable.fromGeoJson(shapes) }
+/** Points that cluster far away and separate close up: some around the close view. */
+const points: FeatureCollection = {
+  type: 'FeatureCollection',
+  features: Array.from({ length: 300 }, (_unused, i) => {
+    const [longitude, latitude, spread] = i % 3 === 0 ? [138.945, 35.235, 0.03] : [138.62, 35.47, 0.4]
+    const coordinates = [longitude + (((i * 37) % 101) / 101 - 0.5) * spread, latitude + (((i * 53) % 97) / 97 - 0.5) * spread * 0.4]
+
+    return feature(i + 1, 'point', { type: 'Point', coordinates })
+  }),
+}
+
+/** A route with a line gradient, through both views and many tiles. */
+const route: FeatureCollection = {
+  type: 'FeatureCollection',
+  features: [
+    feature(1, 'route', {
+      type: 'MultiLineString',
+      coordinates: [
+        [
+          [138.3, 35.6],
+          [138.5, 35.13],
+          [138.93, 35.248],
+          [139.2, 35.5],
+        ],
+        [
+          [138.4, 35.12],
+          [139.1, 35.14],
+        ],
+      ],
+    }),
+  ],
+}
+
+const data = {
+  geojson: { shapes, points, route },
+  table: { shapes: ShapeTable.fromGeoJson(shapes), points: ShapeTable.fromGeoJson(points), route: ShapeTable.fromGeoJson(route) },
+}
 
 /**
  * `?shapes=geojson` or `?shapes=table` (with `?fixtures&map=vector`): the same shapes from GeoJSON objects or from a
  * `ShapeTable`. The browser check compares the two pictures.
  */
 export const ShapeComparisonExample = ({ from }: { from: keyof typeof data }) => (
-  <GeoJsonSource id="shapes" data={data[from]} filter={['!=', ['get', 'kind'], 'hidden']}>
-    <StyleLayer id="shape-fill" type="fill" filter={['==', ['get', 'kind'], 'area']} paint={{ 'fill-color': '#d020d0', 'fill-opacity': 0.85 }} />
-    <StyleLayer id="shape-outline" type="line" filter={['==', ['get', 'kind'], 'strip']} paint={{ 'line-width': 3, 'line-color': '#ff0000' }} />
-    <StyleLayer id="shape-road" type="line" filter={['==', ['get', 'kind'], 'road']} paint={{ 'line-width': ['get', 'width'], 'line-color': '#00e0ff' }} />
-    <StyleLayer id="shape-station" type="circle" filter={['==', ['get', 'kind'], 'station']} paint={{ 'circle-color': '#20c040', 'circle-radius': 7 }} />
-    {/* The source filter leaves these out: nothing yellow may show */}
-    <StyleLayer id="shape-hidden" type="fill" filter={['==', ['get', 'kind'], 'hidden']} paint={{ 'fill-color': '#ffff00' }} />
-  </GeoJsonSource>
+  <>
+    <GeoJsonSource id="shapes" data={data[from].shapes} filter={['!=', ['get', 'kind'], 'hidden']}>
+      <StyleLayer id="shape-fill" type="fill" filter={['==', ['get', 'kind'], 'area']} paint={{ 'fill-color': '#d020d0', 'fill-opacity': 0.85 }} />
+      <StyleLayer id="shape-outline" type="line" filter={['==', ['get', 'kind'], 'strip']} paint={{ 'line-width': 3, 'line-color': '#ff0000' }} />
+      <StyleLayer id="shape-road" type="line" filter={['==', ['get', 'kind'], 'road']} paint={{ 'line-width': ['get', 'width'], 'line-color': '#00e0ff' }} />
+      <StyleLayer id="shape-station" type="circle" filter={['==', ['get', 'kind'], 'station']} paint={{ 'circle-color': '#20c040', 'circle-radius': 7 }} />
+      {/* The source filter leaves these out: nothing yellow may show */}
+      <StyleLayer id="shape-hidden" type="fill" filter={['==', ['get', 'kind'], 'hidden']} paint={{ 'fill-color': '#ffff00' }} />
+    </GeoJsonSource>
+    <GeoJsonSource id="route" data={data[from].route} lineMetrics>
+      {/* Yellow would show where the gradient is not applied */}
+      <StyleLayer
+        id="shape-route"
+        type="line"
+        paint={{ 'line-width': 5, 'line-color': '#ffff00', 'line-gradient': ['interpolate', ['linear'], ['line-progress'], 0, '#000000', 1, '#0000ff'] }}
+      />
+    </GeoJsonSource>
+    <GeoJsonSource id="points" data={data[from].points} cluster>
+      <StyleLayer
+        id="shape-clusters"
+        type="circle"
+        paint={{ 'circle-color': '#0000ff', 'circle-radius': ['step', ['coalesce', ['get', 'point_count'], 1], 4, 2, 9, 20, 14] }}
+      />
+    </GeoJsonSource>
+  </>
 )

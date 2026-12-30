@@ -1,5 +1,6 @@
 /** geojson-vt's stripe clipping of one ring or line (ISC, Mapbox): see THIRD_PARTY_NOTICES.md. */
 
+import { isChordEnough, RUN_VALUES, type Runs } from './runBoxes.js'
 import { KEEP } from './simplifyRing.js'
 
 /** A clip's scratch is given back past this: one huge ring would otherwise hold it for the source's life. */
@@ -11,6 +12,8 @@ const NO_VALUES = new Float64Array(0)
 export class Slices {
   values = new Float64Array(INITIAL_VALUES)
   ends = new Uint32Array(16)
+  /** Where each slice starts and ends along its line, when measured: a pair per slice. */
+  metrics = new Float64Array(32)
   /** Positions written, times three. */
   length = 0
   count = 0
@@ -51,24 +54,35 @@ export class Slices {
     into.start = index === 0 ? 0 : this.ends[index - 1]!
     into.end = this.ends[index]!
     into.shiftX = 0
+    into.runs = null
+    into.metricStart = this.metrics[index * 2]!
+    into.metricEnd = this.metrics[index * 2 + 1]!
 
     return into
   }
 
   /** Ends the current slice, unless it is empty. */
-  close(): void {
+  close(metricStart = 0, metricEnd = 0): void {
     const start = this.count === 0 ? 0 : this.ends[this.count - 1]!
 
     if (this.length === start) return
 
-    if (this.count === this.ends.length) {
-      const ends = new Uint32Array(this.count * 2)
+    if (this.count === this.ends.length) this.growSlices()
 
-      ends.set(this.ends)
-      this.ends = ends
-    }
+    this.metrics[this.count * 2] = metricStart
+    this.metrics[this.count * 2 + 1] = metricEnd
 
     this.ends[this.count++] = this.length
+  }
+
+  protected growSlices(): void {
+    const ends = new Uint32Array(this.count * 2)
+    const metrics = new Float64Array(this.count * 4)
+
+    ends.set(this.ends)
+    metrics.set(this.metrics)
+    this.ends = ends
+    this.metrics = metrics
   }
 }
 
@@ -86,6 +100,13 @@ export interface Span {
   start: number
   end: number
   shiftX: number
+  /** Boxes over runs of a long ring's positions, so those a tile cannot see are passed over; null to read every one. */
+  runs: Runs | null
+  /** Whether the lengths along the line are kept, for line metrics. */
+  isMeasured: boolean
+  /** Where the span starts and ends along its line. */
+  metricStart: number
+  metricEnd: number
 }
 
 class RingClip {
@@ -93,20 +114,28 @@ class RingClip {
   protected shiftX = 0
   protected band!: Band
   protected out!: Slices
+  protected isMeasured = false
+  /** Along the line: up to the current segment, its length, and where the current slice starts. */
+  protected travelled = 0
+  protected length = 0
+  protected sliceStart = 0
+  /** How far along the current segment the last crossing lies. */
+  protected fraction = 0
 
   /** Appends the parts of the span inside the band to `out`: closed for a ring, split where a line leaves. */
   run(span: Span, band: Band, isPolygon: boolean, out: Slices): void {
-    const { values, start, end, shiftX } = span
+    const { values, end, shiftX } = span
 
     this.values = values
     this.shiftX = shiftX
     this.band = band
     this.out = out
+    this.isMeasured = span.isMeasured
+    this.travelled = span.metricStart
+    this.sliceStart = span.metricStart
     const first = out.length
 
-    for (let at = start; at < end - 3; at += 3) {
-      if (this.segment(at) && !isPolygon) out.close()
-    }
+    this.segments(span, isPolygon)
 
     const last = this.along(end - 3)
 
@@ -114,7 +143,32 @@ class RingClip {
 
     if (isPolygon) this.closeRing(first)
 
-    out.close()
+    out.close(this.sliceStart, this.travelled)
+  }
+
+  /** @hot */
+  protected segments({ start, end, runs }: Span, isPolygon: boolean): void {
+    let at = start
+
+    while (at < end - 3) {
+      const isSkipped = runs !== null && (at - start) % RUN_VALUES === 0 && isChordEnough(runs, (at - start) / RUN_VALUES)
+      const next = isSkipped ? Math.min(at + RUN_VALUES, end - 3) : at + 3
+
+      if (this.isMeasured) this.measure(at, next)
+
+      if (this.segment(at, next) && !isPolygon) this.out.close(this.sliceStart, this.travelled + this.length * this.fraction)
+
+      this.travelled += this.length
+      at = next
+    }
+  }
+
+  /** @hot */
+  protected measure(at: number, next: number): void {
+    const x = this.values[next]! - this.values[at]!
+    const y = this.values[next + 1]! - this.values[at + 1]!
+
+    this.length = Math.sqrt(x * x + y * y)
   }
 
   /** Lets go of the last ring read, which may be a scratch `Slices.release` means to free. */
@@ -135,46 +189,55 @@ class RingClip {
    *
    * @hot
    */
-  protected segment(at: number): boolean {
+  protected segment(at: number, next: number): boolean {
     const { minimum, maximum } = this.band
     const from = this.along(at)
-    const to = this.along(at + 3)
+    const to = this.along(next)
     let left = false
 
     if (from < minimum) {
-      if (to >= minimum) this.cross(at, minimum)
+      if (to >= minimum) this.enter(at, next, minimum)
     } else if (from > maximum) {
-      if (to <= maximum) this.cross(at, maximum)
+      if (to <= maximum) this.enter(at, next, maximum)
     } else {
       this.out.add(this.x(at), this.values[at + 1]!, this.values[at + 2]!)
     }
 
     if (to < minimum && from >= minimum) {
-      this.cross(at, minimum)
+      this.cross(at, next, minimum)
       left = true
     }
 
     if (to > maximum && from <= maximum) {
-      this.cross(at, maximum)
+      this.cross(at, next, maximum)
       left = true
     }
 
     return left
   }
 
-  /** The point where the segment at `at` meets the line `value` of the band's axis. */
-  protected cross(at: number, value: number): void {
+  protected enter(at: number, next: number, value: number): void {
+    this.cross(at, next, value)
+    this.sliceStart = this.travelled + this.length * this.fraction
+  }
+
+  /** The point where the segment from `at` to `next` meets the line `value` of the band's axis. */
+  protected cross(at: number, next: number, value: number): void {
     const x = this.x(at)
     const y = this.values[at + 1]!
-    const endX = this.x(at + 3)
-    const endY = this.values[at + 4]!
+    const endX = this.x(next)
+    const endY = this.values[next + 1]!
 
     if (this.band.axis === 0) {
-      const crossing = y + (endY - y) * ((value - x) / (endX - x))
+      this.fraction = (value - x) / (endX - x)
+
+      const crossing = y + (endY - y) * this.fraction
 
       this.out.add(value, this.band.isRounded ? Math.floor(crossing + 0.5) : crossing, KEEP)
     } else {
-      const crossing = x + (endX - x) * ((value - y) / (endY - y))
+      this.fraction = (value - y) / (endY - y)
+
+      const crossing = x + (endX - x) * this.fraction
 
       this.out.add(this.band.isRounded ? Math.floor(crossing + 0.5) : crossing, value, KEEP)
     }
