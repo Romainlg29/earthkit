@@ -45,7 +45,7 @@ Read `getting-started` first. The atmosphere is the library's own port of Brunet
 atmospheric scattering (2017). It provides three things:
 
 - a sun light (a `DirectionalLight`) that lights stock `MeshStandardNodeMaterial`s with attenuated
-  sunlight, sky irradiance as ambient, and the sky's reflection: below roughness 0.6 a surface mirrors the sky along
+  sunlight and sky irradiance (looked up per vertex: subdivide a mesh whose triangles are kilometres wide, or it loses a low sun's reddening between corners), and the sky's reflection: below roughness 0.6 a surface mirrors the sky along
   its reflected direction (a smooth sea turns blue overhead, pale towards the horizon, orange at sunset), fading to the
   even sky above. A draw whose roughness is 0.6 or more everywhere (the default terrain, roughness 1) skips that
   lookup; where glossy and matte pixels meet (a coast), the GPU pays for it on both. A material whose `roughnessNode` is

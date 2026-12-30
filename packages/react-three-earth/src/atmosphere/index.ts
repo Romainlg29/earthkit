@@ -84,6 +84,7 @@ export {
   getEllipsoidToAtmosphereRotation,
   type AtmosphereCameraNodes,
   type AerialPerspectiveNodes,
+  type IlluminanceFacingUpNodes,
   type SunAndSkyIlluminanceNodes,
   type SunAndSkyIlluminanceOptions,
 } from './AtmosphereContext.js'
