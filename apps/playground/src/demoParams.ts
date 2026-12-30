@@ -185,7 +185,7 @@ export const showGeoJson = params.has('geojson')
 // `?shapes=geojson` or `?shapes=table` (with `?fixtures&map=vector`) draws the same shapes from either kind of data.
 const requestedShapes = params.get('shapes')
 
-export const shapesFrom = requestedShapes === 'geojson' || requestedShapes === 'table' ? requestedShapes : null
+export const shapesFrom = requestedShapes === 'geojson' || requestedShapes === 'table' || requestedShapes === 'url' ? requestedShapes : null
 // `?heatmap` (with `?fixtures&map=vector`) adds two heatmap layers over GeoJSON points (src/heatmap/): one straddles a
 // tile edge, for the seam check, the other has a colour ramp of its own.
 export const showHeatmap = params.has('heatmap')
