@@ -380,6 +380,7 @@ export class Grass implements EarthPlugin {
     this.uniforms.origin.value.set(originColumn, originRow)
     this.uniforms.camera.value.set(view.east - east, view.north - north, Math.max(view.heightAboveGround, 0))
     ground.originFromCentre.value.set(east - ground.centre.x, north - ground.centre.y)
+    // The canvas's pixels, not the scene pass's: the blades' least width, and so the meadow's look, stays the same at any render scale.
     const height = Math.max(renderer.getDrawingBufferSize(drawingSize).y, 1)
 
     this.uniforms.pixel.value = 2 / (camera.projectionMatrix.elements[5]! * height)

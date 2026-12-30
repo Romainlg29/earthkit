@@ -1,15 +1,16 @@
-import type { Camera, Material, Object3D, RenderTarget } from 'three'
+import { EventDispatcher, type Camera, type Material, type Object3D, type RenderTarget } from 'three'
 import { renderOutput, select, uniform, vec4 } from 'three/tsl'
 import { RendererUtils, type Node, type PassNode, type RenderPipeline, type UniformNode } from 'three/webgpu'
 
 import { sortRenderPasses, type RegisteredRenderPass, type RenderPassInspection, type RenderPassResource } from '../plugins/renderPasses.js'
-import { TRANSLUCENT_RENDER_PASS, TranslucentPassNode, forgetTranslucentOnScreen } from './TranslucentPass.js'
+import { TRANSLUCENT_RENDER_PASS, forgetTranslucentOnScreen } from './TranslucentPass.js'
 import { AdaptiveResolutionScale } from './adaptiveResolutionScale.js'
 import type { Atmosphere } from './Atmosphere.js'
 import { backgroundCompilationsPending, compileInBackground, holdBackgroundCompilation, stopCompilingInBackground } from './backgroundCompilation.js'
 import type { Earth } from './Earth.js'
 import { PipelineBuild, type BuiltStep } from './renderPipelineBuild.js'
 import { createFxaaEntry, isCopyOf, PassPresenceNode, type ScalableTarget } from './renderPipelineNodes.js'
+import { RenderScaleTargets } from './renderPipelineScale.js'
 import { discardMultisampledColor } from './multisampledColor.js'
 import { afterRender, createCompiler, disposeAll, releaseFrameBufferTargets, type RendererState } from './renderPipelineSupport.js'
 
@@ -59,11 +60,18 @@ export interface EarthRenderPipelineOptions {
   dithering?: boolean
   /**
    * The share of the canvas's width and height the scene pass and the composite (aerial perspective, sky, the passes) are
-   * drawn at, FXAA scaling the picture up to the canvas: 0.7 draws half the pixels. `'auto'` steps through 1, 0.85, 0.7 and
-   * 0.6 while frames run under 50 per second, and back up once they keep up with the display (`AUTO_RESOLUTION_SCALES`).
-   * Changing it resizes render targets only, compiling nothing. See `currentResolutionScale`. Default: 1.
+   * drawn at, FXAA scaling the picture up: 0.7 draws half the pixels. `'auto'` steps through `AUTO_RESOLUTION_SCALES` while
+   * frames run under 50 per second, and back up once they keep up. A change resizes targets only, compiling nothing, and
+   * dispatches `'resolutionscalechange'`; a pass's `rtt(color)` follows it, one with a `resolutionScale` of its own keeps that.
+   * Without FXAA (`antialiasing: 'none'`, or no atmosphere) the output samples the smaller scene bilinearly. Default: 1.
    */
   resolutionScale?: EarthRenderPipelineResolutionScale
+}
+
+/** The events an `EarthRenderPipeline` dispatches (`addEventListener`). */
+export interface EarthRenderPipelineEventMap {
+  /** The share of the canvas the scene is drawn at (`currentResolutionScale`) changed: `'auto'` took a step, or `resolutionScale` was set. */
+  resolutionscalechange: { resolutionScale: number }
 }
 
 /** What the pipeline builds from: the scene pass's colour and depth, and its camera. */
@@ -89,6 +97,8 @@ export interface EarthRenderPipelineOutput {
 interface BuiltOutput extends EarthRenderPipelineOutput {
   /** What it was built from: a fallback only while the scene pass and camera are the same. */
   inputs: EarthRenderPipelineInputs
+  /** FXAA's input, the target the composite is drawn into, when the render scale sizes it. */
+  compositeTarget: ScalableTarget | null
   resources: RenderPassResource[]
   report: RenderPassInspection[]
   composite: Material | null
@@ -140,8 +150,26 @@ const COMPOSITE_COMPILATION_LIMIT_MILLISECONDS = 10_000
  *   renderPipeline.render()
  * })
  * ```
+ *
+ * With a scene pass of your own (`attachInputs`), follow `'auto'` through its event:
+ *
+ * ```ts
+ * import { EarthRenderPipeline } from '@earthkit/globe/rendering'
+ * import type { Earth } from '@earthkit/globe'
+ * import type { PerspectiveCamera } from 'three'
+ * import type { Node, PassNode, RenderPipeline } from 'three/webgpu'
+ *
+ * declare const earth: Earth
+ * declare const renderPipeline: RenderPipeline
+ * declare const myPass: PassNode
+ * declare const camera: PerspectiveCamera
+ *
+ * const earthPipeline = new EarthRenderPipeline(earth, { resolutionScale: 'auto' })
+ * earthPipeline.attachInputs(renderPipeline, { color: myPass.getTextureNode('output') as Node, depth: myPass.getTextureNode('depth') as Node, camera })
+ * earthPipeline.addEventListener('resolutionscalechange', ({ resolutionScale }) => myPass.setResolutionScale(resolutionScale))
+ * ```
  */
-export class EarthRenderPipeline {
+export class EarthRenderPipeline extends EventDispatcher<EarthRenderPipelineEventMap> {
   readonly earth: Earth
   protected _atmosphere: Atmosphere | null
   protected _antialiasing: EarthRenderPipelineAntialiasing
@@ -151,10 +179,8 @@ export class EarthRenderPipeline {
   protected adaptiveResolution = new AdaptiveResolutionScale()
   /** The scale the targets were last given. */
   protected appliedResolutionScale = 1
-  /** The scene pass `attach` was given, which the render scale sizes; null for `attachInputs`. */
-  protected scenePass: PassNode | null = null
-  /** FXAA's inputs: the composite's targets, which the render scale sizes with the scene pass. */
-  protected readonly compositeTargets = new WeakSet<object>()
+  /** What the render scale sizes: the scene pass `attach` was given, the composite's targets, the passes' copies. */
+  protected readonly scaled = new RenderScaleTargets()
   /** Stops following `renderPipeline.render()` (`afterFrame`); null while not followed. */
   protected stopFollowingFrames: (() => void) | null = null
   protected renderPipeline: RenderPipeline | null = null
@@ -164,9 +190,9 @@ export class EarthRenderPipeline {
   protected unsubscribe: (() => void) | null = null
   /** Set by the FXAA pass while a build runs: the composite material of that build. */
   protected buildingComposite: Material | null = null
-  protected readonly fxaaEntry = createFxaaEntry((material, target) => {
+  protected readonly fxaaEntry = createFxaaEntry((material, target, output) => {
     this.buildingComposite = material
-    this.compositeTargets.add(target)
+    this.scaled.addCompositeTarget(output, target)
   })
 
   /** The output the pipeline shows, while a newer one compiles (`rebuild`). */
@@ -193,6 +219,7 @@ export class EarthRenderPipeline {
   protected readonly passPresence = new WeakMap<RegisteredRenderPass, UniformNode<'float', number>>()
 
   constructor(earth: Earth, { atmosphere = null, antialiasing = 'fxaa', dithering = true, resolutionScale = 1 }: EarthRenderPipelineOptions = {}) {
+    super()
     this.earth = earth
     this._atmosphere = atmosphere
     this._antialiasing = antialiasing
@@ -293,7 +320,7 @@ export class EarthRenderPipeline {
 
   /**
    * Like `attach`, from colour and depth nodes of your own (a pass that is not three's `pass`). The render scale then sizes the
-   * composite only: give your pass `currentResolutionScale` (`setResolutionScale`) yourself.
+   * composite only: give your pass `currentResolutionScale` yourself, on each `'resolutionscalechange'` (see the class's example).
    */
   attachInputs(renderPipeline: RenderPipeline, inputs: EarthRenderPipelineInputs): void {
     this.attachTo(renderPipeline, inputs, null)
@@ -307,9 +334,7 @@ export class EarthRenderPipeline {
 
     this.renderPipeline = renderPipeline
     this.inputs = inputs
-    this.scenePass = scenePass
-    // At 1 the pass keeps the scale it has: an app that set its own keeps it.
-    if (this.appliedResolutionScale !== 1) scenePass?.setResolutionScale(this.appliedResolutionScale)
+    this.scaled.setScenePass(scenePass, this.appliedResolutionScale)
 
     releaseFrameBufferTargets(renderPipeline.renderer)
     this.rebuild()
@@ -332,9 +357,9 @@ export class EarthRenderPipeline {
     }
 
     this.stopFrames()
+    this.scaled.releaseScenePass()
     this.renderPipeline = null
     this.inputs = null
-    this.scenePass = null
     this.setReport([])
   }
 
@@ -448,23 +473,18 @@ export class EarthRenderPipeline {
     if (scale === this.appliedResolutionScale) return
 
     this.appliedResolutionScale = scale
-    this.scenePass?.setResolutionScale(scale)
+    this.scaled.scaleScenePass(scale)
     if (this.shown !== null) this.scaleTargets(this.shown, scale)
 
     if (this.pending !== null) this.scaleTargets(this.pending.output, scale)
 
     this.earth.requestFrame()
+    this.dispatchEvent({ type: 'resolutionscalechange', resolutionScale: scale })
   }
 
-  /** The composite's target and the translucent pass of `output`: drawn at the scene pass's size, they read it texel for texel. */
+  /** The targets of `output` drawn at the scene pass's size (`RenderScaleTargets.scaleOutput`). */
   protected scaleTargets(output: BuiltOutput, scale: number): void {
-    const resources = output.resources
-
-    for (let index = 0; index < resources.length; index++) {
-      const resource = resources[index]!
-
-      if (this.compositeTargets.has(resource) || resource instanceof TranslucentPassNode) (resource as unknown as ScalableTarget).setResolutionScale(scale)
-    }
+    this.scaled.scaleOutput(output.compositeTarget, output.resources, scale)
   }
 
   /** Shows `output`, freeing what the output shown before owned and `output` does not. */
@@ -596,7 +616,9 @@ export class EarthRenderPipeline {
     this.buildingComposite = null
     const drawn = atmosphere === null ? null : { aerialPerspectiveVolume: atmosphere.aerialPerspectiveVolume, lightShafts: atmosphere.lightShafts }
     const { resources, report, outputColorTransform } = build
-    const output = { outputNode: current, outputColorTransform, inputs: { color, depth, camera, scene }, resources, report, composite, atmosphere, drawn }
+    const compositeTarget = this.scaled.compositeTargetOf(build.steps.get(this.fxaaEntry)?.output)
+    const inputs = { color, depth, camera, scene }
+    const output = { outputNode: current, outputColorTransform, inputs, compositeTarget, resources, report, composite, atmosphere, drawn }
 
     if (this.appliedResolutionScale !== 1) this.scaleTargets(output, this.appliedResolutionScale)
 

@@ -116,12 +116,12 @@ export class AtmosphereLightNode extends AnalyticLightNode<AtmosphereLight> {
     const offsetWorld = cameraWorldMatrix.mul(vec4(positionView, 0)).xyz
     const positionKilometers = this.camera.positionKilometers.add(offsetWorld.div(LENGTH_UNIT_METERS)).toConst()
     // What depends on the point alone changes over kilometres: looked up per vertex, the sky tilted by the normal per pixel.
-    const { sun, moon, skyFacingUp, upAndAltitude } = getIlluminancePerVertex(context, positionKilometers, `${light.id}`)
-    const ambient = context.getSkyIlluminanceOnNormal(skyFacingUp, upAndAltitude.xyz.normalize(), normalWorld)
+    const { sun, moon, skyFacingUp, altitudeKilometers } = getIlluminancePerVertex(context, positionKilometers, `${light.id}`)
+    const ambient = context.getSkyIlluminanceOnNormal(skyFacingUp, context.ellipsoidNormal(positionKilometers), normalWorld)
     // What stands between the fragment and the sun (`earth.sunShadows`: clouds) dims the direct light only. Read from the
     // atmosphere's sun shadow map, the same in every lit shader whatever the shadows: registering one recompiles nothing.
     const direct = sun
-      .mul(context.sunShadowMap.transmittance(positionKilometers, upAndAltitude.w))
+      .mul(context.sunShadowMap.transmittance(positionKilometers, altitudeKilometers))
       .mul(context.objectShadows.transmittance(positionView, normalView))
 
     const lighting = builder.context as unknown as {
@@ -152,13 +152,16 @@ export class AtmosphereLightNode extends AnalyticLightNode<AtmosphereLight> {
   }
 }
 
-/** What `getIlluminancePerVertex` gives: `AtmosphereContext.getIlluminanceFacingUp`'s light, interpolated from the vertices. */
+/**
+ * What `getIlluminancePerVertex` gives: `AtmosphereContext.getIlluminanceFacingUp`'s light, interpolated from the vertices,
+ * in three of the shader's 15 or 16 interpolants. The ellipsoid's normal is recomputed per pixel (`ellipsoidNormal`).
+ */
 interface IlluminancePerVertex {
   sun: Node<'vec3'>
   moon: Node<'vec3'>
   skyFacingUp: Node<'vec3'>
-  /** The ellipsoid's normal (not unit once interpolated) and the altitude over the ground, kilometres. */
-  upAndAltitude: Node<'vec4'>
+  /** The altitude over the ground, kilometres, for the sun shadow map. */
+  altitudeKilometers: Node<'float'>
 }
 
 /** The least sunlight interpolated in log space: far under the faintest moonlight drawn, far above float32's smallest number. */
@@ -178,22 +181,21 @@ const LEAST_LOGARITHM_SUNLIGHT = 2 ** -60
 export const getIlluminancePerVertex = (context: AtmosphereContext, positionKilometers: Node<'vec3'>, key: string): IlluminancePerVertex => {
   const moon = varyingProperty('vec3', `v_atmosphereMoon${key}`)
   const skyFacingUp = varyingProperty('vec3', `v_atmosphereSky${key}`)
-  const upAndAltitude = varyingProperty('vec4', `v_atmosphereUp${key}`)
-  // The sun carries the other varyings: every lit shader reads it, so the function always reaches the vertex stage.
-  const logarithmSun = varying(
+  // The sun carries the other varyings: every lit shader reads it, so the function always reaches the vertex stage. The
+  // altitude rides in its fourth component: a varying takes a whole vec4 slot whatever its size.
+  const logarithmSunAndAltitude = varying(
     Fn(() => {
       const facingUp = context.getIlluminanceFacingUp(positionKilometers)
       const altitude = context.toAtmosphereFrame(positionKilometers).length().sub(context.model.bottomRadiusKilometers)
 
       moon.assign(facingUp.moon)
       skyFacingUp.assign(facingUp.skyFacingUp)
-      upAndAltitude.assign(vec4(facingUp.up, altitude))
 
-      return log2(max(facingUp.sun, LEAST_LOGARITHM_SUNLIGHT))
+      return vec4(log2(max(facingUp.sun, LEAST_LOGARITHM_SUNLIGHT)), altitude)
     })(),
-  ).setInterpolation(InterpolationSamplingType.PERSPECTIVE, InterpolationSamplingMode.CENTROID)
+  ).setInterpolation(InterpolationSamplingType.PERSPECTIVE, InterpolationSamplingMode.CENTROID) as unknown as Node<'vec4'>
 
-  return { sun: exp2(logarithmSun), moon, skyFacingUp, upAndAltitude } as unknown as IlluminancePerVertex
+  return { sun: exp2(logarithmSunAndAltitude.xyz), moon, skyFacingUp, altitudeKilometers: logarithmSunAndAltitude.w } as unknown as IlluminancePerVertex
 }
 
 /**

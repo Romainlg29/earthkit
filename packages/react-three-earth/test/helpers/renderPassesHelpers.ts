@@ -35,8 +35,15 @@ export const recordingPass = (
 export const fakeRenderPipeline = () =>
   ({ renderer: {}, outputNode: null as Node | null, outputColorTransform: true, needsUpdate: false }) as unknown as RenderPipeline & { outputNode: Node }
 
-export const fakeScenePass = (color: Node, depth: Node): PassNode =>
-  ({ getTextureNode: (name: string) => (name === 'output' ? color : depth), setResolutionScale: vi.fn() }) as unknown as PassNode
+export const fakeScenePass = (color: Node, depth: Node, ownScale = 1): PassNode => {
+  const state = { scale: ownScale }
+
+  return {
+    getTextureNode: (name: string) => (name === 'output' ? color : depth),
+    setResolutionScale: vi.fn((scale: number) => void (state.scale = scale)),
+    getResolutionScale: () => state.scale,
+  } as unknown as PassNode
+}
 
 export const fakeAtmosphere = () => {
   const output = vec4(1, 1, 1, 1) as unknown as Node

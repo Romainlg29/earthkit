@@ -111,8 +111,9 @@ export class EarthViewControls<Globe extends CameraController = GlobeController,
     // On the window, as the controllers follow a drag that leaves the element.
     window.addEventListener('pointermove', this.handlePointerMove)
     window.addEventListener('pointerup', this.handlePointerUp)
+    window.addEventListener('pointercancel', this.handlePointerUp)
     // Input moves the camera in the next frame, which `frameloop="demand"` draws only when asked for.
-    domElement.addEventListener('pointermove', this.handleInput, { passive: true })
+    domElement.addEventListener('pointermove', this.handleHover, { passive: true })
     domElement.addEventListener('wheel', this.handleInput, { capture: true, passive: true })
     domElement.addEventListener('keydown', this.handleInput, { capture: true })
     domElement.addEventListener('touchmove', this.handleInput, { capture: true, passive: true })
@@ -133,7 +134,8 @@ export class EarthViewControls<Globe extends CameraController = GlobeController,
       this.domElement.removeEventListener('pointerdown', this.handlePointerDown, { capture: true })
       window.removeEventListener('pointermove', this.handlePointerMove)
       window.removeEventListener('pointerup', this.handlePointerUp)
-      this.domElement.removeEventListener('pointermove', this.handleInput)
+      this.domElement.removeEventListener('pointermove', this.handleHover)
+      window.removeEventListener('pointercancel', this.handlePointerUp)
       this.domElement.removeEventListener('wheel', this.handleInput, { capture: true })
       this.domElement.removeEventListener('keydown', this.handleInput, { capture: true })
       this.domElement.removeEventListener('touchmove', this.handleInput, { capture: true })
@@ -171,6 +173,11 @@ export class EarthViewControls<Globe extends CameraController = GlobeController,
   /** Asks for a frame on input over the map, so the controllers move the camera with `frameloop="demand"` too. */
   protected readonly handleInput = (): void => {
     this.earth.requestFrame()
+  }
+
+  /** A move with a button held asks for a frame; a hover does not, so a still map under the pointer draws nothing. */
+  protected readonly handleHover = (event: { buttons: number }): void => {
+    if (event.buttons !== 0) this.earth.requestFrame()
   }
 
   /** A mouse or one-finger drag that pans the map ends a follow; a tap, a double tap, a zoom or a turn does not. */

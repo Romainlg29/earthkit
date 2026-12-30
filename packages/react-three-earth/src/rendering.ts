@@ -1,6 +1,7 @@
 export {
   EarthRenderPipeline,
   type EarthRenderPipelineAntialiasing,
+  type EarthRenderPipelineEventMap,
   type EarthRenderPipelineInputs,
   type EarthRenderPipelineOptions,
   type EarthRenderPipelineOutput,

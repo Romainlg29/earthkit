@@ -1467,6 +1467,9 @@ Traps met on the way:
   base-2 logarithm (floored at 2⁻⁶⁰, far under the moonlight), which brought that to the noise.
 - Extrapolated past a silhouette (MSAA shades edge pixels at their centre), the logarithm's exponential flared: the sun's
   varying is sampled at the centroid.
+- Every lit shader pays the interpolants: WebGPU guarantees 16 vec4 between the stages, WebGL 2 15, and a vec3 takes a whole
+  one. The light uses three: the sun's logarithm with the altitude in its fourth component, the sky facing up, the moonlight.
+  The ellipsoid's normal is recomputed per pixel from the position (one multiply and a normalize), not interpolated.
 
 Measured on SwiftShader at 640 × 400 (`gpuprof.cjs`, before and after alternated three times on a shared, loaded machine), the
 scene pass did not change beyond the noise: `?example=terrain` (fixture terrain, 15:00) 590 → 546 ms on average, but the
@@ -3011,8 +3014,15 @@ under 0.7 ms, JavaScript no bottleneck. So a saving counts when it is per pixel.
 8-bit `rtt`) and the translucent pass alike, so the composite reads scene colour and depth texel for texel (the sky or ground
 decision per pixel is unchanged, only coarser) and FXAA, sampling its input by UV with its input's texel size, scales the
 picture up to the canvas. Without FXAA (`antialiasing: 'none'`, or no atmosphere) the output samples the smaller scene colour
-bilinearly and its depth nearest. Passes' own targets (clouds, bloom) keep their sizes, set from the canvas. A new scale is set
-on those nodes, which resize their targets on their next draw: no node graph changes, so no shader compiles.
+bilinearly and its depth nearest. Targets that passes before FXAA size from the canvas at full resolution (`rtt(color)`:
+`Bloom`'s and `LensDroplets`' copies of the stage, read by UV) follow the scale too, else the composite would draw at full size
+into them; FXAA's input is then the scaled target, also when a pass hands FXAA a texture of its own. A target at a scale of its
+own (the clouds' `rtt`s, their temporal history) keeps it, set from the canvas. A new scale is set on those nodes, which resize
+their targets on their next draw: no node graph changes, so no shader compiles. Sizes in pixels follow the target drawn into
+(`screenSize`): the stars' and the Moon's edge, the lightning bolt's least width. What should look the same at any scale reads
+the canvas: the pivot marker's size, the grass blades' least width, the labels and lines in CSS pixels. The scene pass's own
+scale is kept and given back on `detach` and when the pass is replaced; `'resolutionscalechange'` tells an app with its own
+pass (`attachInputs`) when to set it.
 
 `'auto'` (`AdaptiveResolutionScale`) follows the clouds' `AdaptiveCloudQuality`, simplified: it measures only frames the frame
 before asked for (`earth.frameIntervalSeconds`, NaN after a frame that asked for none, so a pause between two drags is no

@@ -23,10 +23,10 @@ describe('AtmosphereLight, per vertex', () => {
     )
     const perVertex = generateFragmentShader(
       Fn(() => {
-        const { sun, moon, skyFacingUp, upAndAltitude } = getIlluminancePerVertex(context, positionKilometers, 'test')
-        const sky = context.getSkyIlluminanceOnNormal(skyFacingUp, upAndAltitude.xyz.normalize(), normal)
+        const { sun, moon, skyFacingUp, altitudeKilometers } = getIlluminancePerVertex(context, positionKilometers, 'test')
+        const sky = context.getSkyIlluminanceOnNormal(skyFacingUp, context.ellipsoidNormal(positionKilometers), normal)
 
-        return vec4(sun.add(sky).add(moon).mul(upAndAltitude.w), 1)
+        return vec4(sun.add(sky).add(moon).mul(altitudeKilometers), 1)
       })(),
     )
 
@@ -34,5 +34,6 @@ describe('AtmosphereLight, per vertex', () => {
     expect(lookups(perVertex)).toBe(0)
     expect(perVertex).toContain('v_atmosphereSkytest')
     expect(perVertex).toContain('exp2')
+    expect(perVertex).not.toContain('v_atmosphereUp')
   })
 })

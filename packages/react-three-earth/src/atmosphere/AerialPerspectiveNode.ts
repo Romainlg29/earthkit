@@ -1,4 +1,4 @@
-import { Vector2, type Camera, type PerspectiveCamera, type Vector3 } from 'three'
+import { type Camera, type PerspectiveCamera, type Vector3 } from 'three'
 import {
   select,
   float,
@@ -11,6 +11,7 @@ import {
   luminance as relativeLuminance,
   mix,
   min,
+  screenSize,
   smoothstep,
   uniform,
   uv,
@@ -35,8 +36,6 @@ import { AERIAL_PERSPECTIVE_VOLUME_RANGE_KILOMETERS, type AerialPerspectiveVolum
 import { LENGTH_UNIT_METERS, type AtmosphereModel } from './AtmosphereModel.js'
 import { getHazeLitShare } from './lightShafts.js'
 import { removeRefraction } from './refraction.js'
-
-const drawingBufferScratch = /*#__PURE__*/ new Vector2()
 
 /**
  * The exponents α of the sun's limb darkening, I(μ) = μ^α, at the channels' wavelengths: Hestroffer and Magnan's fit
@@ -191,12 +190,10 @@ export class AerialPerspectiveNode extends Node {
 
     const { model, textures, sunDirection, texturesReady, opacity } = this.context
     const screenCamera = createScreenCameraNodes(camera)
-    // The angle one pixel covers at the centre of the view, for the Moon's edge and the stars' size.
-    const pixelAngle = uniform(1e-3).onRenderUpdate(({ renderer }) => {
-      const height = renderer?.getDrawingBufferSize(drawingBufferScratch).height ?? 1
-
-      return (2 * Math.tan((camera.fov * Math.PI) / 180 / 2)) / Math.max(height, 1) / camera.zoom
-    })
+    // The angle one pixel covers at the centre of the view, for the Moon's edge and the stars' size: a pixel of the target
+    // drawn into (`screenSize`), which the render scale makes smaller than the canvas.
+    const viewHeightAngle = uniform(1e-3).onRenderUpdate(() => (2 * Math.tan((camera.fov * Math.PI) / 180 / 2)) / camera.zoom)
+    const pixelAngle = viewHeightAngle.div(max(screenSize.y, 1))
 
     this.context.prepare(renderer)
     const cameraNodes = this.context.createCameraNodes(camera)

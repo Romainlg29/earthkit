@@ -117,12 +117,14 @@ shader. The console tells of each step. Clouds keep their own `quality: 'auto'` 
 import { Atmosphere, Earth, RenderPipeline, useEarthRenderPipeline } from '@earthkit/globe/react'
 import { useEffect } from 'react'
 
-// Inside <RenderPipeline>: hands the scale drawn now to a panel outside the canvas, twice a second.
+// Inside <RenderPipeline>: hands the scale drawn now to a panel outside the canvas, each time it changes.
 function RenderScale({ onScale }: { onScale: (scale: number) => void }) {
   const pipeline = useEarthRenderPipeline()
   useEffect(() => {
-    const timer = setInterval(() => onScale(pipeline.currentResolutionScale), 500)
-    return () => clearInterval(timer)
+    const listener = ({ resolutionScale }: { resolutionScale: number }) => onScale(resolutionScale)
+    onScale(pipeline.currentResolutionScale)
+    pipeline.addEventListener('resolutionscalechange', listener)
+    return () => pipeline.removeEventListener('resolutionscalechange', listener)
   }, [pipeline, onScale])
   return null
 }
@@ -137,8 +139,10 @@ export const Map = ({ onScale }: { onScale: (scale: number) => void }) => (
 )
 ```
 
-With `attachInputs` (a scene pass of your own) the scale sizes the composite only: give your pass
-`pipeline.currentResolutionScale` with `setResolutionScale`. Text in draped imagery softens below 0.85; compare before you fix a lower number.
+With `attachInputs` (a scene pass of your own) the scale sizes the composite only: on each `'resolutionscalechange'`, give
+your pass the event's `resolutionScale` with `setResolutionScale`. A pass's own `rtt(color)` before FXAA follows the scale; one
+made with a `resolutionScale` of its own keeps it. Without FXAA (`antialiasing="none"`, or no `<Atmosphere>`) the canvas
+samples the smaller scene bilinearly. Text in draped imagery softens below 0.85; compare before you fix a lower number.
 
 ### Show frame rate and frame times
 
