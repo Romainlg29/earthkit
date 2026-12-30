@@ -249,11 +249,15 @@ const shapeShots = async (from, label, camera) => {
 
     return png
   }
+  // A table is built in its worker first
+
+  await page.waitForFunction(() => window.editShapes !== undefined, null, { timeout: 60_000 })
   const png = await shot(label)
+  const builtInWorker = await page.evaluate(() => window.shapeTablesBuiltInWorker ?? 0)
 
   await geoJsonProbe(page, from).change(() => window.editShapes())
 
-  return { page, png, edited: await shot(`${label}-edited`), errors }
+  return { page, png, edited: await shot(`${label}-edited`), builtInWorker, errors }
 }
 
 /** The same shapes from GeoJSON and from a `ShapeTable` (`?shapes=`) give the same picture, far and close, edited too. */
@@ -267,6 +271,7 @@ export const shapeTables = async () => {
 
     result[label] = {
       ...(await analyse(table.page, table.png, SHAPE_PIXELS)),
+      builtInWorker: table.builtInWorker,
       differentShare: await compare(objects.png, table.png),
       editedShare: await compare(table.png, table.edited),
       editedDifferentShare: await compare(objects.edited, table.edited),

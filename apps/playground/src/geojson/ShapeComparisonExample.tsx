@@ -1,8 +1,8 @@
 import type { Feature, FeatureCollection, Geometry, Position } from 'geojson'
 import { GeoJsonSource, StyleLayer } from '@earthkit/globe/react'
 import type { GeoJsonSource as GeoJsonSourceObject, GeoJsonSourceDiff } from '@earthkit/globe/vector'
-import { ShapeTable } from '@earthkit/globe/vector'
-import { useEffect } from 'react'
+import { buildShapeTable, createShapeTableWorker, type ShapeTable } from '@earthkit/globe/vector'
+import { useEffect, useState } from 'react'
 
 const ring = (west: number, south: number, east: number, north: number): Position[] => [
   [west, south],
@@ -82,13 +82,31 @@ const route: FeatureCollection = {
   ],
 }
 
-const data = {
-  geojson: { shapes, points, route },
-  table: { shapes: ShapeTable.fromGeoJson(shapes), points: ShapeTable.fromGeoJson(points), route: ShapeTable.fromGeoJson(route) },
+const geojson = { shapes, points, route }
+
+/** Tables the shape table worker built, counted for the check: a build on the main thread adds nothing. */
+let builtInWorker = 0
+
+const createCountedWorker = (): Worker => {
+  const worker = createShapeTableWorker()
+
+  worker.addEventListener('message', ({ data }: MessageEvent<{ table?: object }>) => {
+    if (data.table !== undefined) Object.assign(window, { shapeTablesBuiltInWorker: ++builtInWorker })
+  })
+
+  return worker
+}
+
+/** Each set as a table, built from its file's text as an app would build a fetched one. */
+const buildTables = async (): Promise<Record<keyof typeof geojson, ShapeTable>> => {
+  const build = (set: FeatureCollection) => buildShapeTable(new Blob([JSON.stringify(set)]), { createWorker: createCountedWorker })
+  const [shapesTable, pointsTable, routeTable] = await Promise.all([build(shapes), build(points), build(route)])
+
+  return { shapes: shapesTable, points: pointsTable, route: routeTable }
 }
 
 /** An edit of each source: a shape added near each view, a road removed, a station and a route moved, points removed. */
-const edits: Record<keyof typeof data.geojson, GeoJsonSourceDiff> = {
+const edits: Record<keyof typeof geojson, GeoJsonSourceDiff> = {
   shapes: {
     remove: [3],
     add: [
@@ -138,14 +156,22 @@ const editShapes = (): void => {
  * `?shapes=geojson` or `?shapes=table` (with `?fixtures&map=vector`): the same shapes from GeoJSON objects or from a
  * `ShapeTable`. The browser check compares the two pictures.
  */
-export const ShapeComparisonExample = ({ from }: { from: keyof typeof data }) => {
+export const ShapeComparisonExample = ({ from }: { from: 'geojson' | 'table' }) => {
+  const [data, setData] = useState<Record<keyof typeof geojson, FeatureCollection | ShapeTable> | null>(from === 'geojson' ? geojson : null)
+
   useEffect(() => {
-    Object.assign(window, { editShapes })
-  }, [])
+    if (from === 'table') void buildTables().then(setData)
+  }, [from])
+
+  useEffect(() => {
+    if (data !== null) Object.assign(window, { editShapes })
+  }, [data])
+
+  if (data === null) return null
 
   return (
     <>
-      <GeoJsonSource ref={keep('shapes')} id="shapes" data={data[from].shapes} filter={['!=', ['get', 'kind'], 'hidden']}>
+      <GeoJsonSource ref={keep('shapes')} id="shapes" data={data.shapes} filter={['!=', ['get', 'kind'], 'hidden']}>
         <StyleLayer id="shape-fill" type="fill" filter={['==', ['get', 'kind'], 'area']} paint={{ 'fill-color': '#d020d0', 'fill-opacity': 0.85 }} />
         <StyleLayer id="shape-outline" type="line" filter={['==', ['get', 'kind'], 'strip']} paint={{ 'line-width': 3, 'line-color': '#ff0000' }} />
         <StyleLayer id="shape-road" type="line" filter={['==', ['get', 'kind'], 'road']} paint={{ 'line-width': ['get', 'width'], 'line-color': '#00e0ff' }} />
@@ -153,7 +179,7 @@ export const ShapeComparisonExample = ({ from }: { from: keyof typeof data }) =>
         {/* The source filter leaves these out: nothing yellow may show */}
         <StyleLayer id="shape-hidden" type="fill" filter={['==', ['get', 'kind'], 'hidden']} paint={{ 'fill-color': '#ffff00' }} />
       </GeoJsonSource>
-      <GeoJsonSource ref={keep('route')} id="route" data={data[from].route} lineMetrics>
+      <GeoJsonSource ref={keep('route')} id="route" data={data.route} lineMetrics>
         {/* Yellow would show where the gradient is not applied */}
         <StyleLayer
           id="shape-route"
@@ -161,7 +187,7 @@ export const ShapeComparisonExample = ({ from }: { from: keyof typeof data }) =>
           paint={{ 'line-width': 5, 'line-color': '#ffff00', 'line-gradient': ['interpolate', ['linear'], ['line-progress'], 0, '#000000', 1, '#0000ff'] }}
         />
       </GeoJsonSource>
-      <GeoJsonSource ref={keep('points')} id="points" data={data[from].points} cluster>
+      <GeoJsonSource ref={keep('points')} id="points" data={data.points} cluster>
         <StyleLayer
           id="shape-clusters"
           type="circle"

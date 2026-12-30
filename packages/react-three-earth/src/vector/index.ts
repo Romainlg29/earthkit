@@ -28,6 +28,8 @@ export type {
 } from './styleTypes.js'
 export { GeoJsonSource, type GeoJsonSourceOptions } from './GeoJsonSource.js'
 export { ShapeTable, type ShapePrecision, type ShapeTableOptions, type ShapeTableTransferable } from './ShapeTable.js'
+export { buildShapeTable, createShapeTableWorker, type ShapeTableBuildOptions } from './shapes/buildShapeTable.js'
+export type { ShapeTableSource } from './shapes/parseShapeTable.js'
 export { createFeatureFilter, type FeatureFilterTest, type FilterableFeature } from '../core/featureFilter.js'
 export type { GeoJsonFeatureId, GeoJsonFeatureUpdate, GeoJsonSourceDiff } from './worker/geoJsonData.js'
 export { featureKey, type FeatureIdentifier } from './worker/featureState.js'

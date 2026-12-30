@@ -1,6 +1,6 @@
 import { defineConfig } from 'tsdown'
 
-/** Points `createVectorTileWorker`, `createRasterDemWorker`, `createSplatWorker` and `createTileSplitWorker` at the bundled workers instead of their TypeScript sources. */
+/** Points `createVectorTileWorker`, `createRasterDemWorker`, `createSplatWorker`, `createTileSplitWorker` and `createShapeTableWorker` at the bundled workers instead of their TypeScript sources. */
 const workerUrl = {
   name: 'react-three-earth:vector-worker-url',
   transform(code: string, id: string) {
@@ -18,6 +18,10 @@ const workerUrl = {
 
     if (id.endsWith('SplatDecoder.ts')) {
       return code.replace("new URL('./splatWorker.ts', import.meta.url)", "new URL('./splat-worker.js', import.meta.url)")
+    }
+
+    if (id.endsWith('buildShapeTable.ts')) {
+      return code.replace("new URL('./shapeTableWorker.ts', import.meta.url)", "new URL('./shape-table-worker.js', import.meta.url)")
     }
 
     return null
@@ -41,6 +45,7 @@ export default defineConfig({
     'terrain-worker': 'src/tiles/dem/rasterDemWorker.ts',
     'splat-worker': 'src/core/tileset/splatWorker.ts',
     'split-worker': 'src/tiles/imagery/tileSplitWorker.ts',
+    'shape-table-worker': 'src/vector/shapes/shapeTableWorker.ts',
   },
   format: 'esm',
   target: 'es2024',

@@ -29,6 +29,7 @@ export const EXPECTATIONS = {
     ],
     ['the clusters draw (blue), far and close', result.overview.blueShare > 0.0005 && result.close.blueShare > 0.0005],
     ['both pictures match the GeoJSON ones (under 0.01 % of pixels differ)', result.overview.differentShare < 0.0001 && result.close.differentShare < 0.0001],
+    ['the three tables were built in the shape table worker', result.overview.builtInWorker === 3 && result.close.builtInWorker === 3],
     ['updateData redraws both', result.overview.editedShare > 0.001 && result.close.editedShare > 0.001],
     ['the edited pictures match the GeoJSON ones', result.overview.editedDifferentShare < 0.0001 && result.close.editedDifferentShare < 0.0001],
   ],
