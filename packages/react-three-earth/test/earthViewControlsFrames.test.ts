@@ -43,7 +43,8 @@ describe('EarthViewControls frame requests', () => {
 
     window.dispatchEvent(new PointerEvent('pointermove', { clientX: 600, clientY: 10, buttons: 0 }))
     window.dispatchEvent(new PointerEvent('pointermove', { clientX: 610, clientY: 10, buttons: 1 }))
-    expect(requests()).toBe(afterSecondPress)
+    // One frame on that release, to tell whether the camera stopped (`moveend`).
+    expect(requests()).toBe(afterSecondPress + 1)
 
     element.dispatchEvent(new WheelEvent('wheel', { deltaY: 100, bubbles: true }))
     element.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }))

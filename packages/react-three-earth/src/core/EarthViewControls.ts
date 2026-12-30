@@ -142,7 +142,7 @@ export class EarthViewControls<Globe extends CameraController = GlobeController,
     }
 
     this.pressPosition = null
-    this.pointerPressed = false
+    this.setPointerPressed(false)
     this.touchGestures.detach()
     // In the reverse order of `attach`, so the element's own `touch-action` is the one put back last.
     this.flatMap.detach()
@@ -166,7 +166,7 @@ export class EarthViewControls<Globe extends CameraController = GlobeController,
 
   protected readonly handlePointerDown = (event: { clientX: number; clientY: number }): void => {
     this.pressPosition = { xPixels: event.clientX, yPixels: event.clientY }
-    this.pointerPressed = true
+    this.setPointerPressed(true)
     this.earth.requestFrame()
   }
 
@@ -185,7 +185,7 @@ export class EarthViewControls<Globe extends CameraController = GlobeController,
     const press = this.pressPosition
 
     // A drag that left the element still moves the camera; a release outside it (no pointerup here) ends the press.
-    if (event.buttons === 0) this.pointerPressed = false
+    if (event.buttons === 0) this.releasePointer()
     else if (this.pointerPressed) this.earth.requestFrame()
 
     if (press === null || this.earth.camera.trackingMode !== 'follow') return
@@ -199,10 +199,20 @@ export class EarthViewControls<Globe extends CameraController = GlobeController,
   }
 
   protected readonly handlePointerUp = (): void => {
+    this.releasePointer()
+    this.pressPosition = null
+  }
+
+  /** Ends the press, with a frame that tells whether the camera stopped (`moveend`). */
+  protected releasePointer(): void {
     if (this.pointerPressed) this.earth.requestFrame()
 
-    this.pointerPressed = false
-    this.pressPosition = null
+    this.setPointerPressed(false)
+  }
+
+  protected setPointerPressed(pressed: boolean): void {
+    this.pointerPressed = pressed
+    this.earth.camera.pressHeld = pressed
   }
 
   /**

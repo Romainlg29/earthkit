@@ -23,6 +23,18 @@ describe('zoom, rotate and pitch events', () => {
     expect(tracker.update({ cameraMoved: false, busy: false })).toEqual(['pitchend', 'moveend', 'load', 'idle'])
   })
 
+  it('end a move once, when the press is released, not at each pause of the drag', () => {
+    const tracker = new EarthEventTracker()
+
+    tracker.update({ cameraMoved: false, busy: false })
+    expect(tracker.update({ cameraMoved: true, busy: false, pressHeld: true })).toEqual(['movestart', 'move'])
+    expect(tracker.update({ cameraMoved: false, busy: false, pressHeld: true })).toEqual([])
+    expect(tracker.update({ cameraMoved: true, busy: false, pressHeld: true })).toEqual(['move'])
+    expect(tracker.update({ cameraMoved: false, busy: false, pressHeld: false })).toEqual(['moveend', 'idle'])
+    // A press on a still map holds nothing back.
+    expect(tracker.update({ cameraMoved: false, busy: false, pressHeld: true })).toEqual([])
+  })
+
   it('treat a heading across ±180 as a small turn', () => {
     const tracker = new EarthEventTracker()
 
