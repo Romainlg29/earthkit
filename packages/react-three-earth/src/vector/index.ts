@@ -27,6 +27,7 @@ export type {
   VectorSourceSpecification,
 } from './styleTypes.js'
 export { GeoJsonSource, type GeoJsonSourceOptions } from './GeoJsonSource.js'
+export { ShapeTable, type ShapePrecision, type ShapeTableOptions, type ShapeTableTransferable } from './ShapeTable.js'
 export { createFeatureFilter, type FeatureFilterTest, type FilterableFeature } from '../core/featureFilter.js'
 export type { GeoJsonFeatureId, GeoJsonFeatureUpdate, GeoJsonSourceDiff } from './worker/geoJsonData.js'
 export { featureKey, type FeatureIdentifier } from './worker/featureState.js'
