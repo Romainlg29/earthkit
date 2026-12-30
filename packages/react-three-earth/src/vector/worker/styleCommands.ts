@@ -5,7 +5,7 @@ import type { StyleState } from './styleState.js'
 import type { RawTileCache } from './rawTileCache.js'
 import { applyStyleCommand, type StyleDocument } from './styleDocument.js'
 import { compileStyleLayer, type CompiledStyleLayer, type StyleLayerSpecification } from './styleLayers.js'
-import { adoptFoldedTable, type StyleSources } from './styleSources.js'
+import { adoptTable, type StyleSources } from './styleSources.js'
 import type { SourceArea, StyleCommand } from './types.js'
 
 /** What one `applyCommands` call gathers while it applies its commands in order. */
@@ -98,18 +98,21 @@ const forgetSource = ({ style, rawTiles }: CommandContext, sourceId: string, bat
 
 type GeoJsonCommand = Extract<StyleCommand, { command: 'setGeoJSONSourceData' | 'updateGeoJSONSourceData' | 'setGeoJSONSourceHiddenFeatures' }>
 
-/** `adoptFoldedTable` once an update has applied, unless a later one changed the data meanwhile (it adopts itself). */
-const keepOneTable = (document: StyleDocument, sourceId: string, provider: GeoJsonTileSource): (() => void) | null => {
+/**
+ * `adoptTable` once new data or an update has applied, unless a later one changed the data meanwhile (it adopts itself)
+ * or another provider took the source over (its load would take the adopted table for a removal).
+ */
+const keepOneTable = ({ document, fetchers }: StyleState, sourceId: string, provider: GeoJsonTileSource): (() => void) => {
   const data = (document.sources[sourceId] as { data?: unknown } | undefined)?.data
 
-  if (!(data instanceof EditedTable)) return null
-
-  const { revision } = data
+  // Edits change an `EditedTable` in place; any other data is replaced
+  const revisionOf = () => (data instanceof EditedTable ? data.revision : 0)
+  const revision = revisionOf()
 
   return () => {
     const current = (document.sources[sourceId] as { data?: unknown } | undefined)?.data
 
-    if (current === data && data.revision === revision) adoptFoldedTable(document, sourceId, provider)
+    if (fetchers.get(sourceId) === provider && current === data && revisionOf() === revision) adoptTable(document, sourceId, provider)
   }
 }
 
@@ -122,7 +125,7 @@ const changeGeoJson = ({ style, rawTiles }: CommandContext, command: GeoJsonComm
   if (!(provider instanceof GeoJsonTileSource)) return
 
   rawTiles.dropSource(sourceId)
-  const settle = command.command === 'updateGeoJSONSourceData' ? keepOneTable(style.document, sourceId, provider) : null
+  const settle = command.command === 'setGeoJSONSourceHiddenFeatures' ? null : keepOneTable(style, sourceId, provider)
   const change =
     command.command === 'setGeoJSONSourceData'
       ? provider.setData(command.args[1])

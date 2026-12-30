@@ -1,4 +1,6 @@
 import { EditedTable } from '../shapes/editedTable.js'
+import { isPosted } from '../shapes/sourceData.js'
+import { ShapeTable } from '../ShapeTable.js'
 import { createGeoJsonTileProvider, GeoJsonTileSource } from './geoJsonSource.js'
 import type { StyleDocument } from './styleDocument.js'
 import type { StyleState } from './styleState.js'
@@ -6,19 +8,22 @@ import { requiredSourceType } from '../raster/rasterLayers.js'
 import { createRasterTileProvider, createVectorTileProvider, type TileSourceSpecification, type VectorTileProviderFactory } from './tileProviders.js'
 import type { ResourceFetch } from './tileSources.js'
 
+/** Whether a source's `data` is GeoJSON objects: not a URL, nor a table in any form. */
+const isObjects = (data: unknown): boolean => typeof data === 'object' && data !== null && !(data instanceof ShapeTable) && !isPosted(data)
+
 /**
- * Once a source has folded an edited table, its document takes the new table (with the changes since) in place of the
- * old one and its changes, so the worker does not keep both.
+ * Once a source has made its own table, from GeoJSON objects or by folding an edited one, its document takes that table
+ * (with the changes since) in place of what it was made from, so the worker does not keep both.
  */
-export const adoptFoldedTable = (document: StyleDocument, sourceId: string, provider: GeoJsonTileSource): void => {
+export const adoptTable = (document: StyleDocument, sourceId: string, provider: GeoJsonTileSource): void => {
   const source = document.sources[sourceId] as { data?: unknown } | undefined
   const data = source?.data
 
-  if (!(data instanceof EditedTable)) return
+  if (!isObjects(data)) return
 
-  const folded = provider.wholeTable ?? provider.editsSince(data.table)
+  const table = provider.wholeTable ?? provider.editsSince(data instanceof EditedTable ? data.table : null)
 
-  if (folded !== null) document.sources[sourceId] = { ...source, data: folded } as never
+  if (table !== null) document.sources[sourceId] = { ...source, data: table } as never
 }
 
 /**
@@ -108,7 +113,7 @@ export class StyleSources {
       if (document.sources[id] !== source) return // removed or replaced meanwhile
 
       fetchers.set(id, fetcher)
-      if (fetcher instanceof GeoJsonTileSource) adoptFoldedTable(document, id, fetcher)
+      if (fetcher instanceof GeoJsonTileSource) adoptTable(document, id, fetcher)
     } catch (error) {
       this.failedSources.add(source)
       const message = `MapStyleSource: source "${id}" is unavailable, its layers are skipped. ${(error as Error).message}`

@@ -22,19 +22,18 @@ import {
 import {
   answerClusterQuery,
   boxOf,
-  checkPrecision,
   clusterablePoints,
   clusterGeoJson,
   clusterSettingsOf,
   compileClusterProperties,
   compileFilter,
   cutGeoJson,
-  fetchGeoJson,
   GEOJSON_LAYER,
   GeoJsonTile,
   joinTiles,
+  checkPrecision,
+  readData,
   resolveOptions,
-  tableOrData,
   UNITS_PER_PIXEL,
   type GeoJsonSourceSpecification,
   type ResolvedOptions,
@@ -88,7 +87,7 @@ export class GeoJsonTileSource implements VectorTileProvider {
   /** Settles once every `setData` and `updateData` call so far has applied (or failed). */
   ready: Promise<void> = Promise.resolve()
   protected readonly options: ResolvedOptions
-  /** Data given as a `ShapeTable` or fetched from a URL, cut or clustered from its arrays (`features` and `base` stay empty then). */
+  /** Data given as a `ShapeTable`, fetched from a URL or of many features, cut or clustered from its arrays (`features` and `base` stay empty then). */
   protected table: TableSource | TableClusters | null = null
   /** The table with the `updateData` changes since it was last cut; null without any. */
   protected edits: EditedTable | null = null
@@ -124,6 +123,7 @@ export class GeoJsonTileSource implements VectorTileProvider {
     source: GeoJsonSourceSpecification,
     protected readonly context: FetcherContext,
   ) {
+    checkPrecision(source.precision, sourceId)
     this.options = resolveOptions(source)
     this.maximumZoom = this.options.maximumZoom
     if (typeof source.attribution === 'string') this.attribution = source.attribution
@@ -159,10 +159,7 @@ export class GeoJsonTileSource implements VectorTileProvider {
    */
   setData(data: GeoJSON | string | ShapeTable): Promise<GeoJsonDataChange> {
     return this.enqueue(async () => {
-      if (typeof data === 'string') checkPrecision(this.options.precision, this.sourceId)
-
-      // A URL's data is a table from here on: the objects are garbage once it is built
-      const loaded = typeof data === 'string' ? tableOrData(await fetchGeoJson(data, this.context), this.options.precision) : data
+      const loaded = await readData(data, this.options.precision, this.context)
       const before = this.dataRectangles()
 
       this.load(loaded)
@@ -186,8 +183,8 @@ export class GeoJsonTileSource implements VectorTileProvider {
     return this.edits === null ? (this.table?.table ?? null) : null
   }
 
-  /** A copy of the changes held, when they are over another table than `table`: the data was folded since. */
-  editsSince(table: ShapeTable): EditedTable | null {
+  /** A copy of the changes held, when they are over another table than `table`: one this source made since. */
+  editsSince(table: ShapeTable | null): EditedTable | null {
     return this.edits !== null && this.edits.table !== table ? this.edits.fork() : null
   }
 

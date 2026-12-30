@@ -17,7 +17,8 @@ export interface GeoJsonSourceOptions {
   id: string
   /**
    * GeoJSON (a FeatureCollection, a Feature or a geometry), a URL answering GeoJSON (the app's URL), or a `ShapeTable`,
-   * which takes much less memory and is cut into tiles from its arrays. The worker keeps a URL's data as one.
+   * which takes much less memory and is cut into tiles from its arrays. The worker keeps a URL's data as one, and so
+   * objects of 1,000 features or more with few properties each.
    */
   data: GeoJSON | string | ShapeTable
   /** Deepest zoom tiles are cut at; deeper zooms draw from it. Default: 18. */
@@ -50,8 +51,8 @@ export interface GeoJsonSourceOptions {
   /** A MapLibre filter expression: only matching features are tiled. */
   filter?: StyleFilter
   /**
-   * For `data` given as a URL, which the worker keeps as a `ShapeTable`: `'centimeter'` (the default) is within 1 cm,
-   * `'full'` keeps every digit and takes more memory. A `ShapeTable` passed as `data` has its own.
+   * For `data` the worker keeps as a `ShapeTable` (a URL, or objects of 1,000 features or more): `'centimeter'` (the
+   * default) is within 1 cm, `'full'` keeps every digit and takes more memory. A `ShapeTable` passed as `data` has its own.
    */
   precision?: ShapePrecision
 }
