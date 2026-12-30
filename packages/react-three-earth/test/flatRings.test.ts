@@ -3,7 +3,7 @@ import { classifyRings } from '@maplibre/maplibre-gl-style-spec'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { ShapeTable } from '../src/vector/index.js'
-import { isFlat, pointsOf, type FlatRings } from '../src/vector/worker/flatRings.js'
+import { isFlat, pointsOf, RingMover, type FlatRings } from '../src/vector/worker/flatRings.js'
 import { MapStyleProcessor } from '../src/vector/worker/MapStyleProcessor.js'
 import { ShapeBuilder, type LineStyle } from '../src/vector/worker/ShapeBuilder.js'
 import { ShapeLayers } from '../src/vector/worker/shapeLayers.js'
@@ -166,6 +166,7 @@ const drawLayer = async (holes: number, layer: { type: string; paint: Record<str
         geometry: { type: 'Polygon', coordinates: sieve(1).map(ring => ring.map(([x, y]) => [x! - 90, y!])) },
       },
       { type: 'Feature', id: 3, properties: { kind: 'a' }, geometry: { type: 'LineString', coordinates: sieve(0)[0]! } },
+      { type: 'Feature', id: 4, properties: { kind: 'b', rank: 3 }, geometry: { type: 'MultiPoint', coordinates: sieve(0)[0]!.slice(0, 4) } },
     ],
   })
   const style = {
@@ -265,7 +266,63 @@ describe('line layers of table tiles', () => {
   })
 })
 
+const CIRCLE = { 'circle-color': LINE['line-color'], 'circle-radius': 5 }
+
+describe('circle layers of table tiles', () => {
+  it.each<[string, Record<string, unknown>, Record<string, unknown>?]>([
+    ['with a stroke', { ...CIRCLE, 'circle-stroke-width': 2, 'circle-stroke-color': '#0000ff' }],
+    ['translated', { ...CIRCLE, 'circle-translate': [3, 5] }],
+    ['sorted', CIRCLE, { 'circle-sort-key': ['get', 'rank'] }],
+  ])('draws circles %s the same from flat rings and from points', async (_name, paint, layout) => {
+    const flat = await drawLayer(1, { type: 'circle', paint, layout })
+
+    expect(flat).not.toBeNull()
+    drawFromPoints()
+    expect(flat).toEqual(await drawLayer(1, { type: 'circle', paint, layout }))
+  })
+
+  it('draws every point of a multipoint', async () => {
+    const { indices } = (await drawLayer(1, { type: 'circle', paint: CIRCLE }))!
+    const centers = new Set(indices.filter((_vertex, index) => index % 3 === 0))
+
+    expect(centers.size).toBe(4)
+  })
+})
+
+describe('RingMover', () => {
+  const rings = (count: number, first = 0): FlatRings => {
+    const coordinates = Int16Array.from({ length: count * 8 }, (_unused, index) => index % 1000)
+
+    return { coordinates, ringEnds: Uint32Array.from({ length: count }, (_unused, index) => (index + 1) * 8), first, end: count }
+  }
+  const moved = (flat: FlatRings) => pointsOf(flat).map(ring => ring.map(({ x, y }) => ({ x: x + 3, y: y - 5 })))
+
+  it('moves shapes larger than its arrays, then smaller ones, from any ring', () => {
+    const mover = new RingMover()
+
+    for (const flat of [rings(2), rings(100), rings(40_000), rings(3, 1), rings(0), rings(5000, 4000)]) {
+      expect(pointsOf(mover.move(flat, 3, -5))).toEqual(moved(flat))
+    }
+  })
+})
+
 describe('shapes of table tiles', () => {
+  it('draws sorted shapes that are translated each at its own place', async () => {
+    const layout = { 'fill-sort-key': ['get', 'rank'] }
+    const still = await drawFill(100, COLORS, layout)
+    const translated = await drawFill(100, { ...COLORS, 'fill-translate': [3, 5] }, layout)
+    const shifts = [...translated!.positions].map((value, index) => value - still!.positions[index]!)
+    const stride = still!.positions.length / (still!.colors.length / 4)
+
+    expect(translated!.positions.length).toBe(still!.positions.length)
+    for (let axis = 0; axis < 2; axis++) {
+      const along = shifts.filter((_shift, index) => index % stride === axis)
+
+      expect(Math.abs(along[0]!)).toBeGreaterThan(0)
+      expect(Math.max(...along) - Math.min(...along)).toBeLessThan(Math.abs(along[0]!) * 1e-3)
+    }
+  })
+
   it('reach the tile without points', async () => {
     const add = vi.spyOn(ShapeLayers.prototype, 'add')
     const addLine = vi.spyOn(ShapeBuilder.prototype, 'addLine')

@@ -22,6 +22,9 @@ export const isFlat = (geometry: ShapeGeometry): geometry is FlatRings => !Array
 /** Where a ring's values start in `coordinates`. @hot */
 export const ringStart = (ringEnds: Uint32Array, ring: number): number => (ring === 0 ? 0 : ringEnds[ring - 1]!)
 
+/** What `RingMover` holds between shapes, at most: 1 MiB. */
+const MOST_VALUES_KEPT = 131_072
+
 /** Moved rings, in arrays reused by the next call: the answer is valid until then. */
 export class RingMover {
   protected readonly moved: FlatRings & { coordinates: Float64Array } = { coordinates: new Float64Array(256), ringEnds: new Uint32Array(16), first: 0, end: 0 }
@@ -33,6 +36,8 @@ export class RingMover {
     const length = end === first ? 0 : ringEnds[end - 1]! - start
 
     if (moved.coordinates.length < length) moved.coordinates = new Float64Array(length * 2)
+    // One huge shape does not hold its memory past the next one
+    else if (moved.coordinates.length > MOST_VALUES_KEPT && length * 2 <= MOST_VALUES_KEPT) moved.coordinates = new Float64Array(MOST_VALUES_KEPT)
 
     if (moved.ringEnds.length < end - first) moved.ringEnds = new Uint32Array((end - first) * 2)
 

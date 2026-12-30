@@ -417,7 +417,7 @@ export class ShapeLayers {
 
   /**
    * The geometry moved by the layer's `fill-translate`, `line-translate` or `circle-translate` (pixels right and down),
-   * or the same array without one. Draped layers turn with the map, so a `viewport` anchor is drawn as `map`, with a
+   * or the same geometry without one; flat rings are valid until the next call. Draped layers turn with the map, so a `viewport` anchor is drawn as `map`, with a
    * warning once per layer.
    */
   protected translateGeometry(layer: CompiledStyleLayer, geometry: ShapeGeometry, zoom: number, unitsPerPixel: number): ShapeGeometry {
