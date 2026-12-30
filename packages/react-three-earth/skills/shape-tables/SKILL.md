@@ -101,8 +101,9 @@ filters, ids, feature-state and queries work as with objects.
 - Data a table cannot hold (a `GeometryCollection`, more than three numbers per position, longitudes past ±214.7° at
   `'centimeter'`) is kept as objects, with no error.
 - Property values are kept as JSON holds them: a `Date` becomes its text, a key set to `undefined` is dropped.
-- For URLs and large collections, queries and cluster leaves give the table's positions (within 1 cm), and `properties` keys in the order the
-  features first name them. At low zooms, polygons simplified to no area are left out.
+- For URLs and large collections, queries and cluster leaves give the table's positions (within 1 cm), and
+  `properties` keys in the order the features first name them. At low zooms, polygons simplified to no area are left
+  out.
 
 ### Building in the worker
 
