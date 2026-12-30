@@ -157,6 +157,46 @@ describe('culling shapes outside their tile', () => {
   })
 })
 
+describe('how far outside its tile a fill is kept', () => {
+  /** Vertices of a 10 unit square `distance` source units west of the tile, at zoom 0. */
+  const verticesAt = async (distance: number, extent: number, layer = fillLayer({ 'fill-color': '#ff0000' })): Promise<number> => {
+    const west = -distance - 10
+    const square: Path = [
+      [west, 100],
+      [-distance, 100],
+      [-distance, 110],
+      [west, 110],
+      [west, 100],
+    ]
+    const tile = encodeVectorTile([{ name: 'areas', extent, features: [{ type: 'Polygon', id: 1, geometry: [square], properties: {} }] }])
+    const processor = await createProcessor({ base: { type: 'vector', tiles: [TILES] } }, [layer], { 'https://maps.test/0/0/0.pbf': tile })
+
+    return vertexCount(await processor.processTile({ sourceId: 'base', x: 0, y: 0, z: 0, zoom: 0 }))
+  }
+
+  it.each([512, 4096, 8192])('is two map pixels, whatever the source extent (%i)', async extent => {
+    const pixel = extent / 512
+
+    expect(await verticesAt(2 * pixel, extent)).toBeGreaterThan(0)
+    expect(await verticesAt(3 * pixel, extent)).toBe(0)
+  })
+
+  it('is a pixel more with an outline', async () => {
+    const outlined = fillLayer({ 'fill-color': '#ff0000', 'fill-outline-color': '#000000' })
+
+    expect(await verticesAt(24, 4096, outlined)).toBeGreaterThan(0)
+    expect(await verticesAt(32, 4096, outlined)).toBe(0)
+  })
+
+  it('keeps a hairline as wide as it is drawn', async () => {
+    const hairline = { ...lineLayer({ 'line-width': 0.1 }), 'source-layer': 'areas' }
+
+    // Two pixels of guard, and one for the mitre of a line drawn a pixel wide
+    expect(await verticesAt(24, 4096, hairline)).toBeGreaterThan(0)
+    expect(await verticesAt(32, 4096, hairline)).toBe(0)
+  })
+})
+
 describe('culling GeoJSON features in the buffer of a tile', () => {
   // East of tile (0, 0) at zoom 1, which ends at the prime meridian, but inside its buffer
   const ring = [

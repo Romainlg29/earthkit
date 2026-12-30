@@ -1,7 +1,6 @@
 import { classifyRings } from '@maplibre/maplibre-gl-style-spec'
 
 import { strokeReach } from './lineGeometry.js'
-
 import { colorWithOpacity, lineGeometryOptions, patternName, shapeTranslatePixels } from './layerProperties.js'
 import type { AcceptedFeature, StyleState } from './styleState.js'
 import type { FlatRings } from './flatRings.js'
