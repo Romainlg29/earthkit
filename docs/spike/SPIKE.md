@@ -194,8 +194,9 @@ How it works:
 - The main thread never rasterises tiles. For each terrain tile's region, the covering vector tiles are drawn
   straight into the region's texture at its own resolution, with 4× MSAA in a shared scratch target, through the
   existing `ImageryCompositor` (same 2 ms budget and priorities as raster). One draw per tile and layer group;
-  fragments outside the tile square are dropped so buffers never overdraw neighbours. A ring of neighbour tiles
-  adds only their labels (when within label reach of the region), so labels crossing a tile edge are not cut.
+  fragments outside the tile square are dropped so buffers never overdraw neighbours, so fills and lines that lie
+  wholly outside it (beyond their stroke's reach) are not tessellated at all: 55 % of them on 100,000 parcels. A ring
+  of neighbour tiles is read only for draped labels and layers with reach, which cross tile edges.
 - The style is evaluated at the region's zoom (512-pixel tiles, as MapLibre). Past the data's maximum zoom,
   tiles are overzoomed (widths and text keep their pixel size); terrain tiles split up to `maximumZoom` (20).
 - Processed tiles stay in a 32 MB cache of unused buckets (`retainedTileBytes`); raw tiles in the worker LRU.

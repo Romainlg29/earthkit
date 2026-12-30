@@ -294,6 +294,23 @@ export class GeoJsonTile implements VectorTileLike {
   }
 }
 
+/** Read from the tile's own arrays: every fill and line is asked, so no point object is made. */
+const boxOfGeometry = (feature: LegacyFeature): number[] => {
+  const rings = (feature.type === 1 ? [feature.geometry] : feature.geometry) as ReadonlyArray<ReadonlyArray<readonly number[]>>
+  const box = [Infinity, Infinity, -Infinity, -Infinity]
+
+  for (const ring of rings) {
+    for (const point of ring) {
+      box[0] = Math.min(box[0]!, point[0]!)
+      box[1] = Math.min(box[1]!, point[1]!)
+      box[2] = Math.max(box[2]!, point[0]!)
+      box[3] = Math.max(box[3]!, point[1]!)
+    }
+  }
+
+  return box
+}
+
 export const toTileFeature = (feature: LegacyFeature, id: unknown): VectorTileFeatureLike => {
   const properties = (feature.tags ?? {}) as Record<string, number | string | boolean>
   const loadGeometry = (): Point[][] =>
@@ -304,20 +321,7 @@ export const toTileFeature = (feature: LegacyFeature, id: unknown): VectorTileFe
     id: id as LegacyFeature['id'],
     properties,
     loadGeometry,
-    bbox: () => {
-      let [minimumX, minimumY, maximumX, maximumY] = [Infinity, Infinity, -Infinity, -Infinity]
-
-      for (const ring of loadGeometry()) {
-        for (const { x, y } of ring) {
-          minimumX = Math.min(minimumX, x)
-          minimumY = Math.min(minimumY, y)
-          maximumX = Math.max(maximumX, x)
-          maximumY = Math.max(maximumY, y)
-        }
-      }
-
-      return [minimumX, minimumY, maximumX, maximumY]
-    },
+    bbox: () => boxOfGeometry(feature),
     toGeoJSON: (x, y, z) => ({ geometry: tileFeatureGeometry(feature.type, loadGeometry(), TILE_EXTENT, { x, y, z }) }),
   }
 }

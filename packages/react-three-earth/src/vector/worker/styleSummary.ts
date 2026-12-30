@@ -174,6 +174,13 @@ const extrusionLayers = (style: StyleState): MapStyleSummary['extrusionLayers'] 
   )
 }
 
+/** The sources of symbol layers drawn into the ground: none when labels face the viewer. */
+const drapedLabelSources = (style: StyleState): string[] => {
+  if (style.options.screenSymbols === true) return []
+
+  return [...new Set(style.layers.flatMap(layer => (layer.type === 'symbol' && layer.custom === null && layer.source !== undefined ? [layer.source] : [])))]
+}
+
 /** What the main thread needs to know about the loaded style. */
 export const computeSummary = (style: StyleState, sources: StyleSources, registeredLayerTypes: ReadonlySet<string>): MapStyleSummary => {
   const { skipped, missingLayerTypes } = skippedLayers(style, sources, registeredLayerTypes)
@@ -186,6 +193,7 @@ export const computeSummary = (style: StyleState, sources: StyleSources, registe
     attributions,
     ...backgroundPatterns(style),
     spriteImageIds: style.images.spriteImageIds(),
+    drapedLabelSources: drapedLabelSources(style),
     customLayerTypes: [...new Set(style.layers.flatMap(layer => (layer.custom !== null ? [layer.type] : [])))],
     missingLayerTypes,
     rasterLayers: summarizeRasterLayers(

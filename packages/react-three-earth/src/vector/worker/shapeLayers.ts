@@ -1,15 +1,19 @@
 import { classifyRings } from '@maplibre/maplibre-gl-style-spec'
 
+import { strokeReach } from './lineGeometry.js'
 import { colorWithOpacity, lineGeometryOptions, patternName, shapeTranslatePixels } from './layerProperties.js'
 import type { AcceptedFeature, StyleState } from './styleState.js'
 import type { FlatRings } from './flatRings.js'
 import type { Point, ShapeBuilder } from './ShapeBuilder.js'
 import type { CompiledStyleLayer, Rgba, StyleEvaluation, StyleFeature } from './styleLayers.js'
+import type { VectorTileFeatureLike } from './tileProviders.js'
 import { lineGradientAlong, planePatternMapping, type TilePlacement } from './tileGeometry.js'
-import type { FeatureState, PatternRectangle } from './types.js'
+import { TILE_EXTENT, type FeatureState, type PatternRectangle } from './types.js'
 
 /** Line gradients are evaluated at this many points from start to end (MapLibre's ramp texture width). */
 const LINE_GRADIENT_SAMPLES = 256
+/** Kept beyond a stroke's reach, in map pixels: multisampling colours a region's pixel from just outside its tile. */
+const CLIP_GUARD_PIXELS = 2
 
 /** Pattern lookups of one tile: the images it asked for, and those that do not exist. */
 export interface TileImages {
@@ -35,6 +39,16 @@ export interface ShapeTile {
 
 /** A polygon with more rings than this keeps its largest ones. */
 export const MAXIMUM_POLYGON_RINGS = 500
+
+/** A layer as a tile reads it: `factor` takes its source layer's coordinates to tile units. */
+interface LayerRead {
+  layer: CompiledStyleLayer
+  factor: number
+}
+
+/** A fill's outline is a pixel wide, mitred at most to twice its half: the same for every feature. */
+const fillReach = (layer: CompiledStyleLayer, unitsPerPixel: number): number =>
+  layer.type === 'fill' && layer.has('paint', 'fill-outline-color') ? unitsPerPixel : 0
 
 /** One feature of a shape layer, about to be drawn. */
 interface FeatureDraw {
@@ -93,6 +107,53 @@ export class ShapeLayers {
     if (layer.type === 'fill' || layer.type === 'fill-extrusion') this.addFill(draw)
     else if (layer.type === 'line') this.addLine(draw)
     else if (layer.type === 'circle') this.addCircle(draw)
+  }
+
+  /**
+   * Whether nothing of a feature can show, as the shaders drop what lies outside the tile: its box, moved by the
+   * layer's translate and widened by its stroke, misses the tile. Fills are asked with `accepted` null, lines with it,
+   * for their own width; every other layer is kept.
+   */
+  isOutsideTile(tile: ShapeTile, read: LayerRead, source: VectorTileFeatureLike, accepted: AcceptedFeature | null): boolean {
+    const { layer, factor } = read
+    const isAsked = accepted === null ? layer.type === 'fill' || layer.type === 'fill-extrusion' : layer.type === 'line'
+
+    if (!isAsked || layer.custom !== null) return false
+
+    const box = source.bbox()
+    const west = box[0]! * factor
+    const north = box[1]! * factor
+    const east = box[2]! * factor
+    const south = box[3]! * factor
+
+    // A box on the tile is kept without evaluating anything: most are
+    if (east >= 0 && south >= 0 && west <= TILE_EXTENT && north <= TILE_EXTENT) return false
+
+    const { zoom, unitsPerPixel } = tile
+    const [rightPixels, downPixels] = this.shapeTranslate(layer, zoom)
+    const right = rightPixels * unitsPerPixel
+    const down = downPixels * unitsPerPixel
+    const reach =
+      accepted === null
+        ? fillReach(layer, unitsPerPixel)
+        : this.lineReach(layer, { zoom, feature: accepted.feature, featureState: accepted.state }, unitsPerPixel)
+    const margin = reach + CLIP_GUARD_PIXELS * unitsPerPixel
+
+    return east + right < -margin || south + down < -margin || west + right > TILE_EXTENT + margin || north + down > TILE_EXTENT + margin
+  }
+
+  /** How far a line's band goes from its geometry, in tile units. */
+  protected lineReach(layer: CompiledStyleLayer, evaluation: StyleEvaluation, unitsPerPixel: number): number {
+    const { offset, cap, join, miterLimit } = lineGeometryOptions(layer, evaluation, unitsPerPixel)
+
+    return strokeReach({
+      width: Math.max(layer.evaluate<number>('paint', 'line-width', evaluation), 1) * unitsPerPixel,
+      gapWidth: layer.evaluate<number>('paint', 'line-gap-width', evaluation) * unitsPerPixel,
+      offset,
+      cap,
+      join,
+      miterLimit,
+    })
   }
 
   /**
