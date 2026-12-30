@@ -1468,8 +1468,11 @@ Traps met on the way:
 - Extrapolated past a silhouette (MSAA shades edge pixels at their centre), the logarithm's exponential flared: the sun's
   varying is sampled at the centroid.
 - Every lit shader pays the interpolants: WebGPU guarantees 16 vec4 between the stages, WebGL 2 15, and a vec3 takes a whole
-  one. The light uses three: the sun's logarithm with the altitude in its fourth component, the sky facing up, the moonlight.
-  The ellipsoid's normal is recomputed per pixel from the position (one multiply and a normalize), not interpolated.
+  one. With three (sun, sky, moon) the scatter impostors (14 of their own) failed to compile. The light now uses two: the
+  sun's logarithm with the altitude in its fourth component, and the sky facing up. The moonlight is looked up per pixel (one
+  transmittance read, in a uniform branch skipped while it is off) and the ellipsoid's normal recomputed from the position.
+  The varyings a material declares are not all known when the light is set up, so a material that cannot spare two is marked
+  instead (`lightWithAtmospherePerPixel`, the impostors). Most lit pipelines seen: 12 (a night building), terrain with water 11.
 
 Measured on SwiftShader at 640 × 400 (`gpuprof.cjs`, before and after alternated three times on a shared, loaded machine), the
 scene pass did not change beyond the noise: `?example=terrain` (fixture terrain, 15:00) 590 → 546 ms on average, but the

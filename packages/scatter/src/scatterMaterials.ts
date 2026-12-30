@@ -1,4 +1,4 @@
-import { interleavedGradientNoise } from '@earthkit/globe/nodes'
+import { interleavedGradientNoise, lightWithAtmospherePerPixel } from '@earthkit/globe/nodes'
 import { DoubleSide } from 'three'
 import {
   abs,
@@ -230,7 +230,10 @@ export const createFadingMaterial = (
  */
 export const createImpostorMaterial = (impostor: ScatterImpostor, source: NodeMaterial | undefined, uniforms: FadeUniforms, band: LevelBand): NodeMaterial => {
   const standard = source as (NodeMaterial & { roughness?: number; metalness?: number }) | undefined
-  const material = new MeshStandardNodeMaterial({ roughness: standard?.roughness ?? 0.9, metalness: standard?.metalness ?? 0, side: DoubleSide })
+  // Its fourteen varyings leave the atmosphere's light too few interpolants to look it up per vertex.
+  const material = lightWithAtmospherePerPixel(
+    new MeshStandardNodeMaterial({ roughness: standard?.roughness ?? 0.9, metalness: standard?.metalness ?? 0, side: DoubleSide }),
+  )
   const frames = impostor.framesPerSide
   const instance = attribute(INSTANCE_ATTRIBUTE, 'vec4')
   const origin = instance.xyz

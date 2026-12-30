@@ -9,7 +9,7 @@ import { generateFragmentShader } from './helpers/generateFragmentShader.js'
 const lookups = (shader: string): number => shader.match(/\btexture(SampleLevel|Load)\(/g)?.length ?? 0
 
 describe('AtmosphereLight, per vertex', () => {
-  it('leaves no transmittance or irradiance lookup in the fragment shader', () => {
+  it("leaves only the Moon's transmittance lookup in the fragment shader, in two varyings", () => {
     const context = new AtmosphereContext(AtmosphereParameters.create())
     const camera = context.createCameraNodes(new PerspectiveCamera())
     const positionKilometers = camera.positionKilometers.add(vec3(0, 0, 1))
@@ -30,8 +30,12 @@ describe('AtmosphereLight, per vertex', () => {
       })(),
     )
 
+    const moonOnly = generateFragmentShader(vec4(context.getMoonIlluminance(positionKilometers), 1) as never)
+
     expect(lookups(perPixel)).toBeGreaterThanOrEqual(4)
-    expect(lookups(perVertex)).toBe(0)
+    expect(lookups(moonOnly)).toBeLessThan(lookups(perPixel))
+    expect(lookups(perVertex)).toBe(lookups(moonOnly))
+    expect(perVertex).not.toContain('v_atmosphereMoon')
     expect(perVertex).toContain('v_atmosphereSkytest')
     expect(perVertex).toContain('exp2')
     expect(perVertex).not.toContain('v_atmosphereUp')

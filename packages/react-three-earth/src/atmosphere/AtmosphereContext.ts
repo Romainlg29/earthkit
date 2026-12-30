@@ -437,19 +437,17 @@ export class AtmosphereContext {
     const ready = this.texturesReady.greaterThan(0.5)
     // The Moon lights like a faint sun from its own direction (the scattering is linear in the light), through the same
     // lookups; surface and sky moonlight are each built only from the part of the result they read.
-    const moonlit = (part: 'sun' | 'sky', factor: Node<'vec3'>): Node<'vec3'> =>
-      this.whenMoonlit(() => {
-        const moonIrradiance = this.model.getSunAndSkyIrradiance(this.textures, {
-          pointPosition: position,
-          normal: up,
-          sunDirection: this.nightSky.moonDirection,
-          up,
-        })
-
-        return moonIrradiance[part].mul(factor)
+    const moon = this.moonlightOnSurface(position, up)
+    const moonSky = this.whenMoonlit(() => {
+      const { sky: moonlitSky } = this.model.getSunAndSkyIrradiance(this.textures, {
+        pointPosition: position,
+        normal: up,
+        sunDirection: this.nightSky.moonDirection,
+        up,
       })
-    const moon = moonlit('sun', this.sunLuminanceFactor)
-    const moonSky = moonlit('sky', this.skyLuminanceFactor)
+
+      return moonlitSky.mul(this.skyLuminanceFactor)
+    })
     const clearSky = sky.mul(this.skyLuminanceFactor).add(moonSky).toConst()
     const sunlight = this.fromTextures(ready, sun.mul(this.sunLuminanceFactor), unattenuated)
 
@@ -464,6 +462,27 @@ export class AtmosphereContext {
     const overcastSky = clearSky.add(onHorizontal).mul(OVERCAST_DIFFUSE_TRANSMITTANCE)
 
     return { sun: sunlight, moon: moon.mul(this.uncovered), skyFacingUp: mix(clearSky, overcastSky, this.sunOcclusion), up }
+  }
+
+  /**
+   * The moonlight of `getIlluminanceFacingUp` alone, for a shader that keeps the rest per vertex: one transmittance lookup,
+   * in a uniform branch skipped while the moonlight is off (`moonlightOn`).
+   *
+   * @param positionKilometers ECEF position in kilometres (see `getSunAndSkyIlluminance`).
+   */
+  getMoonIlluminance(positionKilometers: Node<'vec3'>, options: SunAndSkyIlluminanceOptions = {}): Node<'vec3'> {
+    const moon = this.moonlightOnSurface(this.toAtmosphereFrame(positionKilometers), this.ellipsoidNormal(positionKilometers).toConst())
+
+    return options.overcast === false ? moon : moon.mul(this.uncovered)
+  }
+
+  /** Moonlight on a surface facing the Moon, after the air above `position` (the model's frame), before any overcast. */
+  protected moonlightOnSurface(position: Node<'vec3'>, up: Node<'vec3'>): Node<'vec3'> {
+    return this.whenMoonlit(() => {
+      const { sun } = this.model.getSunAndSkyIrradiance(this.textures, { pointPosition: position, normal: up, sunDirection: this.nightSky.moonDirection, up })
+
+      return sun.mul(this.sunLuminanceFactor)
+    })
   }
 
   /**
