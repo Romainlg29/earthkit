@@ -94,10 +94,10 @@ In React, get the Earth with `useEarth()`; for a HUD use `useEarth(selector)` or
 | `memoryBudgetBytes` (default 300 MB) | `<Terrain>` | tile cache ceiling; lower on low-memory phones |
 | `imageryCompositionBudgetMilliseconds` (default 2) | `<Terrain>` | main-thread time per frame for imagery composition; lower smooths panning, higher fills imagery faster |
 | `dpr={[1, 2]}` | `<Canvas>` | caps pixel ratio; 3x phones otherwise render 2.25 times the pixels |
-| `antialias` | `<Canvas renderer>` | 4× MSAA costs fill rate: 0.5 ms of a 5 ms frame on an M4 at 2880×1800, and 13 ms with Gaussian splats. With an atmosphere, FXAA smooths the edges by itself: compare thin things in motion (wires, grass) before you turn MSAA off |
+| `antialias` | `<Canvas renderer>` | 4× MSAA costs fill rate: 8–11% of the GPU time on an M4 at 1600×900 (2–5% at pixel ratio 2), 0.5 ms of a 5 ms frame at 2880×1800, and 13 ms with Gaussian splats; terrain flickers no more without it while FXAA is on. With an atmosphere, FXAA smooths the edges by itself: compare thin things in motion (wires, grass) before you turn MSAA off |
 | `<AtmosphereAerialPerspectiveVolume />` | `<Atmosphere>` | haze from a small volume rather than the model per pixel: about as much less, same picture |
 | `resolutionScale` (default 1) | `<RenderPipeline>` | the share of the canvas's width and height the 3D scene and its composite are drawn at, FXAA scaling up to the canvas; `'auto'` lowers it to 0.85, 0.7, then 0.6 on a GPU too slow for 60 fps (see below) |
-| `frameloop="demand"` | `<Canvas>` | no rendering when idle (see `react-hooks-and-frame-loop` for the controls caveat) |
+| `frameloop="demand"` | `<Canvas>` | no rendering while nothing moves; `<EarthControls>` asks for frames on input (see `react-hooks-and-frame-loop`) |
 | atmosphere `textureSizesTexels` | `AtmosphereParameters` | smaller lookup textures generate faster |
 
 Measure frame time on the target device, not on a desktop or a CPU rasteriser. `imageryMainThreadMilliseconds`
