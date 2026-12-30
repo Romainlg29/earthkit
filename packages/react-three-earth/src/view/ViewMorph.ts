@@ -10,6 +10,7 @@ import {
   mercatorYToLatitude,
   WEB_MERCATOR_HALF_EXTENT_METERS,
 } from './webMercator.js'
+import { intersectEllipsoid } from '../core/projection.js'
 
 /** `'3d'`: the globe. `'2d'`: a flat Web Mercator map of the same terrain and imagery. */
 export type ViewMode = '2d' | '3d'
@@ -397,7 +398,7 @@ export class ViewMorph {
   protected findGlobeCenterPoint(camera: Camera, target: Vector3): Vector3 {
     ray.origin.setFromMatrixPosition(camera.matrixWorld)
     ray.direction.set(0, 0, -1).transformDirection(camera.matrixWorld)
-    if (WGS84_ELLIPSOID.intersectRay(ray, target) !== null) return target
+    if (intersectEllipsoid(ray, target) !== null) return target
 
     return WGS84_ELLIPSOID.getPositionToSurfacePoint(ray.origin, target)
   }

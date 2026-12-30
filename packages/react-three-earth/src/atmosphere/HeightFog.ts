@@ -137,8 +137,7 @@ export class HeightFog {
     distanceKilometers: Node<'float'>,
   ): { transmittance: Node<'float'>; radiance: Node<'vec3'> } {
     const span = this.fogSpan(context, camera, worldDirection, distanceKilometers)
-    const { opticalDepth, seenDistance } = this.integrateFog(span)
-    const transmittance = exp(opticalDepth.negate()).toConst()
+    const { transmittance, seenDistance } = this.integrateFog(span)
     const opacity = float(1).sub(transmittance).toConst()
     const lightingDistance = select(opacity.greaterThan(1e-6), seenDistance.div(opacity), span.start)
     const lightingPoint = camera.positionKilometers.add(worldDirection.mul(lightingDistance)).toConst()
@@ -188,33 +187,38 @@ export class HeightFog {
   }
 
   /**
-   * The span's optical depth, and the distance where the camera sees most of the fog (times the opacity): per segment,
-   * the mean of exp(-height), exact when the altitude is linear along it, weighted by the share of light reaching the camera.
+   * The span's optical depth and transmittance, and the distance where the camera sees most of the fog (times the
+   * opacity): per segment, the mean of exp(-height), exact when the altitude is linear along it, weighted by the share of
+   * light reaching the camera. Each exponential is taken once and carried into the next segment.
    */
-  protected integrateFog({ start, length, heightAt }: FogSpan): { opticalDepth: Node<'float'>; seenDistance: Node<'float'> } {
+  protected integrateFog({ start, length, heightAt }: FogSpan): { opticalDepth: Node<'float'>; transmittance: Node<'float'>; seenDistance: Node<'float'> } {
     let previousDistance: Node<'float'> = start
     let previousHeight = heightAt(start)
+    let previousDensity: Node<'float'> = exp(previousHeight.negate()).toConst()
     let opticalDepth: Node<'float'> = float(0)
+    let transmittance: Node<'float'> = float(1)
     let seenDistance: Node<'float'> = float(0)
 
     for (let segment = 1; segment <= FOG_SEGMENTS; segment += 1) {
       const distance = start.add(length.mul(segment / FOG_SEGMENTS)).toConst()
       const height = heightAt(distance)
-      const startDensity = exp(previousHeight.negate())
-      const endDensity = exp(height.negate())
+      const density = exp(height.negate()).toConst()
       const climb = height.sub(previousHeight)
-      const meanDensity = select(abs(climb).lessThan(1e-3), startDensity.add(endDensity).mul(0.5), startDensity.sub(endDensity).div(climb))
+      const meanDensity = select(abs(climb).lessThan(1e-3), previousDensity.add(density).mul(0.5), previousDensity.sub(density).div(climb))
       const segmentDepth = this.extinctionPerKilometer.mul(length.div(FOG_SEGMENTS)).mul(meanDensity)
       const nextDepth = opticalDepth.add(segmentDepth).toConst()
-      const seen = exp(opticalDepth.negate()).sub(exp(nextDepth.negate()))
+      const nextTransmittance = exp(nextDepth.negate()).toConst()
+      const seen = transmittance.sub(nextTransmittance)
 
       seenDistance = seenDistance.add(seen.mul(previousDistance.add(distance).mul(0.5)))
       opticalDepth = nextDepth
+      transmittance = nextTransmittance
       previousDistance = distance
       previousHeight = height
+      previousDensity = density
     }
 
-    return { opticalDepth, seenDistance }
+    return { opticalDepth, transmittance, seenDistance }
   }
 
   /**

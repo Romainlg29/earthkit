@@ -1377,6 +1377,49 @@ On an M4 (2880×1800, low views with the horizon, frames of 4.5 to 5.4 ms) it sa
 most on the terrain, after tone mapping. In the same views 4× MSAA costs 0.5 ms on top of FXAA, and dropping FXAA instead leaves the edges
 jagged.
 
+### Atmosphere composite cost
+
+The full-screen composite (`AerialPerspectiveNode` and what follows it: tone mapping, dithering) was about 1.0 ms of an
+M4's 1080p frame, and on SwiftShader as long as the terrain example's scene pass. What made its shader large, and what
+changed (WGSL of `?example=earth&fixtures`, then the terrain example, which turns the volume on):
+
+| | earth: WGSL, texture reads, `exp` | terrain |
+|---|---|---|
+| before | 232 KB, 81, 175 | 269 KB, 96, 181 |
+| the volume's fill no longer inlined | same | 227 KB, 80, 175 |
+| one haze lookup for geometry and for what lies over the sky | 169 KB, 55, 120 | 164 KB, 54, 120 |
+| the Moon's haze reuses the sun's transmittance | 142 KB, 47, 114 | 137 KB, 46, 114 |
+| the fog takes each exponential once | 140 KB, 47, 50 | 135 KB, 46, 50 |
+
+- **The volume's fill ran in the composite.** `AerialPerspectiveVolume` is made while the composite builds (its first
+  reader's `setup`), and its fill's `toVar` went onto the current TSL stack, the composite's: every pixel evaluated the
+  whole fill and threw it away. A `VarNode` made directly is not stacked. Any node a pass makes in another's `setup` with
+  `toVar`, `toConst` or `If` lands in that pass's shader the same way.
+- **One haze lookup.** The geometry's branch and the sky's (for what the scene drew there without depth, hazed at the
+  nearest geometry beside it) each held the fog and the exact aerial perspective. Each branch now only fills
+  `pixel.haze` (the light, the distance, the fog's and the air's weights, whether it reads the volume), and `hazeLight`
+  runs once after them. The sky's own fog, at its own distance, stays in its branch.
+- **The Moon's haze.** `getHaze` looked the segment up twice, for the sun and for the Moon, each with the transmittance and
+  its fallback integration (nine steps). Only the scattering lookups depend on the light:
+  `getSkyRadianceToPoint(...).radianceFromLight` reuses the rest.
+- **The scene's colour** was sampled in each branch that read it; it is read once at the top.
+- **Fog.** `integrateFog` took exp() of each segment's end height and transmittance twice (as the end of one segment and the
+  start of the next); they are carried over.
+
+Output: the screenshots of `earth`, `terrain`, a sunset, the night side, the stars, `weather` foggy and overcast, `labels`
+and light shafts (`?fixtures`, fixed `?time`), and `shapes`' see-through tower against the sky (which takes the haze over
+the sky), match the code before within run-to-run noise: identical where two runs of the old code are (terrain, labels,
+stars, light shafts, the tower), 2/255 at most on the night side as between two old runs, and in the views that change
+between runs (the sea's waves, some tile edges) differences of the same size and in the same places as between two old runs.
+
+On SwiftShader at 640×400, alternating runs on a shared machine: the composite took 330 and 441 ms per frame before, 249 and
+251 after (terrain), 417 and 359 before, 273 and 239 after (earth). SwiftShader runs a branch that no pixel takes: hiding the
+sky's branch behind a uniform that is never true kept its cost, so there its time follows the shader's size, and the
+gains on a GPU, which skips such branches, will be smaller. They come there from warps on the horizon (sky and ground in
+one warp ran both lookups) and from a smaller shader. Not measured on a GPU yet. Left as they are: the night sky's terms
+(already behind uniform branches: stars, Moon, airglow, moonlight), the light shafts and the height fog (uniform branches
+while off), and the refraction's exp() of the camera's altitude (one per sky pixel, uniform).
+
 ### Ellipsoid mapping
 
 `correctPositionForEllipsoid` moves an Earth-centred position radially so that its distance from the centre minus
@@ -1390,7 +1433,8 @@ radial direction (up to 0.19°); directions must be rotated to match (`getEllips
 
 Why `AtmosphereLight` is a light node rather than a `DirectionalLight` whose colour the CPU updates: a CPU colour would
 be one value for the whole view, and the sky irradiance would need a light probe re-fitted every frame. A light node
-reads the lookup textures where each fragment is (so mountains are brighter than valleys at sunset) and works with any
+reads the lookup textures where each vertex is (so mountains are brighter than valleys at sunset; see "Atmosphere light
+per vertex") and works with any
 node material that uses the standard lighting model (`MeshStandardNodeMaterial`, `MeshPhysicalNodeMaterial`, ...), so
 terrain tiles need no custom material. three r187 binds light classes to node classes with `Light.registerNode()` (the
 renderer-wide `renderer.library.addLight()` is deprecated).
@@ -1402,6 +1446,39 @@ orange at sunset and pale towards the horizon. The sun's disc is left out: the l
 (dimmed by the sun shadows, which are the clouds on the same path, from the fragment towards the sun). What stands in
 the sky (`earth.skyLayers`: clouds) shows in the mirror direction over the atmosphere's sky (`skyThroughLayers`, from the
 atmosphere's sky layer map), so a sea under broken cloud mirrors the clouds rather than a clear blue.
+
+### Atmosphere light per vertex
+
+`AtmosphereLightNode` splits `getSunAndSkyIlluminance` in two (`AtmosphereContext.getIlluminanceFacingUp` and
+`getSkyIlluminanceOnNormal`): what depends on the point alone (the sunlight after the air, the moonlight, the skylight on a
+surface facing up, the overcast's share, the ellipsoid's normal and the altitude) is looked up in the vertex stage
+(`getIlluminancePerVertex`); per pixel there remain the sky's tilt by the normal (`(n·up + 1) / 2`, the clear and the overcast
+sky are both linear in it), the sun shadow map, the object shadows and the mirror reflection. Terrain tiles have 65 × 65
+vertices, so on screen the light is interpolated over a few pixels.
+
+Traps met on the way:
+
+- `toConst()` adds its node to the current TSL stack. Built inside `setupDirect`, the model's constants (`clampToGround`, the
+  sky's `clearSky`) landed in the fragment shader even with every result in a varying: the irradiance lookups stayed per
+  pixel. The lookups now run in one `Fn` (its own stack) whose result is the sun's varying and which assigns the others
+  (`varyingProperty`); the sun carries them because every lit shader reads it.
+- Interpolated linearly, the sun at 1–2° reddened less between vertices a few kilometres apart (fixture terrain at 30 km:
+  per vertex 6–10/255 bluer over a whole tile): transmittance is exponential in the air mass. The sun's varying holds its
+  base-2 logarithm (floored at 2⁻⁶⁰, far under the moonlight), which brought that to the noise.
+- Extrapolated past a silhouette (MSAA shades edge pixels at their centre), the logarithm's exponential flared: the sun's
+  varying is sampled at the centroid.
+
+Measured on SwiftShader at 640 × 400 (`gpuprof.cjs`, before and after alternated three times on a shared, loaded machine), the
+scene pass did not change beyond the noise: `?example=terrain` (fixture terrain, 15:00) 590 → 546 ms on average, but the
+composite pass beside it fell as much (188 → 174 ms), so the ratio stayed at 3.14; `?example=earth` 229 → 193 ms, within a
+spread of 172–310 ms. SwiftShader shades as many vertices as a 640 × 400 view has a few times over pixels, and the vertex shader
+now does the lookups: the saving grows with the pixels per vertex (1080p and up, real GPUs), which this machine could not
+measure. The terrain's fragment shader went from 32.8 KB
+and 21 texture reads to 24.3 KB and 15 (the six transmittance and irradiance reads moved to the vertex shader, 4.3 →
+12.2 KB). Per pixel against per vertex in the same page, the same frame, shaders recompiled in between (fixture terrain,
+`?example=terrain`): afternoon at most 1/255; sun 2° up at 60 km and 1° up at 30 km, low oblique, 99.9th percentile 1/255;
+from 400 km at sunset 4/255; the globe from orbit with the terminator 3/255; no bias, only isolated pixels on edges up to
+about 20/255 (37 on the orbit's imagery speckle).
 
 ### Air density profiles
 

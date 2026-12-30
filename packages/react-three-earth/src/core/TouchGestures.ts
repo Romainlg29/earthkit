@@ -3,6 +3,7 @@ import type { Plane } from 'three'
 import { MathUtils, Quaternion, Ray, Vector2, Vector3, type Camera } from 'three'
 
 import { zoomTowardsOnGlobe } from './globe/globeMotion.js'
+import { intersectEllipsoid } from './projection.js'
 
 /**
  * A finger on the screen, in normalized device coordinates (x right, y up, -1 to 1).
@@ -423,7 +424,7 @@ export const applyTwoFingerTransformOnGlobe = (camera: Camera, frame: TwoFingerF
   let allHit = true
 
   for (let index = 0; index < 4; index++) {
-    if (WGS84_ELLIPSOID.intersectRay(getScreenRay(camera, points[index]!), globeHits[index]!) === null) allHit = false
+    if (intersectEllipsoid(getScreenRay(camera, points[index]!), globeHits[index]!) === null) allHit = false
   }
 
   const spreadPrevious = frame.previous[0].distanceTo(frame.previous[1])

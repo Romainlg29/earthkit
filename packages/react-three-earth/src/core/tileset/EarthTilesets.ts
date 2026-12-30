@@ -4,7 +4,7 @@ import type { WebGPURenderer } from 'three/webgpu'
 
 import type { Earth } from '../Earth.js'
 import type { ElevatedTuple } from '../geographicTuple.js'
-import { wrapLongitudeDegrees, type ScreenPosition } from '../projection.js'
+import { intersectEllipsoid, wrapLongitudeDegrees, type ScreenPosition } from '../projection.js'
 import type { Tileset, TilesetFrame } from '../Tileset.js'
 import { readFeature } from './tileFeatures.js'
 import { tilesetTopAt } from './TilesetRays.js'
@@ -249,7 +249,7 @@ export class EarthTilesets implements Iterable<Tileset> {
   protected behindTheGlobe(hit: Intersection): boolean {
     const { ray } = raycaster
 
-    if (WGS84_ELLIPSOID.intersectRay(ray, groundPoint) === null || groundPoint.distanceTo(ray.origin) > hit.distance) return false
+    if (intersectEllipsoid(ray, groundPoint) === null || groundPoint.distanceTo(ray.origin) > hit.distance) return false
 
     return WGS84_ELLIPSOID.getPositionToNormal(hit.point, up).dot(ray.direction) > 0
   }

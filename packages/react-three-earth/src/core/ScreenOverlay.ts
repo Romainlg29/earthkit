@@ -4,7 +4,7 @@ import { MathUtils, Raycaster, Vector3, type Camera } from 'three'
 import { holdContainerPosition, releaseContainerPosition } from './containerPosition.js'
 import type { Earth } from './Earth.js'
 import { isOccludedByEllipsoid } from './horizon.js'
-import { headingAndPitch, type LocalFrame, type ScreenPosition } from './projection.js'
+import { headingAndPitch, type HeadingAndPitch, type LocalFrame, type ScreenPosition } from './projection.js'
 
 /**
  * Whether an anchored element shows. `'visible'`; `'occluded'` behind terrain (drawn at `occludedOpacity`); `'hidden'`
@@ -392,6 +392,7 @@ const east = new Vector3()
 const north = new Vector3()
 const up = new Vector3()
 const localFrame: LocalFrame = { east, north, up }
+const angles: HeadingAndPitch = { headingRadians: 0, pitchRadians: 0 }
 
 /**
  * The camera's heading and pitch, in degrees, in the local frame at a position: on the globe its east-north-up
@@ -414,7 +415,7 @@ export const localHeadingAndPitch = (
     WGS84_ELLIPSOID.getEastNorthUpAxes(MathUtils.degToRad(latitudeDegrees), MathUtils.degToRad(longitudeDegrees), east, north, up)
   }
 
-  const { headingRadians, pitchRadians } = headingAndPitch(frame.cameraForward, frame.cameraUp, localFrame)
+  const { headingRadians, pitchRadians } = headingAndPitch(frame.cameraForward, frame.cameraUp, localFrame, angles)
 
   return { headingDegrees: MathUtils.radToDeg(headingRadians), pitchDegrees: MathUtils.radToDeg(pitchRadians) }
 }
