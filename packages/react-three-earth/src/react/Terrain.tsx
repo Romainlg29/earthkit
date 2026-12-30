@@ -8,6 +8,7 @@ import type { TerrainEditSet } from '../core/terrainEdits.js'
 import { TerrainSourceContext, useEarth, useSourceRegistry } from './context.js'
 import { useSourcedLayer } from './useSourcedLayer.js'
 import { useStableCallback } from './useStableCallback.js'
+import { useWorkerFactory } from './workerFactory.js'
 
 const NO_EDITS: readonly TerrainEditSet[] = []
 
@@ -31,9 +32,32 @@ export interface TerrainProps extends Omit<TerrainOptions, 'sources' | 'material
 }
 
 /**
+ * Gives the terrain the `edits` prop on every render, as a rebuilt terrain takes the edits again. Without the prop, now and
+ * before, the terrain is left the edits the app gave it with `setTerrainEdits`.
+ */
+const useTerrainEdits = (built: { current: { layer: TerrainImpl } | null }, edits: readonly TerrainEditSet[] | undefined, invalidate: () => void): void => {
+  const applied = useRef<{ layer: TerrainImpl; edits: readonly TerrainEditSet[] | undefined } | null>(null)
+
+  useLayoutEffect(() => {
+    const layer = built.current?.layer
+
+    if (layer === undefined) return
+
+    const before = applied.current?.layer === layer ? applied.current.edits : undefined
+
+    applied.current = { layer, edits }
+    if (edits === before) return
+
+    layer.setTerrainEdits(edits ?? NO_EDITS)
+    invalidate()
+  })
+}
+
+/**
  * The ground. Put one terrain source component inside it. `exaggeration` and `edits` changes apply without a reload; a change to any
  * other prop (`errorTargetPixels`, `memoryBudgetBytes`, `fade`, `imageryCompositionBudgetMilliseconds`) rebuilds the
  * terrain and reloads its tiles. `material` is read for each tile that loads: a new function reloads nothing.
+ * `createTileSplitWorker` is read when the worker starts: switching between none, default and a function rebuilds.
  *
  * @example
  * ```tsx
@@ -57,6 +81,7 @@ export const Terrain = ({
   imageryCompositionBudgetMilliseconds,
   exaggeration = 1,
   edits,
+  createTileSplitWorker,
 }: TerrainProps) => {
   const earth = useEarth()
   const [sources, setSources] = useState<TerrainSource[]>([])
@@ -66,11 +91,12 @@ export const Terrain = ({
   const invalidateLatest = useStableCallback(() => invalidate())
   const materialLatest = useStableCallback((): Material => material!())
   const hasMaterial = material !== undefined
+  const { factory: splitWorkerFactory, way: splitWorkerWay } = useWorkerFactory(createTileSplitWorker)
 
   const built = useSourcedLayer(
     registry,
     sources,
-    [earth, errorTargetPixels, memoryBudgetBytes, fade, hasMaterial, imageryCompositionBudgetMilliseconds],
+    [earth, errorTargetPixels, memoryBudgetBytes, fade, hasMaterial, imageryCompositionBudgetMilliseconds, splitWorkerWay],
     sources => {
       const terrain = new TerrainImpl({
         sources: [...sources],
@@ -80,6 +106,7 @@ export const Terrain = ({
         material: hasMaterial ? materialLatest : undefined,
         imageryCompositionBudgetMilliseconds,
         exaggeration,
+        createTileSplitWorker: splitWorkerFactory,
       })
 
       earth.setTerrain(terrain)
@@ -104,23 +131,7 @@ export const Terrain = ({
     invalidateLatest()
   }, [built, exaggeration, invalidateLatest])
 
-  const applied = useRef<{ layer: TerrainImpl; edits: readonly TerrainEditSet[] | undefined } | null>(null)
-
-  // Every render, as a rebuilt terrain takes the edits again. Without the prop, now and before, the terrain is left the
-  // edits the app gave it with `setTerrainEdits`.
-  useLayoutEffect(() => {
-    const layer = built.current?.layer
-
-    if (layer === undefined) return
-
-    const before = applied.current?.layer === layer ? applied.current.edits : undefined
-
-    applied.current = { layer, edits }
-    if (edits === before) return
-
-    layer.setTerrainEdits(edits ?? NO_EDITS)
-    invalidateLatest()
-  })
+  useTerrainEdits(built, edits, invalidateLatest)
 
   return <TerrainSourceContext value={registry}>{children}</TerrainSourceContext>
 }

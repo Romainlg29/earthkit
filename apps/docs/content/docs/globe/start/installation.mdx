@@ -45,10 +45,11 @@ examples on this site import it: install it to copy them as they are. With Vite,
 
 ## Workers
 
-Raster DEM terrain (`RasterDemSource`) and vector map styles (`MapStyleSource`) are built in module workers, started
-with `new Worker(new URL('…', import.meta.url), { type: 'module' })`. Vite, webpack 5 and Next.js follow that pattern
-with no setup. For a bundler that does not (plain Rollup, without a worker plugin), pass your own worker factory as
-those sources' `createWorker` option.
+Raster DEM terrain (`RasterDemSource`), vector map styles (`MapStyleSource`) and the splitting of terrain tiles for
+their imagery's detail run in module workers, started with `new Worker(new URL('…', import.meta.url), { type: 'module' })`.
+Vite, webpack 5 and Next.js follow that pattern with no setup. For a bundler that does not (plain Rollup, without a worker
+plugin), pass your own worker factory as those sources' `createWorker` option and as `<Terrain>`'s `createTileSplitWorker`
+(the worker's module is `@earthkit/globe/split-worker`); `null` runs the work on the main thread.
 
 ## Browser support
 

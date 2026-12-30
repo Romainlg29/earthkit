@@ -3030,6 +3030,36 @@ bottoms, three levels of splits of splits, and through the plugin against its ow
 on the cloud VM: upstream 2.9 to 3.1 ms, ours 0.7 to 0.9 ms (3.2 to 4.1 times) without a bottom, 3.8 to 4.9 and 0.7 to 1.2 ms
 (4.1 to 5.3 times) with one; the cap's clip alone made it 1.5 to 1.6 ms. Not measured in a browser yet.
 
+### Tile splitting: in a worker
+
+A production CPU profile on an M4 Mac mini still put `splitTileForImagery` at 1.5 to 2 ms a frame and about 4.3 MB of garbage
+a frame while panning the weather example fast. In Node on the cloud VM (medians of 150 splits, sync then worker path, fresh
+process per mode, three rounds), a split's main thread was: a 32 × 32 grid with a sphere 2.7 to 3.2 ms then 0.82 to 0.92 ms,
+a 64 × 64 grid with a region (a raster DEM tile) 6.7 to 8.1 ms then 0.58 to 0.71 ms, a quantized-mesh fixture tile of 2,304
+triangles 3.0 to 3.6 ms then 0.46 to 0.61 ms; its garbage 1.3 to 3.8 MiB then 77 to 200 KiB. About 70% of the split was the
+clip and a fifth the regions; cloning the scene, the material clones and the tile's bookkeeping were under 0.1 ms.
+
+Upstream's `expandVirtualChildren` needs nothing synchronously: our override already queued the split (`TileSplitQueue`) and
+the tile was drawn whole meanwhile, so the children may land a frame or more later without a new kind of popping. Once
+`deferSplits` (the first view has loaded) `ImagerySplitter` plans the split on the main thread (the clone, `_getSplitVectors`),
+posts copies of every attribute of every mesh (each interleaved buffer once: a cut vertex is merged by all of them, the layer
+UVs included) with its world matrix and the planes, all transferred, and the worker (`tileSplitWorker.ts`, the protocol in
+`tileSplitTasks.ts`, which allocates nothing of its own) runs the same `TileSplitClipper` and upstream's `getMeshesCartographicRange` on an
+`Ellipsoid` rebuilt from the surface's radii. The main thread then builds the children as `clipObject` does, from the
+transferred arrays, with the bounding boxes the region's reading left. Bounding spheres (tiles without a region) stay on the
+main thread. Before the first view has loaded, and where no worker starts, tiles split on the main thread as before.
+
+When the answer lands the split is checked against the tile as it is now: the same geometries, index and every attribute
+sent, in order (their values' holder and version: terrain edits write in place, upstream's `_updateLayers` sets layer UVs
+anew; a packed layer UV is compared by its buffer, whose views the plugin remakes), the same split hash, centre and directions (`planHolds`), and the tile not
+split nor unloaded since; otherwise it is planned again. So the children are the ones a split at that moment would make,
+the same to the last bit (`tileSplitWorker.test.ts`: grids, quantized-mesh tiles with skirts, packed layer UVs, interleaved,
+normalized and non-indexed meshes, against `splitTileForImagery`). The worker holds two splits at once, so it never idles
+and an unloaded tile costs at most one wasted clip; `splitsPending` (and `tilesParsing`, and `Terrain.loading`, so `idle`)
+count the splits in the worker. `createTileSplitWorker` (on `Terrain`, `<Terrain>` and `ImageOverlayPlugin`) starts an
+app's own worker, or null splits on the main thread. The
+worker's own time per split was 1.2 to 3.8 ms. Not measured in a browser yet.
+
 ### Terrain rays: a triangle hierarchy per tile
 
 A production CPU profile on an M4 put `raycastTerrainTiles`' triangle loop first among our own costs while dragging the map:
