@@ -37,6 +37,8 @@ earthkit depends on, and in places adapts code from, the projects below.
 - License: ISC, Copyright (c) Mapbox
 - Used as dependencies, in the vector tile worker (`src/vector/worker/geoJsonSource.ts`): GeoJSON tiling and point
   clustering.
+- geojson-vt's projection, simplification and clipping are also ported to TypeScript (`src/vector/worker/table/`), to
+  cut tiles from a `ShapeTable`.
 
 > Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby
 > granted, provided that the above copyright notice and this permission notice appear in all copies.

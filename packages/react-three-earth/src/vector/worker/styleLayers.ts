@@ -1,4 +1,6 @@
 import type { Color } from '@maplibre/maplibre-gl-style-spec'
+
+import { propertyReferences } from './propertyReferences.js'
 import {
   createVisibilityExpression,
   featureFilter,
@@ -84,6 +86,10 @@ export type FeatureStateDependence = 'none' | 'colors' | 'geometry'
 /** A compiled property, with what the style specification records about it. */
 type CompiledProperty = StylePropertyExpression & { isStateDependent?: boolean; globalStateRefs?: Set<string> }
 
+/** A custom layer's code may read any property. */
+const propertyNamesOf = (layer: StyleLayerSpecification, custom: CustomLayerSpecifications | null): ReadonlySet<string> | null =>
+  custom === null ? propertyReferences([layer.filter, layer.paint, layer.layout]) : null
+
 /** A style layer with its filter and properties compiled once, evaluated per feature. */
 export class CompiledStyleLayer {
   readonly id: string
@@ -103,6 +109,9 @@ export class CompiledStyleLayer {
   readonly featureStateDependence: FeatureStateDependence
   /** Names of `global-state` values the filter, visibility or properties read; `null` when unknown (any). */
   readonly globalStateReferences: ReadonlySet<string> | null
+
+  /** The feature properties the layer can read; null when it can read any (also every custom layer). */
+  readonly propertyNames: ReadonlySet<string> | null
 
   protected readonly filter: FeatureFilter
   protected readonly visibility: VisibilityExpression
@@ -142,6 +151,7 @@ export class CompiledStyleLayer {
     }
 
     this.featureStateDependence = dependence
+    this.propertyNames = propertyNamesOf(layer, custom)
     this.globalStateReferences = unknownReferences ? null : references
   }
 

@@ -3,7 +3,17 @@ import type { Feature, GeoJSON } from 'geojson'
 import GeoJSONVT, { type LegacyFeature } from 'geojson-vt'
 import Supercluster from 'supercluster'
 
-import { applyGeoJsonDiff, featureRectangles, geoJsonFeatureId, toFeatures, type GeoJsonFeatureId, type GeoJsonSourceDiff } from './geoJsonData.js'
+import { shapeTableOf, toGeoJsonData } from '../shapes/sourceData.js'
+import type { ShapeTable } from '../ShapeTable.js'
+import {
+  applyGeoJsonDiff,
+  boundsRectangles,
+  featureRectangles,
+  geoJsonFeatureId,
+  toFeatures,
+  type GeoJsonFeatureId,
+  type GeoJsonSourceDiff,
+} from './geoJsonData.js'
 import {
   boxOf,
   clusterablePoints,
@@ -18,6 +28,7 @@ import {
   type TileEntry,
 } from './geoJsonTiles.js'
 import type { MercatorRectangle } from './rectangles.js'
+import { TableSource } from './table/tableSource.js'
 import type { VectorTileLike, VectorTileProvider, VectorTileProviderFactory } from './tileProviders.js'
 import { resolveUrl, type FetcherContext } from './tileSources.js'
 import { TILE_EXTENT, TILE_SIZE_PIXELS, type GeoJsonSourceQuery } from './types.js'
@@ -66,6 +77,11 @@ export class GeoJsonTileSource implements VectorTileProvider {
   /** Settles once every `setData` and `updateData` call so far has applied (or failed). */
   ready: Promise<void> = Promise.resolve()
   protected readonly options: ResolvedOptions
+  /**
+   * Data given as a `ShapeTable`, cut from its arrays (`features`, `base` and the overlay stay empty then). Clustering,
+   * line metrics and `updateData` rebuild it into features and take the paths below.
+   */
+  protected table: TableSource | null = null
   /** Every feature of the data, before the source `filter`. */
   protected features: Feature[] = []
   /** Clustered points: supercluster over every point, made again on each change (points cluster fast). */
@@ -131,16 +147,46 @@ export class GeoJsonTileSource implements VectorTileProvider {
    * Replaces the data: GeoJSON, or a URL answering GeoJSON (relative to the style). Answers where tiles changed:
    * where the old and the new data lie. A URL that fails keeps the previous data and rejects. Calls apply in order.
    */
-  setData(data: GeoJSON | string): Promise<GeoJsonDataChange> {
+  setData(data: GeoJSON | string | ShapeTable): Promise<GeoJsonDataChange> {
     return this.enqueue(async () => {
       const loaded = typeof data === 'string' ? await this.fetchData(data) : data
-      const before = this.drawnFeatures(this.features)
+      const before = this.dataRectangles()
+      const table = shapeTableOf(loaded)
 
-      this.buildIndex(toFeatures(loaded))
+      if (table === null) this.buildIndex(toFeatures(loaded as GeoJSON))
+      else if (this.options.cluster || this.options.lineMetrics) this.buildIndex(toFeatures(toGeoJsonData(table)))
+      else this.useTable(table)
 
       // The old and the new data, one box each: clusters never leave the box of their points.
-      return { rectangles: [...boxOf(before), ...boxOf(this.drawnFeatures(this.features))], marginTiles: this.marginTiles }
+      return { rectangles: [...before, ...this.dataRectangles()], marginTiles: this.marginTiles }
     })
+  }
+
+  /** One box (two across the antimeridian) around the data as it is drawn. */
+  protected dataRectangles(): MercatorRectangle[] {
+    if (this.table === null) return boxOf(this.drawnFeatures(this.features))
+
+    const { bounds } = this.table
+
+    return bounds === null ? [] : boundsRectangles(bounds)
+  }
+
+  protected useTable(table: ShapeTable): void {
+    const { bufferPixels, tolerancePixels, maximumZoom, promoteId, generateId } = this.options
+    const source = new TableSource(table, {
+      extent: TILE_EXTENT,
+      buffer: bufferPixels * UNITS_PER_PIXEL,
+      tolerance: tolerancePixels * UNITS_PER_PIXEL,
+      maximumZoom,
+      promoteId,
+      generateId,
+      filter: this.filter,
+      filterExpression: this.options.filter,
+      layerName: GEOJSON_LAYER,
+    })
+
+    this.reset([])
+    this.table = source
   }
 
   /**
@@ -152,6 +198,9 @@ export class GeoJsonTileSource implements VectorTileProvider {
   }
 
   protected applyDiff(diff: GeoJsonSourceDiff): GeoJsonDataChange {
+    // Edits work on features: a table is rebuilt into them once, then edited like any data.
+    if (this.table !== null) this.buildIndex(toFeatures(toGeoJsonData(this.table.table)))
+
     if (this.options.cluster) {
       const before = this.drawnFeatures(this.features)
 
@@ -262,11 +311,15 @@ export class GeoJsonTileSource implements VectorTileProvider {
 
     for (const id of this.hidden) if (!next.has(id)) changed.add(id)
 
+    const previous = this.hidden
+
     this.hidden = next
     this.hiddenTileIds = this.tileIdsOf(next)
     if (changed.size === 0) return { rectangles: [], marginTiles: this.marginTiles }
 
     if (this.options.cluster) return { rectangles: boxOf(this.drawnFeatures(this.features)), marginTiles: this.marginTiles }
+
+    if (this.table !== null) return { rectangles: featureRectangles(this.table.featuresToggled(previous, next)), marginTiles: this.marginTiles }
 
     const promoteId = this.options.promoteId
     const touched = this.features.filter(feature => {
@@ -292,6 +345,9 @@ export class GeoJsonTileSource implements VectorTileProvider {
 
   async loadTile(x: number, y: number, z: number): Promise<VectorTileLike | null> {
     await this.ready
+
+    if (this.table !== null) return this.table.tile(z, x, y, this.hidden)
+
     const entries: TileEntry[] = []
 
     if (this.clusters !== null) this.collectClusterEntries(this.clusters.getTile(z, x, y)?.features ?? [], entries)
@@ -427,40 +483,51 @@ export class GeoJsonTileSource implements VectorTileProvider {
     })
   }
 
-  /** Keeps every feature and tiles those the filter keeps, all over again. */
-  protected buildIndex(features: Feature[]): void {
+  /** Forgets every index and edit; the data is these features from now on. */
+  protected reset(features: Feature[]): void {
     this.features = features
+    this.table = null
+    this.clusters = null
+    this.base = null
     this.overlay.clear()
     this.overlayCut = null
     this.superseded.clear()
     this.overlayTileIds.clear()
     this.baseIndexes = null
+  }
+
+  /** Keeps every feature and tiles those the filter keeps, all over again. Data that cannot be tiled changes nothing. */
+  protected buildIndex(features: Feature[]): void {
     const drawn = this.drawnFeatures(features)
+    const { cluster, generateId } = this.options
+    const clusters = cluster ? this.clusterIndex(drawn) : null
+    const base = cluster ? null : { index: this.cut(drawn), drawn }
+
+    // Both indexes are built, so nothing below can fail and leave the source without data
+    this.reset(features)
+
+    // With `generateId`, a point's tile id is its index, which the new data may change.
+    if (cluster && generateId) this.hiddenTileIds = this.tileIdsOf(this.hidden)
+
+    this.clusters = clusters
+    this.base = base
+
+    if (base !== null) this.nextOverlayTileId = drawn.length
+  }
+
+  protected clusterIndex(drawn: readonly Feature[]): Supercluster {
     const options = this.options
+    const points = drawn.flatMap(feature => clusterablePoints(feature))
 
-    if (options.cluster) {
-      // With `generateId`, a point's tile id is its index, which the new data may change.
-      if (options.generateId) this.hiddenTileIds = this.tileIdsOf(this.hidden)
-
-      const points = drawn.flatMap(feature => clusterablePoints(feature))
-      const clusters = new Supercluster({
-        minZoom: 0,
-        maxZoom: Math.max(options.clusterMaximumZoom, 0),
-        minPoints: options.clusterMinimumPoints,
-        radius: options.clusterRadiusPixels * UNITS_PER_PIXEL,
-        extent: TILE_EXTENT,
-        generateId: options.generateId,
-        ...(options.clusterProperties !== undefined ? compileClusterProperties(options.clusterProperties, this.sourceId) : {}),
-      }).load(points as never)
-
-      this.clusters = clusters
-
-      return
-    }
-
-    this.clusters = null
-    this.base = { index: this.cut(drawn), drawn }
-    this.nextOverlayTileId = drawn.length
+    return new Supercluster({
+      minZoom: 0,
+      maxZoom: Math.max(options.clusterMaximumZoom, 0),
+      minPoints: options.clusterMinimumPoints,
+      radius: options.clusterRadiusPixels * UNITS_PER_PIXEL,
+      extent: TILE_EXTENT,
+      generateId: options.generateId,
+      ...(options.clusterProperties !== undefined ? compileClusterProperties(options.clusterProperties, this.sourceId) : {}),
+    }).load(points as never)
   }
 
   /** A geojson-vt index over features, with the source's options. */

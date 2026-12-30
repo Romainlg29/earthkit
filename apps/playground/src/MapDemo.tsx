@@ -27,6 +27,7 @@ import { useState } from 'react'
 import { AnchorsDemo } from './AnchorsDemo'
 import { MapControls } from './controls/MapControls'
 import { GeoJsonExample } from './geojson/GeoJsonExample'
+import { ShapeComparisonExample } from './geojson/ShapeComparisonExample'
 import { HeatmapExample } from './heatmap/HeatmapExample'
 import { AtmosphereStatus, FeatureInteractions, HoverLayer, InitialView, PlainLights, SdfShapes, StyleLayerTypeExamples } from './demoLayers'
 import * as demo from './demoParams'
@@ -62,6 +63,7 @@ const DemoImagery = () => {
       >
         {demo.showStyleLayerTypes ? <StyleLayerTypeExamples /> : null}
         {demo.showGeoJson ? <GeoJsonExample /> : null}
+        {demo.shapesFrom === null ? null : <ShapeComparisonExample from={demo.shapesFrom} />}
         {demo.showHeatmap ? <HeatmapExample /> : null}
         {demo.showHover ? <HoverLayer /> : null}
       </MapStyleSource>

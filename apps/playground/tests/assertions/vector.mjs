@@ -16,6 +16,16 @@ export const EXPECTATIONS = {
     ],
   ],
   // StrictMode mounts, unmounts and mounts again: the plugin is removed and installed once more, its shape kept.
+  // The same shapes from GeoJSON objects and from a ShapeTable (`?shapes=`): the same pictures, far and close.
+  'shape tables': result => [
+    [
+      'the area, the lines and the points draw from the table',
+      result.overview.magentaShare > 0.002 && result.overview.cyanShare > 0.001 && result.overview.greenShare > 0.0001,
+    ],
+    ['the outline of the 2 m strip draws, far and close', result.overview.redShare > 0.0005 && result.close.redShare > 0.001],
+    ['the shape the source filter leaves out does not draw (yellow)', result.overview.yellowShare === 0],
+    ['both pictures match the GeoJSON ones (under 0.01 % of pixels differ)', result.overview.differentShare < 0.0001 && result.close.differentShare < 0.0001],
+  ],
   // GeoJSON sources (`?geojson`): an area, a route with a line gradient, clustered points; setData redraws near the change.
   ...Object.fromEntries(
     ['webgpu', 'webgl2', 'strict mode'].map(name => [

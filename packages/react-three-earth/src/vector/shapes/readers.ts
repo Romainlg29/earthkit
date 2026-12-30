@@ -129,7 +129,8 @@ const indexByRow = (readers: readonly ColumnReader[], count: number): SparseInde
   return { offsets, columns, slots }
 }
 
-const assign = (properties: NonNullable<GeoJsonProperties>, name: string, value: unknown): void => {
+/** Sets an own property, whatever its name. */
+export const assignProperty = (properties: NonNullable<GeoJsonProperties>, name: string, value: unknown): void => {
   // Assigning "__proto__" would set the prototype instead
   if (name === '__proto__') Object.defineProperty(properties, name, { value, enumerable: true, writable: true, configurable: true })
   else properties[name] = value
@@ -167,7 +168,7 @@ export class PropertyReader {
     for (const reader of this.dense) {
       const value = reader.valueAt(row)
 
-      if (value !== undefined) assign(properties, reader.column.name, value)
+      if (value !== undefined) assignProperty(properties, reader.column.name, value)
     }
 
     if (this.sparse.length > MAXIMUM_SEARCHED_COLUMNS) this.readIndexed(row, properties)
@@ -180,7 +181,7 @@ export class PropertyReader {
     for (const reader of this.sparse) {
       const value = reader.read(row)
 
-      if (value !== undefined) assign(properties, reader.column.name, value)
+      if (value !== undefined) assignProperty(properties, reader.column.name, value)
     }
   }
 
@@ -190,7 +191,7 @@ export class PropertyReader {
     for (let at = offsets[row]!; at < offsets[row + 1]!; at++) {
       const reader = this.sparse[columns[at]!]!
 
-      assign(properties, reader.column.name, reader.valueAt(slots[at]!))
+      assignProperty(properties, reader.column.name, reader.valueAt(slots[at]!))
     }
   }
 }

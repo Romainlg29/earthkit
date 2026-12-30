@@ -1,5 +1,5 @@
 /** A growable typed array: pushes write in place, `toArray` copies out the filled part. */
-export class Growable<Values extends Float64Array | Float32Array | Int8Array | Uint8Array | Uint16Array | Uint32Array> {
+export class Growable<Values extends Float64Array | Float32Array | Int8Array | Uint8Array | Uint16Array | Int32Array | Uint32Array> {
   array: Values
   length = 0
   constructor(protected readonly create: (size: number) => Values) {

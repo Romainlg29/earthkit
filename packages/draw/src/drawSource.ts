@@ -48,7 +48,8 @@ export class DrawSourceEditing {
    * there is no `promoteId`, shallow copies (sharing the geometry) otherwise. Gives features without an id one first.
    */
   featuresOfSource(source: GeoJsonSource): DrawFeature[] {
-    const data = source.data
+    // A `ShapeTable` is edited as the GeoJSON it holds: the first change makes that the source's data
+    const data = typeof source.data === 'object' && 'toGeoJson' in source.data ? source.data.toGeoJson() : source.data
 
     if (typeof data === 'string') {
       throw new Error(
