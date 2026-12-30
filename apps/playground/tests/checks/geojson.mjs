@@ -237,7 +237,7 @@ const SHAPE_VIEWS = [
   ['close', '138.93,35.245,0,6000,0,-89'],
 ]
 
-/** A picture of the shapes drawn from `from` (`geojson` or `table`) at a camera, then one after an edit (`updateData`). */
+/** A picture of the shapes drawn from `from` (`geojson`, `table` or `url`) at a camera, then one after an edit (`updateData`). */
 const shapeShots = async (from, label, camera) => {
   const { page, errors } = await open(`/?fixtures&stats=0&atmosphere=0&map=vector&shapes=${from}&camera=${camera}`)
   const shot = async name => {
@@ -255,12 +255,15 @@ const shapeShots = async (from, label, camera) => {
   const png = await shot(label)
   const builtInWorker = await page.evaluate(() => window.shapeTablesBuiltInWorker ?? 0)
 
+  // A URL's data takes no edit: only the worker holds it
+  if (from === 'url') return { page, png, errors }
+
   await geoJsonProbe(page, from).change(() => window.editShapes())
 
   return { page, png, edited: await shot(`${label}-edited`), builtInWorker, errors }
 }
 
-/** The same shapes from GeoJSON and from a `ShapeTable` (`?shapes=`) give the same picture, far and close, edited too. */
+/** The same shapes from GeoJSON, a `ShapeTable` and a URL (`?shapes=`) give the same picture, far and close. */
 export const shapeTables = async () => {
   const result = { check: 'shape tables', errors: [] }
 
@@ -269,15 +272,20 @@ export const shapeTables = async () => {
     const table = await shapeShots('table', label, camera)
     const compare = (first, second) => analysePair(table.page, first, second, DIFFERENT_PIXELS)
 
+    // A third map beside two others loads too slowly on the software renderer
+    await objects.page.close()
+    const url = await shapeShots('url', label, camera)
+
     result[label] = {
       ...(await analyse(table.page, table.png, SHAPE_PIXELS)),
       builtInWorker: table.builtInWorker,
       differentShare: await compare(objects.png, table.png),
+      urlDifferentShare: await compare(objects.png, url.png),
       editedShare: await compare(table.png, table.edited),
       editedDifferentShare: await compare(objects.edited, table.edited),
     }
-    result.errors.push(...objects.errors, ...table.errors)
-    await objects.page.close()
+    result.errors.push(...objects.errors, ...table.errors, ...url.errors)
+    await url.page.close()
     await table.page.close()
   }
 

@@ -4,7 +4,7 @@ import type { ExpressionSpecification, StyleFilter } from './styleTypes.js'
 import type { MapStyle } from './MapStyle.js'
 import { EditedTable } from './shapes/editedTable.js'
 import { toGeoJsonData } from './shapes/sourceData.js'
-import { ShapeTable } from './ShapeTable.js'
+import { ShapeTable, type ShapePrecision } from './ShapeTable.js'
 import { applyGeoJsonDiff, toFeatures, type GeoJsonFeatureId, type GeoJsonSourceDiff } from './worker/geoJsonData.js'
 import type { GeoJsonSourceSpecification } from './worker/geoJsonSource.js'
 
@@ -17,7 +17,7 @@ export interface GeoJsonSourceOptions {
   id: string
   /**
    * GeoJSON (a FeatureCollection, a Feature or a geometry), a URL answering GeoJSON (the app's URL), or a `ShapeTable`,
-   * which takes much less memory and is cut into tiles from its arrays.
+   * which takes much less memory and is cut into tiles from its arrays. The worker keeps a URL's data as one.
    */
   data: GeoJSON | string | ShapeTable
   /** Deepest zoom tiles are cut at; deeper zooms draw from it. Default: 18. */
@@ -49,6 +49,11 @@ export interface GeoJsonSourceOptions {
   promoteId?: string
   /** A MapLibre filter expression: only matching features are tiled. */
   filter?: StyleFilter
+  /**
+   * For `data` given as a URL, which the worker keeps as a `ShapeTable`: `'centimeter'` (the default) is within 1 cm,
+   * `'full'` keeps every digit and takes more memory. A `ShapeTable` passed as `data` has its own.
+   */
+  precision?: ShapePrecision
 }
 
 /** What a `GeoJsonSource` is added to: a `MapStyleSource`. */
@@ -71,6 +76,7 @@ const OPTION_NAMES = [
   'generateId',
   'promoteId',
   'filter',
+  'precision',
 ] as const satisfies ReadonlyArray<keyof GeoJsonSourceOptions>
 
 const same = (left: unknown, right: unknown): boolean => {
@@ -146,6 +152,7 @@ export class GeoJsonSource {
       generateId,
       promoteId,
       filter,
+      precision,
     } = this.options
     const optional = {
       maxzoom: maximumZoom,
@@ -161,6 +168,7 @@ export class GeoJsonSource {
       generateId,
       promoteId,
       filter,
+      precision,
     }
     const hidden = this.hiddenIds.length > 0 ? { hiddenFeatureIds: [...this.hiddenIds] } : {}
 

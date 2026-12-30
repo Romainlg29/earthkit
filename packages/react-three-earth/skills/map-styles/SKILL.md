@@ -220,9 +220,9 @@ export function Stations({ stations, route }: { stations: FeatureCollection; rou
 }
 ```
 
-- `data` is GeoJSON or a URL (the app's; fetched through `transformRequest` and protocols). A **new object** is sent
-  with `setData`; keep it memoised and never mutate it after passing it. Only the regions where the old or the new
-  data lie are redrawn. Other prop changes (`cluster`, `filter`…) cut the tiles again.
+- `data` is GeoJSON or a URL (the app's; fetched through `transformRequest` and protocols, and kept in the worker as a
+  [`ShapeTable`](../shape-tables/SKILL.md)). A **new object** is sent with `setData`; keep it memoised and never mutate
+  it. Only the regions where old or new data lie are redrawn. Other prop changes (`cluster`, `filter`…) cut tiles again.
 - Options are MapLibre's with units: `maximumZoom` (18), `bufferPixels` (128), `tolerancePixels` (0.375),
   `cluster`, `clusterRadiusPixels` (50), `clusterMaximumZoom`, `clusterMinimumPoints` (2), `clusterProperties`,
   `lineMetrics`, `generateId`, `promoteId`, `filter`, `attribution`.

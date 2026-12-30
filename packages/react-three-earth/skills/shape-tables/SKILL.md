@@ -74,11 +74,32 @@ export const Roads = () => {
 }
 ```
 
+Passing the file's URL as `data` needs none of this: the vector worker fetches it (through `transformRequest`) and keeps
+a table by itself. Build one in the app when the app also reads the features, or fetches them its own way.
+
 Already holding parsed objects? `ShapeTable.fromGeoJson(data)` builds on the page: once, outside render.
 
 Vanilla code passes the table the same way: the `data` option of `GeoJsonSource`, or `setData(table)`.
 
 ## Core Patterns
+
+### A URL as data
+
+```tsx
+import { GeoJsonSource } from '@earthkit/globe/react'
+
+export const Parcels = () => <GeoJsonSource id="parcels" data="/parcels.geojson" />
+```
+
+Put it inside `<MapStyleSource>`. Nothing else changes: `source.data` and `getStyle()` still give the URL, and clusters,
+filters, ids, feature-state and queries work as with objects.
+
+- `precision` on the source (`'centimeter'` by default, or `'full'`) sets the table's; a style's `geojson` source takes
+  the same key. It applies to URLs only.
+- Data a table cannot hold (a `GeometryCollection`, more than three numbers per position, longitudes past ±214.7° at
+  `'centimeter'`) is kept as objects, with no error.
+- Queries and cluster leaves give the table's positions (within 1 cm), and `properties` keys in the order the file's
+  features first name them. At low zooms, polygons simplified to no area are left out.
 
 ### Building in the worker
 
@@ -153,7 +174,8 @@ parcels.updateData({ remove: [12], update: [{ id: 7, addOrUpdateProperties: [{ k
 - **Sending the table through JSON** (a saved style, a `structuredClone` of the app's state): a `ShapeTable` is not
   JSON. Keep it out of serialised state.
 - **Expecting the page's copy to go away.** The source keeps the table as `data`, and the worker holds its own copy.
-- **Expecting a gain on tiny data.** A few hundred features load as fast as objects.
+- **Expecting a gain on tiny data.** Under about a thousand features, a table is no faster than objects.
+- **Fetching a file only to pass the objects on.** Pass the URL: the worker keeps a table, and the page parses nothing.
 
 ## Completion
 
