@@ -22,6 +22,7 @@ import { FailedTextureRetry, type FailedTextureHost } from './imagery/FailedText
 import { GeoreferencedImageOverlay } from './imagery/GeoreferencedImageOverlay.js'
 import { ImageryCompositor } from './imagery/ImageryCompositor.js'
 import { ImageryStatistics } from './imagery/ImageryStatistics.js'
+import { splitForImagery, type SplitHost } from './imagery/splitTileForImagery.js'
 import { TileSplitQueue } from './imagery/TileSplitQueue.js'
 import { isGpuComposedOverlay } from './imagery/XYZImageryOverlay.js'
 import { setFlatAttributesAside } from './flatPositions.js'
@@ -123,8 +124,8 @@ const terrainFullError = (what: string): Error => {
  * accept a compositor (`XYZImageryOverlay`) compose each terrain tile's texture on the GPU (call `composeImagery` once per
  * frame to draw the queued ones); `statistics` counts the imagery work left on the main thread, per frame.
  *
- * Relies on the base class's `_wrapMaterials`, `_updateLayers`, `_initTileSceneOverlayInfo`,
- * `expandVirtualChildren` and `meshParams` internals: pinned to 3d-tiles-renderer 0.5.x.
+ * Relies on the base class's `_wrapMaterials`, `_updateLayers`, `_initTileSceneOverlayInfo`, `_getSplitVectors`,
+ * `expandVirtualChildren` (ported, with its private keys) and `meshParams` internals: pinned to 3d-tiles-renderer 0.5.x.
  *
  * @example
  * ```ts
@@ -494,11 +495,10 @@ export class ImageOverlayPlugin extends ImageOverlayPluginBase implements Overla
 
   /** The tiles to split, once `deferSplits` was called. */
   protected readonly splits = new TileSplitQueue((scene, tile) => {
-    // Upstream's implementation is `async` but never awaits, so this measures all of it.
     this.statistics.measure('tileSplittingMilliseconds', () => {
       const putBack = setFlatAttributesAside(scene)
 
-      void upstream.expandVirtualChildren.call(this, scene, tile)
+      splitForImagery(this as unknown as SplitHost, scene, tile, upstream.expandVirtualChildren)
       putBack()
     })
   })
