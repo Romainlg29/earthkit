@@ -13,9 +13,12 @@ export interface FeatureProjection {
   inverse(xy: [number, number]): number[]
 }
 
-/** Longitude and latitude in degrees, Web Mercator meters, or anything else.
- * @internal */
-export type SystemKind = 'degrees' | 'mercator' | 'foreign'
+/**
+ * Longitude and latitude in degrees, Web Mercator meters, a geographic system in grads or another angle (which proj4
+ * takes for degrees), or anything else.
+ * @internal
+ */
+export type SystemKind = 'angular' | 'degrees' | 'foreign' | 'mercator'
 
 /** The parts of a PROJJSON definition that say what it is.
  * @internal */
@@ -33,7 +36,7 @@ export interface ProjJson {
 const WGS84 = /^(?:WGS ?(?:19)?84|World Geodetic System 1984)/i
 /** Datums within a few meters of WGS 84. */
 const NEAR_WGS84 =
-  /^(?:WGS ?(?:19)?84|World Geodetic System 1984|(?:North American(?: Datum)?(?: of)?|NAD) ?1983(?: \(?(?:HARN|CSRS|2011|NSRS2007)\)?)?$|ETRS ?(?:19)?89|European Terrestrial Reference System 1989|GDA ?(?:19)?(?:94|2020)|Geocentric Datum of Australia|NZGD ?2000|New Zealand Geodetic Datum 2000|SIRGAS|Sistema de Referencia Geocentrico|JGD ?20(?:00|11)|Japanese Geodetic Datum 20|China 2000|RGF ?(?:19)?93|Reseau Geodesique Francais 1993)/i
+  /^(?:WGS ?(?:19)?84|World Geodetic System 1984|North American(?: Datum)?(?: of)? ?1983(?: \(?(?:HARN|CSRS|2011|NSRS2007)\)?)?$|NAD ?83(?!\d)|NAD ?1983|ETRS ?(?:19)?89|European Terrestrial Reference System 1989|GDA ?(?:19)?(?:94|2020)|Geocentric Datum of Australia|NZGD ?2000|New Zealand Geodetic Datum 2000|SIRGAS|Sistema de Referencia Geocentrico|JGD ?20(?:00|11)|Japanese Geodetic Datum 20|China 2000|RGF ?(?:19)?93|Reseau Geodesique Francais 1993)/i
 
 const datumOf = (wkt: string): string => (/(?:DATUM|ENSEMBLE)\[\s*"([^"]*)"/i.exec(wkt)?.[1] ?? '').replace(/^D_/i, '').replaceAll('_', ' ')
 
@@ -73,7 +76,13 @@ const isGeographicProjJson = ({ type, datum, datum_ensemble: ensemble, coordinat
   return type?.startsWith('Geographic') === true && meridian === 0 && inDegrees && NEAR_WGS84.test(name.replaceAll('_', ' '))
 }
 
+// An angle unit other than degrees, which a converter would not be told about
+const isAngular = ({ type, coordinate_system: axes }: ProjJson): boolean =>
+  type?.startsWith('Geographic') === true && (axes?.axis ?? []).some(axis => axis.direction !== 'up' && axis.unit !== undefined && axis.unit !== 'degree')
+
 const kindOfProjJson = (crs: ProjJson, code: string | null): SystemKind => {
+  if (isAngular(crs)) return 'angular'
+
   if (isGeographicProjJson(crs) || code === 'OGC:CRS84' || code === 'OGC:CRS83') return 'degrees'
 
   return code === 'EPSG:3857' ? 'mercator' : 'foreign'
@@ -88,6 +97,14 @@ export const systemOfProjJson = (crs: ProjJson): CoordinateSystem & { kind: Syst
   return { name: crs.name ?? '', code, definition: crs, kind: kindOfProjJson(crs, code) }
 }
 
+const kindOfWkt = (wkt: string): SystemKind => {
+  if (/^\s*GEOG(?:CS|CRS)/i.test(wkt) && /UNIT\[\s*"(?:grad|gon|radian)/i.test(wkt)) return 'angular'
+
+  if (isGeographicDefinition(wkt)) return 'degrees'
+
+  return isWebMercator(wkt) ? 'mercator' : 'foreign'
+}
+
 /** The system of a WKT definition, as `.prj` files hold.
  * @internal */
 export const systemOfWkt = (wkt: string): CoordinateSystem & { kind: SystemKind } => {
@@ -95,7 +112,6 @@ export const systemOfWkt = (wkt: string): CoordinateSystem & { kind: SystemKind 
   const name = /^\w+\[\s*"([^"]*)"/.exec(definition)?.[1] ?? ''
   // The last authority is the whole system's; earlier ones belong to its parts
   const authority = /AUTHORITY\[\s*"EPSG"\s*,\s*"?(\d+)"?\s*\]\s*\]\s*$/i.exec(definition)?.[1]
-  const kind = isGeographicDefinition(definition) ? 'degrees' : isWebMercator(definition) ? 'mercator' : 'foreign'
 
-  return { name, code: authority === undefined ? null : `EPSG:${authority}`, definition, kind }
+  return { name, code: authority === undefined ? null : `EPSG:${authority}`, definition, kind: kindOfWkt(definition) }
 }

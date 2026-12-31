@@ -1,13 +1,14 @@
 import type { Geometry } from 'geojson'
 import { asyncBufferFromBlob, parquetMetadataAsync, parquetScan, type FileMetaData, type ParquetScan, type RowGroup } from 'hyparquet'
 
-import { notBuiltIn, type Projects } from '../crs/project.js'
+import { isProjected, type Projects } from '../crs/project.js'
 import { Reprojector } from '../crs/reproject.js'
 import { messageOf } from '../errors.js'
 import type { FeatureParser, FeatureSink } from '../features/sink.js'
 import type { GeoJsonFeature } from '../validate.js'
 import { readWkb } from '../wkb/readWkb.js'
 import { mayMeet, meets, type Bounds } from './bounds.js'
+import { checkPages } from './checkPages.js'
 import { compressors } from './compressors.js'
 import { geometryColumnOf, topColumns, type GeometryColumn } from './geoMetadata.js'
 import { dateOf, jsonValue } from './values.js'
@@ -32,8 +33,6 @@ export interface GeoParquetOptions extends GeoParquetSelection {
 
 /** More than a page can hold. */
 const MOST_ROWS = 5_000_000
-/** What the read columns of one row group may inflate to. */
-const MOST_GROUP_BYTES = 1024 ** 3
 
 // Geometry stays as bytes: the reader here has limits, and reads M apart from Z
 const PARSERS = {
@@ -49,17 +48,13 @@ interface Selected {
   idColumn: string | undefined
 }
 
+const TEXT_CONVERTED = new Set<string | undefined>(['DECIMAL', 'ENUM', 'JSON', 'UTF8'])
+const TEXT_LOGICAL = new Set<string | undefined>(['DECIMAL', 'ENUM', 'FLOAT16', 'STRING', 'UUID'])
+
 const isText = ({ type, converted_type: converted, logical_type: logical }: FileMetaData['schema'][number]): boolean => {
   if (type !== 'BYTE_ARRAY' && type !== 'FIXED_LEN_BYTE_ARRAY') return converted !== 'INTERVAL'
 
-  return (
-    converted === 'UTF8' ||
-    converted === 'JSON' ||
-    converted === 'DECIMAL' ||
-    logical?.type === 'STRING' ||
-    logical?.type === 'DECIMAL' ||
-    logical?.type === 'UUID'
-  )
+  return TEXT_CONVERTED.has(converted) || TEXT_LOGICAL.has(logical?.type)
 }
 
 const select = (metadata: FileMetaData, { columns: asked, idColumn, geometryColumn }: GeoParquetSelection, sink: FeatureSink): Selected => {
@@ -87,16 +82,8 @@ const select = (metadata: FileMetaData, { columns: asked, idColumn, geometryColu
   return { geometry, columns: readable.map(column => column.name), idColumn }
 }
 
-const checkSize = (group: RowGroup, names: Set<string>): void => {
-  let bytes = 0
-
-  for (const { meta_data: chunk } of group.columns) {
-    if (names.has(chunk?.path_in_schema[0] ?? '')) bytes += Number(chunk!.total_uncompressed_size)
-  }
-
-  if (bytes > MOST_GROUP_BYTES || Number(group.num_rows) > MOST_ROWS) {
-    throw new Error('a row group is too large to read in a browser. Write the file with smaller row groups.')
-  }
+const checkSize = (group: RowGroup): void => {
+  if (Number(group.num_rows) > MOST_ROWS) throw new Error('a row group is too large to read in a browser. Write the file with smaller row groups.')
 }
 
 const featureOf = (value: unknown, properties: Record<string, unknown>, idColumn: string | undefined, sink: FeatureSink): GeoJsonFeature[] => {
@@ -135,9 +122,7 @@ const readRows = async (
 }
 
 const reprojectorOf = ({ system, box }: GeometryColumn, { projects, bounds }: GeoParquetOptions, sink: FeatureSink): Reprojector => {
-  const projected = projects === 'every' || (projects === 'foreign' && system?.kind === 'foreign')
-
-  if (!projected && system?.kind === 'foreign') throw notBuiltIn(system)
+  const projected = isProjected(system, projects)
 
   if (!projected && system === undefined) {
     if (box?.some(value => Math.abs(value) > 360) === true) {
@@ -172,9 +157,12 @@ const read = async (file: Blob, options: GeoParquetOptions, sink: FeatureSink, s
     rowStart = range.rowEnd
     if (covering !== undefined && options.bounds !== undefined && !mayMeet(group, covering, options.bounds)) continue
 
-    checkSize(group, names)
+    checkSize(group)
+    await checkPages(buffer, group, names)
     rows += range.rowEnd - range.rowStart
-    if (rows > MOST_ROWS) throw new Error(`more than ${MOST_ROWS} rows, too many to read in a browser. Pass bounds, or cut the file down.`)
+    if (rows > MOST_ROWS) {
+      throw new Error(`more than ${MOST_ROWS} rows, too many to read in a browser. Cut the file down, or pass bounds if it has a bbox column.`)
+    }
 
     await readRows(scan, selected, range, { reprojector, sink })
   }

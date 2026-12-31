@@ -117,7 +117,7 @@
     "@types/geojson": "^7946.0.16",
     "fflate": "^0.8.4",
     "fzstd": "^0.1.1",
-    "hyparquet": "^1.35.3"
+    "hyparquet": "1.35.3"
   },
   "peerDependencies": {
     "@earthkit/globe": ">=0.1.0-alpha.0 <1.0.0"

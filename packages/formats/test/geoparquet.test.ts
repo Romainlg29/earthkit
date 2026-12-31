@@ -8,6 +8,11 @@ import { readGeoParquet } from '../src/geoparquet.js'
 import { parseGeoParquet, type GeoParquetOptions } from '../src/parquet/parseGeoParquet.js'
 import { readWkb } from '../src/wkb/readWkb.js'
 import { fakeWorker } from './workerStandIn.js'
+import type { RowGroup } from 'hyparquet'
+
+import { systemOfProjJson } from '../src/crs/coordinateSystem.js'
+import { isProjected } from '../src/crs/project.js'
+import { mayMeet } from '../src/parquet/bounds.js'
 
 // Written by pyarrow 27
 const fixture = async (name: string): Promise<Blob> =>
@@ -66,6 +71,43 @@ it('reads only the area asked for', async () => {
   expect((await read('boxed', { bounds: [170, -10, 1, 10] })).data.features).toHaveLength(101)
 })
 
+it('keeps a row group whose statistics cannot rule it out', () => {
+  const groupOf = (boxes: [number, number][], nulls = 0) =>
+    ({
+      columns: boxes.map(([least, most], index) => ({
+        meta_data: { path_in_schema: ['bbox', `${index}`], statistics: { min_value: least, max_value: most, null_count: BigInt(nulls) } },
+      })),
+    }) as unknown as RowGroup
+  const covering = { xmin: ['bbox', '0'], ymin: ['bbox', '1'], xmax: ['bbox', '2'], ymax: ['bbox', '3'] }
+  // A box from 179 to -179 beside points near -165: the extremes alone look like -170 to -160
+  const crossing = groupOf([
+    [-170, 179],
+    [0, 0],
+    [-179, -160],
+    [0, 0],
+  ])
+
+  expect(mayMeet(crossing, covering, [178, -1, 179.9, 1])).toBe(true)
+  expect(mayMeet(crossing, covering, [178, 5, 179.9, 6])).toBe(false)
+
+  const plain = [
+    [0, 1],
+    [0, 1],
+    [0, 1],
+    [0, 1],
+  ] satisfies [number, number][]
+
+  expect(mayMeet(groupOf(plain), covering, [5, 0, 6, 1])).toBe(false)
+  expect(mayMeet(groupOf(plain, 1), covering, [5, 0, 6, 1])).toBe(true)
+})
+
+it('refuses a system in grads unless the app states a converter', () => {
+  const system = systemOfProjJson({ type: 'GeographicCRS', name: 'NTF (Paris)', coordinate_system: { axis: [{ unit: 'grad' }] } })
+
+  expect(() => isProjected(system, 'foreign')).toThrow(/grads/)
+  expect(isProjected(system, 'every')).toBe(true)
+})
+
 it('converts with the app projection, and reads an unknown system as degrees', async () => {
   await expect(read('lambert')).rejects.toThrow(/"RGF93 \/ Lambert-93" is not built in/)
 
@@ -90,6 +132,14 @@ it('rejects damaged files and geometries without hanging', async () => {
   const bytes = new Uint8Array(await (await fixture('zstd')).arrayBuffer())
 
   // Damaged pages inside can stall hyparquet, which is why the reads run in a worker; a cut file fails at once
+  // Damaged page headers would stall hyparquet: they are refused first
+  for (let at = 4; at < bytes.length - 400; at += 7) {
+    const damaged = bytes.slice()
+
+    damaged[at] = 0xff
+    await readGeoParquet(new Blob([damaged]), { createWorker: null }).catch((error: Error) => expect(error.message).toMatch(/^GeoParquet: /))
+  }
+
   for (const end of [0, 8, 100, bytes.length - 9]) {
     await expect(readGeoParquet(new Blob([bytes.subarray(0, end)]), { createWorker: null })).rejects.toThrow(/^GeoParquet: /)
   }

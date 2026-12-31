@@ -68,12 +68,13 @@ export const readAnyGrid = (file: File) => readGeoParquet(file, { projection: ({
 ### What becomes what
 
 - Columns become properties. Integers too long for JavaScript become strings, timestamps ISO strings, dates
-  `YYYY-MM-DD`, lists and structs stay arrays and objects. Binary columns are left out with a warning.
+  `YYYY-MM-DD`, lists and structs stay arrays, maps become objects. Decimals become numbers, so very precise ones lose
+  digits. Binary columns are left out with a warning.
 - GeoParquet has no feature ids: pass `idColumn` for a column that holds them.
 - A geometry collection becomes a feature per member. Z values are kept as heights; M values are not read.
 - Only WKB geometry is read, not the GeoArrow encodings.
 - ZSTD, Snappy, gzip and uncompressed files are read. Brotli and LZ4 are not.
-- A read of more than 5 million rows is refused: pass `bounds`.
+- A read of more than 5 million rows is refused: pass `bounds` if the file has a `bbox` column.
 
 ### Cancel or change the worker
 
@@ -84,7 +85,7 @@ Pass `signal` to stop a read, `createWorker` for another bundler (emit `@earthki
 
 ### Reading an untrusted file on the page
 
-A damaged file can leave the Parquet decoder running without end. Keep the default worker, and give the read a `signal`
+Damaged page headers are refused before decoding, but a damaged file may still stall the decoder. Keep the default worker, and give the read a `signal`
 with a timeout (`AbortSignal.timeout(60_000)`), which ends the worker.
 
 ### Reading every column of a large file

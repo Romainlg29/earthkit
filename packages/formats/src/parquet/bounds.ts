@@ -34,23 +34,33 @@ export const meets = ({ geometry }: GeoJsonFeature, bounds: Bounds): boolean => 
   return overlaps([west, south, east, north], bounds)
 }
 
-const statisticOf = (group: RowGroup, path: string[], side: 'max_value' | 'min_value'): number | undefined => {
-  const chunk = group.columns.find(column => column.meta_data?.path_in_schema.join('.') === path.join('.'))
-  const value = chunk?.meta_data?.statistics?.[side]
+/** What a float32 box may be off by, relative to its value: GeoParquet writers often store the box as floats. */
+const FLOAT_STEP = 2 ** -23
 
-  return typeof value === 'number' ? value : undefined
+const statisticsOf = (group: RowGroup, path: string[]) => {
+  const chunk = group.columns.find(column => column.meta_data?.path_in_schema.join('.') === path.join('.'))
+  const statistics = chunk?.meta_data?.statistics
+  const { min_value: least, max_value: most } = statistics ?? {}
+
+  // A row with no box may still have a geometry
+  const usable = typeof least === 'number' && typeof most === 'number' && Number(statistics!.null_count ?? -1) === 0
+
+  return usable ? { least: least - Math.abs(least) * FLOAT_STEP, most: most + Math.abs(most) * FLOAT_STEP } : null
 }
 
 /** Whether a row group may hold a feature within the bounds, from the statistics of its covering columns.
  * @internal */
 export const mayMeet = (group: RowGroup, covering: Covering, bounds: Bounds): boolean => {
-  const west = statisticOf(group, covering.xmin, 'min_value')
-  const south = statisticOf(group, covering.ymin, 'min_value')
-  const east = statisticOf(group, covering.xmax, 'max_value')
-  const north = statisticOf(group, covering.ymax, 'max_value')
+  const west = statisticsOf(group, covering.xmin)
+  const south = statisticsOf(group, covering.ymin)
+  const east = statisticsOf(group, covering.xmax)
+  const north = statisticsOf(group, covering.ymax)
 
-  if (west === undefined || south === undefined || east === undefined || north === undefined) return true
+  if (west === null || south === null || east === null || north === null) return true
 
-  // A box that crosses the antimeridian has its west past its east, which the extremes cannot be judged by
-  return west > east || overlaps([west, south, east, north], bounds)
+  // Extremes hide a box across the antimeridian (west past east). One narrower than half the globe needs a west and an
+  // east this far apart, and only then is longitude left out
+  const [from, to] = west.most - east.least > 180 ? [-Infinity, Infinity] : [west.least, east.most]
+
+  return overlaps([from, south.least, to, north.most], bounds)
 }

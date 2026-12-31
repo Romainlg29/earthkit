@@ -67,19 +67,33 @@ const geoOf = (metadata: FileMetaData): Geo | undefined => {
 
 const isNative = ({ logical_type: type }: SchemaElement): boolean => type?.type === 'GEOMETRY' || type?.type === 'GEOGRAPHY'
 
-// A native column names a system by a string, which is only understood when it is left out or plainly WGS 84
-const nativeSystem = ({ logical_type: type }: SchemaElement): GeometryColumn['system'] => {
+const parsed = (text: string): ProjJson | undefined => {
+  try {
+    return JSON.parse(text) as ProjJson
+  } catch {
+    return undefined
+  }
+}
+
+// A native column names a system by a string: a code, PROJJSON itself, or `projjson:` and a key of the file's metadata
+const nativeSystem = ({ logical_type: type }: SchemaElement, metadata: FileMetaData): GeometryColumn['system'] => {
   const crs = (type as { crs?: string } | undefined)?.crs
 
   if (crs === undefined || /^(?:OGC:CRS84|EPSG:4326)$/i.test(crs)) return systemOfProjJson(CRS84)
 
+  const key = /^projjson:(.+)$/i.exec(crs)?.[1]
+  const text = key === undefined ? crs : (metadata.key_value_metadata?.find(entry => entry.key === key)?.value ?? '')
+  const json = text.startsWith('{') ? parsed(text) : undefined
+
+  if (json !== undefined) return systemOfProjJson(json)
+
   return { name: crs.slice(0, 256), code: crs.slice(0, 64), definition: crs, kind: 'foreign' }
 }
 
-const columnOf = (element: SchemaElement, meta: GeoColumn | undefined): GeometryColumn => {
+const columnOf = (element: SchemaElement, metadata: FileMetaData, meta: GeoColumn | undefined): GeometryColumn => {
   const { name } = element
 
-  if (meta === undefined) return { name, system: nativeSystem(element), covering: undefined, box: undefined }
+  if (meta === undefined) return { name, system: nativeSystem(element, metadata), covering: undefined, box: undefined }
 
   if (meta.encoding !== 'WKB') {
     throw new Error(`the geometry is encoded as ${String(meta.encoding).slice(0, 32)}. Only WKB is read: write the file with WKB geometry.`)
@@ -111,5 +125,5 @@ export const geometryColumnOf = (metadata: FileMetaData, asked: string | undefin
     throw new Error(`No geometry column "${name}". The file's are: ${found.join(', ').slice(0, 256)}.`)
   }
 
-  return { geometry: columnOf(element, geo?.columns?.[name]), others: found.filter(other => other !== name) }
+  return { geometry: columnOf(element, metadata, geo?.columns?.[name]), others: found.filter(other => other !== name) }
 }

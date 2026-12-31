@@ -1,7 +1,7 @@
 import type { Geometry } from 'geojson'
 
 import { systemOfWkt } from '../crs/coordinateSystem.js'
-import { notBuiltIn, type Projects } from '../crs/project.js'
+import { isProjected, type Projects } from '../crs/project.js'
 import { Reprojector } from '../crs/reproject.js'
 import { messageOf } from '../errors.js'
 import type { FeatureParser, FeatureSink } from '../features/sink.js'
@@ -82,9 +82,8 @@ const boxFitsDegrees = (header: DataView): boolean =>
 const reprojectorOf = async (parts: ShapefileParts, header: DataView, { projects }: ShapefileOptions, sink: FeatureSink): Promise<Reprojector> => {
   const wkt = await textOf(parts.prj)
   const system = wkt === undefined || wkt === '' ? undefined : systemOfWkt(wkt)
-  const projected = projects === 'every' || (projects === 'foreign' && (system === undefined ? !boxFitsDegrees(header) : system.kind === 'foreign'))
-
-  if (!projected && system?.kind === 'foreign') throw notBuiltIn(system)
+  // Without a .prj, coordinates that are not degrees can only be a map grid
+  const projected = system === undefined ? projects === 'every' || (projects === 'foreign' && !boxFitsDegrees(header)) : isProjected(system, projects)
 
   if (!projected && system === undefined) {
     if (!boxFitsDegrees(header)) throw new Error('There is no .prj file and the coordinates are not degrees. Choose the .prj file too, or pass projection.')

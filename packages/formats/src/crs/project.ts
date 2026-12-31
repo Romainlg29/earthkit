@@ -1,4 +1,4 @@
-import type { CoordinateSystem, FeatureProjection } from './coordinateSystem.js'
+import type { CoordinateSystem, FeatureProjection, SystemKind } from './coordinateSystem.js'
 
 /** How an app converts a file's coordinates: a converter, or a function that makes one for the file's system. */
 export type ProjectionOption = FeatureProjection | ((system: CoordinateSystem) => FeatureProjection)
@@ -14,12 +14,25 @@ export const projectsOf = (projection: ProjectionOption | undefined): Projects |
   return typeof projection === 'function' ? 'foreign' : 'every'
 }
 
-/** The error for a system that needs the app's projection.
- * @internal */
-export const notBuiltIn = ({ name }: CoordinateSystem): Error =>
-  new Error(
-    `The coordinate system "${name}" is not built in. Pass projection, such as \`({ definition }) => proj4(definition)\`, or reproject the file with ogr2ogr -t_srs EPSG:4326.`,
+/**
+ * Whether the app's projection converts a file of this system, or an error when the system needs one that is not there.
+ * @internal
+ */
+export const isProjected = (system: (CoordinateSystem & { kind: SystemKind }) | undefined, projects: Projects | undefined): boolean => {
+  if (projects === 'every') return true
+
+  if (system?.kind === 'angular') {
+    throw new Error(`"${system.name}" is in grads or another angle than degrees. Reproject the file with ogr2ogr -t_srs EPSG:4326.`)
+  }
+
+  if (system?.kind !== 'foreign') return false
+
+  if (projects === 'foreign') return true
+
+  throw new Error(
+    `The coordinate system "${system.name}" is not built in. Pass projection, such as \`({ definition }) => proj4(definition)\`, or reproject the file with ogr2ogr -t_srs EPSG:4326.`,
   )
+}
 
 /** Converts x, y pairs in place.
  * @internal */
