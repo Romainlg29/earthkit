@@ -343,17 +343,18 @@ export const geometryBounds = (geometry: DrawGeometry): GeographicBounds => {
   return { westDegrees, southDegrees, eastDegrees, northDegrees }
 }
 
-const boundsByGeometry = new WeakMap<DrawGeometry, GeographicBounds>()
+const boundsByFeature = new WeakMap<DrawFeature, GeographicBounds>()
 
 /**
- * The bounds of a stored feature, measured once: a `FeatureStore` replaces features, never changes them in place.
+ * The bounds of a stored feature, measured once. Kept by feature, not by geometry: an app may move a geometry's
+ * coordinates in place and add it again, which stores a new feature.
  *
  * @internal
  */
-export const featureBounds = ({ geometry }: DrawFeature): GeographicBounds => {
-  let bounds = boundsByGeometry.get(geometry)
+export const featureBounds = (feature: DrawFeature): GeographicBounds => {
+  let bounds = boundsByFeature.get(feature)
 
-  if (bounds === undefined) boundsByGeometry.set(geometry, (bounds = geometryBounds(geometry)))
+  if (bounds === undefined) boundsByFeature.set(feature, (bounds = geometryBounds(feature.geometry)))
 
   return bounds
 }

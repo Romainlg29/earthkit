@@ -2,6 +2,7 @@ import type { DrapedLayerDrawInputs } from '@earthkit/globe/plugin'
 import { Vector2 } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 
+import { featureBounds } from '../src/geometry/positions.js'
 import { DrapedFeatures } from '../src/render/DrapedFeatures.js'
 import { ShapeBatch } from '../src/render/ShapeBatch.js'
 import { resolveStyle } from '../src/style.js'
@@ -92,5 +93,45 @@ describe('DrapedFeatures', () => {
     expect(whole).toBeGreaterThan(2000 * 6)
     expect(shore).toBeGreaterThan(0)
     expect(shore).toBeLessThan(whole / 3)
+  })
+
+  it('measures a feature once, and again when its coordinates were moved in place and it was added again', () => {
+    const draped = new DrapedFeatures()
+    const coordinates = [
+      [0, 0],
+      [1, 1],
+    ]
+    const feature: DrawFeature = { type: 'Feature', id: 'line', properties: {}, geometry: { type: 'LineString', coordinates } }
+    const style = resolveStyle(undefined, feature, { selected: false, drawing: false })
+
+    draped.setFeatures([{ feature, style }])
+    const bounds = featureBounds(feature)
+
+    expect(draped.bounds()).toEqual({ westDegrees: 0, southDegrees: 0, eastDegrees: 1, northDegrees: 1 })
+    expect(featureBounds(feature)).toBe(bounds)
+
+    for (const position of coordinates) position[0]! += 50
+
+    draped.setFeatures([{ feature: { ...feature }, style }])
+    expect(draped.bounds()).toEqual({ westDegrees: 50, southDegrees: 0, eastDegrees: 51, northDegrees: 1 })
+  })
+
+  it('draws a region on another copy of the world, and one of another size after it', () => {
+    const feature: DrawFeature = { type: 'Feature', id: 'point', properties: {}, geometry: { type: 'Point', coordinates: [179.9, 0.1] } }
+    const draped = new DrapedFeatures()
+    const render = vi.fn()
+
+    draped.setFeatures([{ feature, style: resolveStyle(undefined, feature, { selected: false, drawing: false }) }])
+    for (const [west, resolutionPixels] of [
+      [-0.125, 128],
+      [0.875, 1024],
+      [0.5, 1024],
+    ] as const) {
+      const region = { mercatorRange: [west, 0.5, west + 0.125, 0.625], resolutionPixels, zoom: 3, camera: null }
+
+      draped.draw({ renderer: { render }, region } as unknown as DrapedLayerDrawInputs)
+    }
+
+    expect(render).toHaveBeenCalledTimes(2)
   })
 })

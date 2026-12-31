@@ -47,7 +47,7 @@ export class ShapeBatch {
   readonly mesh: Mesh<BufferGeometry, MeshBasicNodeMaterial>
   /** Size of the pixel space the shapes are built in: the target or the viewport. */
   readonly sizePixels = uniform(new Vector2(1, 1))
-  /** Leaves out the shapes wholly outside the pixel space (`sizePixels`), which the GPU would clip after being sent them. */
+  /** Leaves out the shapes wholly outside the pixel space, which the GPU would clip anyway. Set `sizePixels` before adding shapes. */
   skipsOutside = false
   protected capacity = 0
   protected red = 1
