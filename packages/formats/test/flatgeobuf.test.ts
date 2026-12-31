@@ -2,7 +2,9 @@ import { readFile } from 'node:fs/promises'
 import { ShapeTable } from '@earthkit/globe/vector'
 import { expect, it } from 'vitest'
 
+import { FlatTable } from '../src/fgb/flatBuffer.js'
 import { Frames } from '../src/fgb/frames.js'
+import { geometriesOf } from '../src/fgb/geometry.js'
 import { readFlatGeobufTable } from '../src/flatgeobuf-table.js'
 import { readFlatGeobuf } from '../src/flatgeobuf.js'
 
@@ -131,4 +133,57 @@ it('builds a table', async () => {
 
   expect(data).toBeInstanceOf(ShapeTable)
   expect(data.length).toBe(100)
+})
+
+// A geometry table of `type`, with `parts` pointing at the same child, built by hand
+const geometryBytes = (type: number, ends: number[], xy: number[], sharedParts = 0): Uint8Array => {
+  const view = new DataView(new ArrayBuffer(2048))
+  // vtable: its size, the table's size, then the offset of ends, xy, z, m, t, tm, type and parts
+  const vtable = [20, 16, ends.length > 0 ? 4 : 0, 8, 0, 0, 0, 0, 12, sharedParts > 0 ? 16 : 0]
+  const table = 64
+
+  view.setUint32(0, table, true)
+  vtable.forEach((value, index) => view.setUint16(8 + 2 * index, value, true))
+  view.setInt32(table, table - 8, true)
+  view.setUint32(table + 4, 200 - (table + 4), true)
+  view.setUint32(table + 8, 1500 - (table + 8), true)
+  view.setUint8(table + 12, type)
+  view.setUint32(table + 16, 600 - (table + 16), true)
+  view.setUint32(200, ends.length, true)
+  ends.forEach((value, index) => view.setUint32(204 + 4 * index, value, true))
+  view.setUint32(1500, xy.length, true)
+  xy.forEach((value, index) => view.setFloat64(1504 + 8 * index, value, true))
+  view.setUint32(600, sharedParts, true)
+  // Every part is a line string table at 900, sharing the coordinates
+  for (let index = 0; index < sharedParts; index++) view.setUint32(604 + 4 * index, 1200 - (604 + 4 * index), true)
+
+  view.setInt32(1200, 1200 - 1220, true)
+  ;[20, 16, 0, 8, 0, 0, 0, 0, 12, 0].forEach((value, index) => view.setUint16(1220 + 2 * index, value, true))
+  view.setUint32(1208, 1500 - 1208, true)
+  view.setUint8(1212, 2)
+
+  return new Uint8Array(view.buffer)
+}
+const geometries = (bytes: Uint8Array, budget = bytes.length) => geometriesOf(FlatTable.root(bytes), 0, { bytes: budget })
+
+it('stops parts that repeat the same data', () => {
+  const bytes = geometryBytes(
+    7,
+    [],
+    Array.from({ length: 20 }, () => 1),
+    100,
+  )
+
+  expect(() => geometries(bytes)).toThrow(/repeats/)
+})
+
+it('gives nothing for an unknown type or an empty point, and refuses coordinates outside every part', () => {
+  expect(geometries(geometryBytes(0, [], [1, 2]))).toEqual([undefined])
+  expect(geometries(geometryBytes(1, [], [Number.NaN, Number.NaN]))).toEqual([])
+  expect(() => geometries(geometryBytes(5, [2], [0, 0, 1, 1, 2, 2]))).toThrow(/no part/)
+  expect(geometries(geometryBytes(6, [], [0, 0, 1, 0, 1, 1, 0, 0]))).toMatchObject([{ type: 'MultiPolygon', coordinates: [[expect.any(Array)]] }])
+})
+
+it('refuses a mistyped id column', async () => {
+  await expect(readFlatGeobuf(await fixture('height'), { createWorker: null, idColumn: 'nmu' })).rejects.toThrow(/No column "nmu"/)
 })

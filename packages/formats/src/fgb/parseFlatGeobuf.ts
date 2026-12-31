@@ -37,7 +37,19 @@ const indexBytes = (features: number, nodeSize: number): number => {
 interface Header {
   geometryType: number
   columns: Column[]
+  /** The columns to keep, all when undefined. */
+  wanted: Set<string> | undefined
   features: number
+}
+
+// A geographic WGS 84 definition without an EPSG code: not projected or rotated, from Greenwich, on the WGS 84 datum
+const isWgs84Definition = (wkt: string): boolean => {
+  if (!/^\s*GEOG(?:CS|CRS)/i.test(wkt) || /BASEGEOGCRS|DERIVINGCONVERSION/i.test(wkt)) return false
+
+  const meridian = /PRIMEM\[\s*"[^"]*"\s*,\s*([^,\]]+)/i.exec(wkt)?.[1]
+  const datum = /(?:DATUM|ENSEMBLE)\[\s*"([^"]*)"/i.exec(wkt)?.[1] ?? ''
+
+  return Number(meridian ?? 0) === 0 && /^(?:D_)?(?:WGS[ _]?(?:19)?84|World Geodetic System 1984)/i.test(datum)
 }
 
 const checkCrs = (crs: FlatTable | undefined): void => {
@@ -46,21 +58,23 @@ const checkCrs = (crs: FlatTable | undefined): void => {
   const code = crs.int32(1)
   const organisation = crs.string(0).toUpperCase()
   const wkt = crs.string(4)
-  // Without a code, only a geographic WGS 84 definition is taken
-  const known = code === 4326 && (organisation === '' || organisation === 'EPSG')
-  const unnamed = code === 0 && (wkt === '' || (/^\s*GEOG(?:CS|CRS)/i.test(wkt) && /WGS[ _]?(?:19)?84/i.test(wkt)))
+  // 4979 is WGS 84 with heights above the ellipsoid
+  const known = (code === 4326 || code === 4979) && (organisation === '' || organisation === 'EPSG')
 
-  if (!known && !unnamed) {
+  if (!known && !(code === 0 && (wkt === '' || isWgs84Definition(wkt)))) {
     throw new Error(`Unsupported CRS ${organisation}:${code}. Reproject to WGS 84 (EPSG:4326), for example with ogr2ogr -t_srs EPSG:4326.`)
   }
 }
 
-const readHeader = (bytes: Uint8Array, wanted: string[] | undefined): { header: Header; indexSize: number } => {
+const readHeader = (bytes: Uint8Array, { columns: asked, idColumn }: FlatGeobufColumns): { header: Header; indexSize: number } => {
   const table = FlatTable.root(bytes)
 
   checkCrs(table.table(10))
-  const columns = columnsOf(table.tables(7), wanted === undefined ? undefined : new Set(wanted))
-  const missing = wanted?.find(name => !columns.some(column => column.name === name))
+  const wanted = asked === undefined ? undefined : new Set(idColumn === undefined ? asked : [...asked, idColumn])
+  const columns = columnsOf(table, 7, wanted)
+  const named = idColumn === undefined ? (asked ?? []) : [...(asked ?? []), idColumn]
+  // A file without header columns gives each feature its own
+  const missing = columns.length === 0 ? undefined : named.find(name => !columns.some(column => column.name === name))
 
   if (missing !== undefined) {
     const names = columns.map(column => column.name).join(', ')
@@ -70,25 +84,29 @@ const readHeader = (bytes: Uint8Array, wanted: string[] | undefined): { header: 
 
   const features = table.uint64(8)
 
-  return { header: { geometryType: table.uint8(2), columns, features }, indexSize: indexBytes(features, table.uint16(9, 16)) }
+  return { header: { geometryType: table.uint8(2), columns, wanted, features }, indexSize: indexBytes(features, table.uint16(9, 16)) }
 }
 
 const featuresOf = (bytes: Uint8Array, header: Header, idColumn: string | undefined, sink: FeatureSink): GeoJsonFeature[] => {
   const table = FlatTable.root(bytes)
   const geometry = table.table(0)
-  const own = table.tables(2)
+  const own = table.vector(2, 4).length > 0
   const properties: Record<string, unknown> = {}
-  const geometries = geometry === undefined ? [] : geometriesOf(geometry, header.geometryType)
+  const geometries = geometry === undefined ? [] : geometriesOf(geometry, header.geometryType, { bytes: bytes.length })
 
-  readProperties(table.bytes(1), own.length === 0 ? header.columns : columnsOf(own), properties, () =>
-    sink.warn('binary', count => `${count} binary values are left out.`),
+  readProperties(table.bytes(1), own ? columnsOf(table, 2, header.wanted) : header.columns, properties, () =>
+    sink.warn('binary', count => `${count} binary ${count === 1 ? 'value is' : 'values are'} left out.`),
   )
 
   const known = geometries.filter(value => value !== undefined)
 
-  if (known.length < geometries.length) sink.warn('curve', count => `${count} curved or unknown geometries are left out.`)
+  if (known.length < geometries.length) {
+    sink.warn('curve', count => `${count} curved or unknown ${count === 1 ? 'geometry is' : 'geometries are'} left out.`)
+  }
 
-  if (known.length > 1) sink.warn('collection', count => `${count} features of a geometry collection became one feature for each member.`)
+  if (known.length > 1) {
+    sink.warn('collection', count => `${count} ${count === 1 ? 'geometry collection' : 'geometry collections'} became one feature for each member.`)
+  }
 
   return (known.length === 0 ? [null] : (known as Geometry[])).map(value => {
     const feature: GeoJsonFeature = { type: 'Feature', properties, geometry: value }
@@ -124,7 +142,7 @@ export const parseFlatGeobuf: FeatureParser<FlatGeobufColumns> = async (file, { 
     if (bytes === undefined) return undefined
 
     if (header === undefined) {
-      const found = readHeader(bytes, idColumn === undefined || columns === undefined ? columns : [...columns, idColumn])
+      const found = readHeader(bytes, { columns, idColumn })
 
       header = found.header
       frames.skip(found.indexSize)

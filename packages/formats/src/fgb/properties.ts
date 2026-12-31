@@ -16,14 +16,27 @@ const JSON_TEXT = 12
 const DATE_TIME = 13
 const BINARY = 14
 
+/** A property names its column with 16 bits. */
+const MOST_COLUMNS = 65_536
+
 /** @internal */
-export const columnsOf = (tables: FlatTable[], wanted?: Set<string>): Column[] =>
-  tables.map(column => {
+export const columnsOf = (table: FlatTable, id: number, wanted?: Set<string>): Column[] => {
+  const { length } = table.vector(id, 4)
+  // Many columns can point at one long name, which would be decoded for each
+  let nameBytes = table.view.byteLength
+
+  if (length > MOST_COLUMNS) throw new RangeError('More columns than a property can name.')
+
+  return table.tables(id).map(column => {
+    nameBytes -= column.vector(0, 1).length
+    if (nameBytes < 0) throw new RangeError('The columns repeat their own names.')
+
     const name = column.string(0)
 
     // Assigning `__proto__` would set the prototype instead of a property
     return { name: name === '__proto__' ? '_proto_' : name, type: column.uint8(1), skipped: wanted !== undefined && !wanted.has(name) }
   })
+}
 
 const integer = (value: bigint): number | string => {
   const number = Number(value)

@@ -53,7 +53,7 @@ The file is read as a stream in a worker. `columns` keeps only what the map styl
 ### What becomes what
 
 - Columns become properties. Integers too long for JavaScript stay strings, JSON columns are parsed, dates stay strings.
-  Binary columns are left out with a warning.
+  Binary columns are left out with a warning. A feature has no property for a column it holds no value in.
 - FlatGeobuf has no feature ids: pass `idColumn` for a column that holds them.
 - A geometry collection becomes a feature per member. Curved geometries are left out with a warning. M values are not read.
 - Only WGS 84 (EPSG:4326) files are read. Reproject others first:
