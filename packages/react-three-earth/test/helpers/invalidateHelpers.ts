@@ -80,7 +80,9 @@ export class TestOverlay extends MapStyleOverlay {
         this.processed.push(key)
         if (this.failures-- > 0) throw new Error('answered 503')
 
-        const version = this.serverVersions.get(key) ?? 1 // read when the request is made, as a fetch would
+        // Read when the request is made, as a fetch would
+        const version = this.serverVersions.get(key) ?? 1
+        const text = this.emptyTiles.has(key) ? null : someLabels
 
         if (this.holdTiles) {
           await new Promise<void>(resolve => {
@@ -90,7 +92,7 @@ export class TestOverlay extends MapStyleOverlay {
 
         return {
           shapes: null,
-          text: this.emptyTiles.has(key) ? null : someLabels,
+          text,
           layers: [],
           atlas: null,
           images: this.tileImages.get(key) ?? [],

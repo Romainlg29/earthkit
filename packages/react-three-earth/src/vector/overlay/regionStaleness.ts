@@ -9,9 +9,9 @@ export const mergeStaleness = (first: Staleness | null | undefined, second: Stal
   return first === 'everything' || second === 'everything' ? 'everything' : new Set([...first, ...second])
 }
 
-/** Whether a tile puts anything in a region: a ring tile's shapes never reach it. */
+/** Whether a tile puts anything in a region. A ring tile's shapes and images never reach it; its heights shade the edges. */
 const drawsSomething = ({ textOnly }: RegionTile, { bucket }: LoadedBucket): boolean =>
-  bucket.text !== null || bucket.layers.length > 0 || (!textOnly && (bucket.shapes !== null || bucket.raster != null))
+  bucket.text !== null || bucket.layers.length > 0 || bucket.raster?.kind === 'dem' || (!textOnly && (bucket.shapes !== null || bucket.raster != null))
 
 /** The keys of the tiles that put something in the region. */
 export const drawnTileKeys = ({ tiles, buckets }: RegionContents): Set<string> =>

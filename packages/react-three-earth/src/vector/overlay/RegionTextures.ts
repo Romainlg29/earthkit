@@ -358,11 +358,11 @@ export class RegionTextures {
 
       if (looksTheSame(staleness, this.drawnTiles.get(target), drawn)) return
 
-      // Unknown until this redraw succeeds
-      this.drawnTiles.delete(target)
       await compositor.enqueueRender(target, (renderer, output) => this.options.draw(renderer, compositor, output, region), signal, 'recomposition')
       this.drawnTiles.set(target, drawn)
     } catch (error) {
+      // What failed to show is not kept: the next change, whatever it is, draws the region
+      this.drawnTiles.delete(target)
       if (!signal.aborted) {
         console.warn(
           `MapStyleSource: a region could not be redrawn after invalidate() and keeps its previous content; call invalidate() again to retry. ${asError(error).message}`,
