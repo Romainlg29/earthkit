@@ -40,7 +40,7 @@ it.each(['snappy', 'zstd', 'gzip', 'none'])('reads every geometry and column typ
     when: '2026-01-02T03:04:05.000Z',
     price: 12.5,
     tags: ['a', 'b'],
-    info: { a: 1, b: 'x' },
+    info: { size: 1, label: 'x' },
   })
   expect(warnings.join()).toMatch(/binary column/)
   expect(warnings.join()).toMatch(/collection/)
