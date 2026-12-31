@@ -7,6 +7,8 @@ const workerFiles = new Map([
   ['csvTable', 'csv-table'],
   ['gpx', 'gpx'],
   ['gpxTable', 'gpx-table'],
+  ['kml', 'kml'],
+  ['kmlTable', 'kml-table'],
 ])
 
 export default defineConfig({
@@ -23,6 +25,10 @@ export default defineConfig({
     'gpx-table': 'src/gpx-table.ts',
     'gpx-worker': 'src/gpxWorker.ts',
     'gpx-table-worker': 'src/gpxTableWorker.ts',
+    kml: 'src/kml.ts',
+    'kml-table': 'src/kml-table.ts',
+    'kml-worker': 'src/kmlWorker.ts',
+    'kml-table-worker': 'src/kmlTableWorker.ts',
   },
   format: 'esm',
   platform: 'browser',

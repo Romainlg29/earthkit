@@ -1,7 +1,7 @@
 {
   "name": "@earthkit/formats",
   "version": "0.1.0-beta.8",
-  "description": "Read and write geospatial files in the browser: GeoJSON, newline-delimited GeoJSON, CSV, TSV and GPX",
+  "description": "Read and write geospatial files in the browser: GeoJSON, newline-delimited GeoJSON, CSV, TSV, GPX, KML and KMZ",
   "keywords": [
     "earthkit",
     "map",
@@ -10,6 +10,7 @@
     "csv",
     "gis",
     "gpx",
+    "kml",
     "tanstack-intent"
   ],
   "repository": {
@@ -58,6 +59,16 @@
     },
     "./gpx-worker.js": "./dist/gpx-worker.js",
     "./gpx-table-worker.js": "./dist/gpx-table-worker.js",
+    "./kml": {
+      "types": "./dist/kml.d.ts",
+      "default": "./dist/kml.js"
+    },
+    "./kml-table": {
+      "types": "./dist/kml-table.d.ts",
+      "default": "./dist/kml-table.js"
+    },
+    "./kml-worker.js": "./dist/kml-worker.js",
+    "./kml-table-worker.js": "./dist/kml-table-worker.js",
     "./package.json": "./package.json"
   },
   "publishConfig": {
