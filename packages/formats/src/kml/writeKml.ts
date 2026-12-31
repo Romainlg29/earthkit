@@ -148,7 +148,8 @@ const geometryElement = (geometry: Geometry, writing: Writing): string => {
 }
 
 // What `TimeStamp` and `TimeSpan` take: a date and time, or less of a date
-const whenOf = (value: unknown): string | undefined => (typeof value === 'string' && DATE.test(value) ? value : dateTimeOf(value))
+const whenOf = (value: unknown): string | undefined =>
+  typeof value === 'string' && DATE.test(value) && Number.isFinite(Date.parse(value)) ? value : dateTimeOf(value)
 
 const moment = (element: string, property: string, values: Record<string, unknown>, used: Used): string => {
   const when = whenOf(values[property])
@@ -199,7 +200,7 @@ const placemark = ({ geometry, properties, id }: Feature<Geometry | null>, writi
   const identifier = id === undefined ? '' : String(id)
 
   // An id XML cannot hold is kept as data instead
-  if (identifier !== '' && !XML_ID.test(identifier)) data.push(`<Data name="id">${text('value', identifier)}</Data>`)
+  if (identifier !== '' && !XML_ID.test(identifier) && values.id === undefined) data.push(`<Data name="id">${text('value', identifier)}</Data>`)
 
   return [
     XML_ID.test(identifier) ? `<Placemark id="${identifier}">` : '<Placemark>',

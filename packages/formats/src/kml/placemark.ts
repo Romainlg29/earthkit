@@ -39,7 +39,7 @@ const typed = (text: string, type: string | undefined): boolean | number | strin
   const value = type !== undefined && NUMERIC_TYPES.has(type) && text !== '' ? Number(text) : Number.NaN
 
   // A long integer stays text, to keep every digit
-  return Number.isFinite(value) && (!Number.isInteger(value) || Number.isSafeInteger(value)) ? value : text
+  return Number.isFinite(value) && (type === 'float' || type === 'double' || Number.isSafeInteger(value) || !Number.isInteger(value)) ? value : text
 }
 
 interface Data {

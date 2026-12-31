@@ -68,9 +68,10 @@ export class StyleSheet {
 
   /** The style a `styleUrl` names, or undefined when it is not known (yet). Only styles of this file count. */
   styleAt(url: string): Simplestyle | undefined {
-    if (!url.startsWith('#')) return undefined
+    // `other.kml#red` names another file's style; a bare `red` this one's
+    if (url.indexOf('#') > 0) return undefined
 
-    const id = url.slice(1)
+    const id = url.startsWith('#') ? url.slice(1) : url
     const mapped = this.maps.get(id)
 
     return this.styles.get(mapped === undefined ? id : mapped.slice(mapped.indexOf('#') + 1))

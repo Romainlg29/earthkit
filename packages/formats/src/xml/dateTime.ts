@@ -11,7 +11,8 @@ export const dateTimeOf = (time: unknown): string | undefined => {
 
   if (typeof time !== 'string') return undefined
 
-  if (DATE_TIME.test(time)) return time
+  // A matching shape is not yet a real date
+  if (DATE_TIME.test(time)) return Number.isFinite(Date.parse(time)) ? time : undefined
 
   const [, date, clock = '00:00', zone = 'Z'] = LOOSE_DATE_TIME.exec(time.trim()) ?? []
   const offset = zone === 'Z' ? zone : `${zone.slice(0, 3)}:${zone.slice(3).replace(':', '') || '00'}`

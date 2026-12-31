@@ -143,7 +143,7 @@ class KmlHandler implements XmlHandler {
     }
 
     if (node.name === 'Schema') {
-      const schema = node.attributes.get('id') ?? ''
+      const schema = node.attributes.get('id') ?? node.attributes.get('name') ?? ''
 
       for (const field of node.children) {
         const name = field.attributes.get('name')
