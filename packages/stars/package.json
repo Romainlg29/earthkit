@@ -1,6 +1,6 @@
 {
   "name": "@earthkit/stars",
-  "version": "0.1.0-beta.9",
+  "version": "0.1.0-beta.10",
   "description": "The real night sky for @earthkit/globe: a star catalogue's stars at their apparent places of date, with their brightness and colours, dimmed by the air",
   "keywords": [
     "earthkit",

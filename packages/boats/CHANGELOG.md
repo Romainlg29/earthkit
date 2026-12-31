@@ -1,5 +1,9 @@
 # @earthkit/boats
 
+## 0.1.0-beta.10
+
+No changes: released with the other `@earthkit` packages.
+
 ## 0.1.0-beta.9
 
 No changes: released with the other `@earthkit` packages.
