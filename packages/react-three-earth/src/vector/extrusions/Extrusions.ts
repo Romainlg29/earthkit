@@ -595,8 +595,9 @@ export class Extrusions implements FlatMorphHost {
 
     this.tiles.clear()
     this.rebuildTiles()
-    // Asked for again as new tiles, so one that fails is retried.
+    // Asked for again as new tiles, so one that fails is retried; `pyramidDue` outlasts a morph under way.
     this.requestedPyramid = null
+    this.pyramidDue = true
     this.tilesChanged = true
   }
 }
