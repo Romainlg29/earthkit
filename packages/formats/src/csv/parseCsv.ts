@@ -87,6 +87,12 @@ const findColumns = (header: string[], options: CsvColumns): Columns => {
     if (latitude === -1) latitude = first(LATITUDE_NAMES)
   }
 
+  // A lone `x` or `lat` beside a WKT column is an ordinary property
+  if (guessed && (longitude === -1 || latitude === -1)) {
+    longitude = -1
+    latitude = -1
+  }
+
   if (geometry === -1 && (longitude === -1 || latitude === -1)) {
     throw new Error(`CSV has no coordinate columns. Pass longitudeColumn and latitudeColumn, or geometryColumn. Its columns are: ${listed(header)}.`)
   }

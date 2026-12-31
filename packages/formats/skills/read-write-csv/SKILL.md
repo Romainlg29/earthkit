@@ -55,7 +55,7 @@ A worker reads the file and builds the table, so the page stays free. Draw it wi
 ### Say which columns hold what
 
 The first row names the columns. Without options, geometries come from a `wkt`, `geometry`, `geom` or `the_geom`
-column (unless its first value is not WKT and there are coordinate columns), and otherwise points from `longitude`, `lon`, `lng`, `long` or `x` with `latitude`, `lat` or `y`.
+column (unless its value in the first row is not WKT and there are coordinate columns), and otherwise points from `longitude`, `lon`, `lng`, `long` or `x` with `latitude`, `lat` or `y`.
 
 ```ts
 import { readCsv } from '@earthkit/formats/csv'

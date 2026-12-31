@@ -258,3 +258,7 @@ it('reads the coordinates when a geometry column holds something else', async ()
 
   expect(data.features[0]).toMatchObject({ geometry: { type: 'Point', coordinates: [2, 48] }, properties: { geom: '0101000020E6100000' } })
 })
+
+it('keeps a lone coordinate-named column beside a WKT column', async () => {
+  expect((await read('wkt,x,name\nPOINT (1 2),77,a')).data.features[0]!.properties).toEqual({ x: 77, name: 'a' })
+})
