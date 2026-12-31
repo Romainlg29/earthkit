@@ -13,6 +13,7 @@ import type { FeatureIdentifier } from '../vector/worker/featureState.js'
 import type { StyleDocument, StyleDocumentLayer } from '../vector/worker/styleDocument.js'
 import type { FeatureState, SourceFeature } from '../vector/worker/types.js'
 import { toStyleImage, type StyleImageInput, type StyleImageOptions } from '../vector/styleImageInput.js'
+import type { ShapeTable } from '../vector/ShapeTable.js'
 import { readStyleRoot, type StyleRoot } from '../vector/styleRoot.js'
 import { resolveWindowLights, type WindowLights } from '../vector/extrusions/windowLights.js'
 import type { StyleImage } from '../vector/worker/types.js'
@@ -343,11 +344,11 @@ export class MapStyleSource extends AttributionTracker implements ImagerySource 
    * before it has loaded. The earth follows it on its own: see `Earth`.
    */
   getStyleRoot(): StyleRoot | null {
-    const style = this.mapStyle.getStyle()
     const baseUrl = this.mapStyle.getBaseUrl()
     const customRequests = this.options.requestHeaders !== undefined || this.options.transformRequest !== undefined
 
-    return style === null || baseUrl === null ? null : readStyleRoot(style, baseUrl, { customRequests })
+    // Read at each change, so without a copy
+    return baseUrl === null ? null : this.mapStyle.readDocument(style => readStyleRoot(style, baseUrl, { customRequests }))
   }
 
   /** A copy of a layer, or undefined. */
@@ -435,10 +436,10 @@ export class MapStyleSource extends AttributionTracker implements ImagerySource 
   }
 
   /**
-   * Replaces a `geojson` source's data (GeoJSON, or a URL). Keep the object unchanged afterwards. Only the regions where
+   * Replaces a `geojson` source's data (GeoJSON, a `ShapeTable`, or a URL). Keep the object unchanged afterwards. Only the regions where
    * the old or the new data lie are redrawn.
    */
-  setGeoJsonSourceData(sourceId: string, data: GeoJSON | string): void {
+  setGeoJsonSourceData(sourceId: string, data: GeoJSON | string | ShapeTable): void {
     this.mapStyle.setGeoJsonSourceData(sourceId, data)
   }
 

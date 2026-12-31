@@ -158,7 +158,7 @@ export class Earth extends Group<EarthEventMap> {
   /** Anchors made by `createAnchor`, placed for the morph every frame. */
   protected readonly anchors = new Set<Anchor>()
   protected readonly events = new EarthEventTracker()
-  protected readonly frameState: EarthFrameState = { cameraMoved: false, busy: false, view: undefined }
+  protected readonly frameState: EarthFrameState = { cameraMoved: false, busy: false, view: undefined, pressHeld: false }
   protected readonly cameraMotion = new CameraMotionDetector()
   protected readonly viewportSize = new Vector2()
   protected readonly imagery = new Set<Imagery>()
@@ -477,7 +477,7 @@ export class Earth extends Group<EarthEventMap> {
     const atmosphereNeedsFrame = this.updateAtmosphere(camera)
 
     this.nightLights.update(this.atmosphere?.sunDirectionECEF ?? null)
-    const symbolsNeedFrame = this.updateSymbols(camera, delta, now)
+    const symbolsNeedFrame = this.updateSymbols(camera, renderer, delta, now)
     const cameraMoved = this.dispatchFrameEvents(camera, morphing)
 
     this.syncStores(cameraMoved)
@@ -535,14 +535,14 @@ export class Earth extends Group<EarthEventMap> {
    * Places the labels of map style sources that face the viewer, and sets their buildings standing in 3D. Returns
    * true while they need another frame.
    */
-  protected updateSymbols(camera: Camera, deltaSeconds: number, timeMilliseconds: number): boolean {
+  protected updateSymbols(camera: Camera, renderer: WebGPURenderer, deltaSeconds: number, timeMilliseconds: number): boolean {
     const terrain = this.terrain
 
     if (terrain === null || (!terrain.hasScreenSymbols && !terrain.hasExtrusions) || !this.camera.ready) return false
 
     // The camera does not move for the rest of this update: `sampleView` reads this view too.
     this.frameEllipsoidView = this.camera.readEllipsoidView()
-    this.symbolsFrame.setCamera(camera, this.frameEllipsoidView)
+    this.symbolsFrame.setCamera(camera, this.frameEllipsoidView, renderer)
     this.symbolsFrame.setTime(deltaSeconds, timeMilliseconds)
 
     return this.symbolsFrame.update(terrain, this.atmosphere?.sunDirectionECEF ?? null)
@@ -572,14 +572,14 @@ export class Earth extends Group<EarthEventMap> {
     camera.updateMatrixWorld()
     // A running morph counts as one move, even on frames where the camera itself holds still.
     const cameraMoved = this.cameraMotion.update(camera, this.viewportSize.x, this.viewportSize.y) || morphing
-    const busy = morphing || this.view.transitioning || this.camera.animating || this.isLoading()
     const view = (cameraMoved || this.events.needsViewSample) && this.camera.ready ? this.sampleView() : undefined
     // One state object for every frame, not a literal: the frame loop allocates nothing at rest.
     const state = this.frameState
 
     state.cameraMoved = cameraMoved
-    state.busy = busy
+    state.busy = morphing || this.view.transitioning || this.camera.animating || this.isLoading()
     state.view = view
+    state.pressHeld = this.camera.pressHeld
     for (const type of this.events.update(state)) this.dispatchEvent({ type })
 
     return cameraMoved

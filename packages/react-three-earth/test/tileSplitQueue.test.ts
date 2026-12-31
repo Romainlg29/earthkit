@@ -63,4 +63,29 @@ describe('TileSplitQueue', () => {
     expect(split).toHaveLength(1)
     expect(split[0]).toBe(tiles[1])
   })
+
+  it('starts no split while the worker is full, and tells whether the next frame can', () => {
+    const split: Array<[object, boolean]> = []
+    let room = 1
+    const queue = new TileSplitQueue(
+      (_scene, tile, deferred) => {
+        room--
+        split.push([tile, deferred])
+      },
+      () => 0,
+      () => room > 0,
+    )
+
+    queue.defer()
+    for (const tile of tiles.slice(0, 3)) queue.add(scene, tile)
+
+    expect(queue.run()).toBe(true)
+    expect(split).toEqual([[tiles[0], true]])
+    // Full: nothing starts, and no frame is asked for; the worker's answer runs the queue again.
+    expect(queue.run()).toBe(false)
+    room = 2
+    expect(queue.run()).toBe(true)
+    expect(split.map(([tile]) => tile)).toEqual(tiles.slice(0, 3))
+    expect(queue.size).toBe(0)
+  })
 })

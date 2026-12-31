@@ -1,25 +1,51 @@
 import type { FeatureFilter } from '@maplibre/maplibre-gl-style-spec'
 import type { Feature, GeoJSON } from 'geojson'
-import GeoJSONVT, { type LegacyFeature } from 'geojson-vt'
-import Supercluster from 'supercluster'
+import type { LegacyFeature } from 'geojson-vt'
+import type Supercluster from 'supercluster'
 
-import { applyGeoJsonDiff, featureRectangles, geoJsonFeatureId, toFeatures, type GeoJsonFeatureId, type GeoJsonSourceDiff } from './geoJsonData.js'
+import { EditedTable } from '../shapes/editedTable.js'
+import { foldTable } from '../shapes/foldTable.js'
+import { editedTableOf, shapeTableOf } from '../shapes/sourceData.js'
+import type { ShapeTable } from '../ShapeTable.js'
 import {
+  applyGeoJsonDiff,
+  boundsRectangles,
+  featureRectangles,
+  geoJsonBounds,
+  geoJsonFeatureId,
+  toFeatures,
+  type GeoJsonFeatureId,
+  type GeoJsonSourceDiff,
+  type StoreChanges,
+  unionOfBounds,
+} from './geoJsonData.js'
+import {
+  answerClusterQuery,
   boxOf,
   clusterablePoints,
+  clusterGeoJson,
+  clusterSettingsOf,
   compileClusterProperties,
   compileFilter,
+  cutGeoJson,
   GEOJSON_LAYER,
   GeoJsonTile,
+  joinTiles,
+  checkPrecision,
+  readData,
   resolveOptions,
   UNITS_PER_PIXEL,
   type GeoJsonSourceSpecification,
   type ResolvedOptions,
   type TileEntry,
+  type TileIndex,
 } from './geoJsonTiles.js'
 import type { MercatorRectangle } from './rectangles.js'
+import { TableClusters } from './table/tableClusters.js'
+import type { TableRowsOptions } from './table/tableRows.js'
+import { TableSource } from './table/tableSource.js'
 import type { VectorTileLike, VectorTileProvider, VectorTileProviderFactory } from './tileProviders.js'
-import { resolveUrl, type FetcherContext } from './tileSources.js'
+import type { FetcherContext } from './tileSources.js'
 import { TILE_EXTENT, TILE_SIZE_PIXELS, type GeoJsonSourceQuery } from './types.js'
 
 export { GEOJSON_LAYER, type GeoJsonSourceSpecification } from './geoJsonTiles.js'
@@ -30,11 +56,6 @@ export interface GeoJsonDataChange {
   rectangles: MercatorRectangle[] | null
   /** How far beyond a tile its data reaches (the tile buffer), in tiles: widens `rectangles` per zoom. */
   marginTiles: number
-}
-
-/** The tile index of one data set: geojson-vt for shapes, supercluster for clustered points. */
-interface TileIndex {
-  getTile(z: number, x: number, y: number): { features: LegacyFeature[] } | null
 }
 
 /** A geojson-vt cut of some features: its tile index, and the features in the order it numbered them (`generateId`). */
@@ -66,6 +87,10 @@ export class GeoJsonTileSource implements VectorTileProvider {
   /** Settles once every `setData` and `updateData` call so far has applied (or failed). */
   ready: Promise<void> = Promise.resolve()
   protected readonly options: ResolvedOptions
+  /** Data given as a `ShapeTable`, fetched from a URL or of many features, cut or clustered from its arrays (`features` and `base` stay empty then). */
+  protected table: TableSource | TableClusters | null = null
+  /** The table with the `updateData` changes since it was last cut; null without any. */
+  protected edits: EditedTable | null = null
   /** Every feature of the data, before the source `filter`. */
   protected features: Feature[] = []
   /** Clustered points: supercluster over every point, made again on each change (points cluster fast). */
@@ -98,6 +123,7 @@ export class GeoJsonTileSource implements VectorTileProvider {
     source: GeoJsonSourceSpecification,
     protected readonly context: FetcherContext,
   ) {
+    checkPrecision(source.precision, sourceId)
     this.options = resolveOptions(source)
     this.maximumZoom = this.options.maximumZoom
     if (typeof source.attribution === 'string') this.attribution = source.attribution
@@ -131,15 +157,67 @@ export class GeoJsonTileSource implements VectorTileProvider {
    * Replaces the data: GeoJSON, or a URL answering GeoJSON (relative to the style). Answers where tiles changed:
    * where the old and the new data lie. A URL that fails keeps the previous data and rejects. Calls apply in order.
    */
-  setData(data: GeoJSON | string): Promise<GeoJsonDataChange> {
+  setData(data: GeoJSON | string | ShapeTable): Promise<GeoJsonDataChange> {
     return this.enqueue(async () => {
-      const loaded = typeof data === 'string' ? await this.fetchData(data) : data
-      const before = this.drawnFeatures(this.features)
+      const loaded = await readData(data, this.options.precision, this.context)
+      const before = this.dataRectangles()
 
-      this.buildIndex(toFeatures(loaded))
+      this.load(loaded)
 
       // The old and the new data, one box each: clusters never leave the box of their points.
-      return { rectangles: [...boxOf(before), ...boxOf(this.drawnFeatures(this.features))], marginTiles: this.marginTiles }
+      return { rectangles: [...before, ...this.dataRectangles()], marginTiles: this.marginTiles }
+    })
+  }
+
+  protected load(data: unknown): void {
+    const table = shapeTableOf(data)
+    const edited = table === null ? editedTableOf(data) : null
+
+    if (table !== null) this.useTable(table)
+    else if (edited !== null) this.foldInto(edited)
+    else this.buildIndex(toFeatures(data as GeoJSON))
+  }
+
+  /** The table the data is, with no change beside it; null otherwise. */
+  get wholeTable(): ShapeTable | null {
+    return this.edits === null ? (this.table?.table ?? null) : null
+  }
+
+  /** A copy of the changes held, when they are over another table than `table`: one this source made since. */
+  editsSince(table: ShapeTable | null): EditedTable | null {
+    return this.edits !== null && this.edits.table !== table ? this.edits.fork() : null
+  }
+
+  /** One box (two across the antimeridian) around the data as it is drawn. */
+  protected dataRectangles(): MercatorRectangle[] {
+    if (this.table === null) return boxOf(this.drawnFeatures(this.features))
+
+    const bounds = unionOfBounds(this.table.bounds, geoJsonBounds(this.drawnFeatures([...this.overlay.values()])))
+
+    return bounds === null ? [] : boundsRectangles(bounds)
+  }
+
+  protected useTable(table: ShapeTable): void {
+    const { promoteId, generateId } = this.options
+    const rows: TableRowsOptions = { layerName: GEOJSON_LAYER, promoteId, generateId, filter: this.filter, filterExpression: this.options.filter }
+    // Built before anything is forgotten: data that cannot be read changes nothing
+    const index = this.options.cluster ? new TableClusters(table, { ...rows, ...clusterSettingsOf(this.options, this.sourceId) }) : this.cutTable(table, rows)
+
+    this.reset([])
+    this.table = index
+    if (index instanceof TableSource) this.nextOverlayTileId = index.drawnCount
+  }
+
+  protected cutTable(table: ShapeTable, rows: TableRowsOptions): TableSource {
+    const { bufferPixels, tolerancePixels, maximumZoom, lineMetrics } = this.options
+
+    return new TableSource(table, {
+      ...rows,
+      extent: TILE_EXTENT,
+      buffer: bufferPixels * UNITS_PER_PIXEL,
+      tolerance: tolerancePixels * UNITS_PER_PIXEL,
+      maximumZoom,
+      lineMetrics,
     })
   }
 
@@ -152,6 +230,10 @@ export class GeoJsonTileSource implements VectorTileProvider {
   }
 
   protected applyDiff(diff: GeoJsonSourceDiff): GeoJsonDataChange {
+    if (this.table instanceof TableClusters) return this.reclusterTable(this.table, diff)
+
+    if (this.table !== null) return this.editTable(this.table, diff)
+
     if (this.options.cluster) {
       const before = this.drawnFeatures(this.features)
 
@@ -163,11 +245,38 @@ export class GeoJsonTileSource implements VectorTileProvider {
     const applied = applyGeoJsonDiff(this.features, diff, this.options.promoteId, this.sourceId)
 
     this.features = applied.features
-    const rebuilt = this.applyToOverlay(applied.before, applied.after, diff.removeAll === true)
+
+    return this.redrawChanges(applied, diff.removeAll === true)
+  }
+
+  /** Clusters are all made again, from the rows of the table the changes fold into. */
+  protected reclusterTable(clusters: TableClusters, diff: GeoJsonSourceDiff): GeoJsonDataChange {
+    const before = this.dataRectangles()
+    const edits = new EditedTable(clusters.table, this.options.promoteId)
+
+    edits.apply(diff, this.sourceId)
+    this.foldInto(edits)
+
+    return { rectangles: [...before, ...this.dataRectangles()], marginTiles: this.marginTiles }
+  }
+
+  /** The table stays as it is cut: the changes are held beside it, and drawn as `updateData` draws features. */
+  protected editTable(source: TableSource, diff: GeoJsonSourceDiff): GeoJsonDataChange {
+    const edits = this.edits ?? new EditedTable(source.table, this.options.promoteId)
+    const changes = edits.apply(diff, this.sourceId)
+
+    this.edits = edits
+
+    return this.redrawChanges(changes, diff.removeAll === true)
+  }
+
+  /** Draws changed features over the base, and answers the areas they changed. */
+  protected redrawChanges({ before, after }: StoreChanges, removedAll: boolean): GeoJsonDataChange {
+    const rebuilt = this.applyToOverlay(before, after, removedAll)
 
     if (rebuilt !== false) return { rectangles: rebuilt, marginTiles: this.marginTiles }
 
-    return { rectangles: featureRectangles([...this.drawnFeatures(applied.before), ...this.drawnFeatures(applied.after)]), marginTiles: this.marginTiles }
+    return { rectangles: featureRectangles([...this.drawnFeatures(before), ...this.drawnFeatures(after)]), marginTiles: this.marginTiles }
   }
 
   /**
@@ -179,23 +288,49 @@ export class GeoJsonTileSource implements VectorTileProvider {
   protected applyToOverlay(before: readonly Feature[], after: readonly Feature[], removedAll: boolean): MercatorRectangle[] | null | false {
     this.supersede(before, after)
 
-    const baseSize = this.base?.drawn.length ?? 0
+    const baseSize = this.table instanceof TableSource ? this.table.drawnCount : (this.base?.drawn.length ?? 0)
 
     // Removed features count too: their versions still weigh on the base until it is cut again.
     if (removedAll || this.superseded.size > Math.max(MINIMUM_REBUILD_FEATURES, baseSize * OVERLAY_REBUILD_SHARE)) {
-      const changed =
-        this.options.generateId || removedAll ? null : [...this.overlay.values(), ...(this.base?.drawn ?? []).filter(feature => this.isSuperseded(feature))]
+      const changed = this.options.generateId || removedAll ? null : [...this.overlay.values(), ...this.supersededBase()]
 
-      this.buildIndex(this.features)
+      if (this.edits === null) this.buildIndex(this.features)
+      else this.foldInto(this.edits)
 
       return changed === null ? null : featureRectangles(changed)
     }
 
     const drawn = this.drawnFeatures([...this.overlay.values()])
 
-    this.overlayCut = drawn.length === 0 ? null : { index: this.cut(drawn), drawn }
+    this.overlayCut = drawn.length === 0 ? null : { index: cutGeoJson(drawn, this.options), drawn }
 
     return false
+  }
+
+  /** One table of the data and its changes, cut from now on; features when a change is one a table cannot hold. */
+  protected foldInto(edits: EditedTable): void {
+    let table: ShapeTable
+
+    try {
+      table = foldTable(edits)
+    } catch {
+      this.buildIndex(edits.toGeoJson().features)
+
+      return
+    }
+
+    this.useTable(table)
+  }
+
+  /** The base's versions of the changed features, as they were drawn, in data order. */
+  protected supersededBase(): Feature[] {
+    const source = this.table
+
+    if (!(source instanceof TableSource)) return (this.base?.drawn ?? []).filter(feature => this.isSuperseded(feature))
+
+    const rows = [...this.superseded].flatMap(id => this.edits!.rowsOf(id)).filter(row => source.placeOf(row) !== undefined)
+
+    return rows.toSorted((left, right) => left - right).map(row => source.table.getFeature(row))
   }
 
   /** Marks the changed features' base versions out of date, and puts their new versions in the overlay. */
@@ -208,7 +343,7 @@ export class GeoJsonTileSource implements VectorTileProvider {
 
       if (id === undefined) continue
 
-      this.superseded.add(id)
+      this.leaveOutBase(id)
       this.overlay.delete(id)
     }
 
@@ -217,10 +352,15 @@ export class GeoJsonTileSource implements VectorTileProvider {
 
       if (id === undefined) continue
 
-      this.superseded.add(id)
+      this.leaveOutBase(id)
       this.overlay.set(id, feature)
       if (this.options.generateId && !this.overlayTileIds.has(id)) this.overlayTileIds.set(id, this.baseIndexOf(id) ?? this.nextOverlayTileId++)
     }
+  }
+
+  protected leaveOutBase(id: GeoJsonFeatureId): void {
+    this.superseded.add(id)
+    if (this.table instanceof TableSource) this.table.supersede(this.edits!.rowsOf(id))
   }
 
   protected isSuperseded(feature: Feature): boolean {
@@ -231,6 +371,14 @@ export class GeoJsonTileSource implements VectorTileProvider {
 
   /** With `generateId`, a feature's index in the base, or undefined when the base does not hold it. */
   protected baseIndexOf(id: GeoJsonFeatureId): number | undefined {
+    const source = this.table
+
+    if (source instanceof TableSource) {
+      return this.edits!.rowsOf(id)
+        .map(row => source.placeOf(row))
+        .find(place => place !== undefined)
+    }
+
     if (this.baseIndexes === null) {
       const promoteId = this.options.promoteId
 
@@ -262,20 +410,35 @@ export class GeoJsonTileSource implements VectorTileProvider {
 
     for (const id of this.hidden) if (!next.has(id)) changed.add(id)
 
+    const previous = this.hidden
+
     this.hidden = next
     this.hiddenTileIds = this.tileIdsOf(next)
     if (changed.size === 0) return { rectangles: [], marginTiles: this.marginTiles }
 
-    if (this.options.cluster) return { rectangles: boxOf(this.drawnFeatures(this.features)), marginTiles: this.marginTiles }
+    if (this.options.cluster) return { rectangles: this.dataRectangles(), marginTiles: this.marginTiles }
 
-    const promoteId = this.options.promoteId
-    const touched = this.features.filter(feature => {
+    if (this.table !== null) {
+      const toggled = [...this.table.featuresToggled(previous, next), ...this.featuresAmong(this.overlay.values(), changed)]
+
+      return { rectangles: featureRectangles(toggled), marginTiles: this.marginTiles }
+    }
+
+    return { rectangles: featureRectangles(this.featuresAmong(this.features, changed)), marginTiles: this.marginTiles }
+  }
+
+  /** The drawn features whose id is one of these. */
+  protected featuresAmong(features: Iterable<Feature>, ids: ReadonlySet<GeoJsonFeatureId>): Feature[] {
+    const { promoteId } = this.options
+    const found: Feature[] = []
+
+    for (const feature of features) {
       const id = geoJsonFeatureId(feature, promoteId)
 
-      return id !== undefined && changed.has(id)
-    })
+      if (id !== undefined && ids.has(id)) found.push(feature)
+    }
 
-    return { rectangles: featureRectangles(this.drawnFeatures(touched)), marginTiles: this.marginTiles }
+    return this.drawnFeatures(found)
   }
 
   /** Runs data changes one after the other, in the order called. */
@@ -292,7 +455,17 @@ export class GeoJsonTileSource implements VectorTileProvider {
 
   async loadTile(x: number, y: number, z: number): Promise<VectorTileLike | null> {
     await this.ready
+
     const entries: TileEntry[] = []
+
+    if (this.table !== null) {
+      const cut = this.table.tile(z, x, y, this.hidden)
+
+      // The changed features are drawn over the table's
+      if (this.overlayCut !== null) this.collectShapeEntries(z, x, y, entries)
+
+      return entries.length === 0 ? cut : joinTiles(cut, new GeoJsonTile(entries))
+    }
 
     if (this.clusters !== null) this.collectClusterEntries(this.clusters.getTile(z, x, y)?.features ?? [], entries)
     else this.collectShapeEntries(z, x, y, entries)
@@ -381,36 +554,13 @@ export class GeoJsonTileSource implements VectorTileProvider {
   /** Answers a cluster query (`getClusterExpansionZoom`, `getClusterChildren`, `getClusterLeaves`). */
   async query(query: GeoJsonSourceQuery): Promise<unknown> {
     await this.ready
-    const clusters = this.clusters
+    const clusters = this.table instanceof TableClusters ? this.table : this.clusters
 
     if (clusters === null) {
       throw new Error(`GeoJsonSource: source "${this.sourceId}" does not cluster its points; set \`cluster: true\` on it to query clusters.`)
     }
 
-    try {
-      switch (query.kind) {
-        case 'clusterExpansionZoom':
-          return clusters.getClusterExpansionZoom(query.clusterId)
-        case 'clusterChildren':
-          return clusters.getChildren(query.clusterId)
-        case 'clusterLeaves':
-          return clusters.getLeaves(query.clusterId, query.limit, query.offset)
-      }
-    } catch (error) {
-      throw new Error(
-        `GeoJsonSource: source "${this.sourceId}" has no cluster ${query.clusterId} (${(error as Error).message}); use a \`cluster_id\` of a feature drawn now.`,
-        { cause: error },
-      )
-    }
-  }
-
-  protected async fetchData(url: string): Promise<GeoJSON> {
-    const absolute = resolveUrl(url, this.context.baseUrl)
-    const response = await this.context.fetch(absolute, { headers: this.context.requestHeaders }, 'Source')
-
-    if (!response.ok) throw new Error(`GeoJsonSource: ${absolute} answered ${response.status}.`)
-
-    return (await response.json()) as GeoJSON
+    return answerClusterQuery(clusters, query, this.sourceId)
   }
 
   /** The features the source `filter` keeps (all of them without one). */
@@ -427,57 +577,37 @@ export class GeoJsonTileSource implements VectorTileProvider {
     })
   }
 
-  /** Keeps every feature and tiles those the filter keeps, all over again. */
-  protected buildIndex(features: Feature[]): void {
+  /** Forgets every index and edit; the data is these features from now on. */
+  protected reset(features: Feature[]): void {
     this.features = features
+    this.table = null
+    this.edits = null
+    this.clusters = null
+    this.base = null
     this.overlay.clear()
     this.overlayCut = null
     this.superseded.clear()
     this.overlayTileIds.clear()
     this.baseIndexes = null
-    const drawn = this.drawnFeatures(features)
-    const options = this.options
-
-    if (options.cluster) {
-      // With `generateId`, a point's tile id is its index, which the new data may change.
-      if (options.generateId) this.hiddenTileIds = this.tileIdsOf(this.hidden)
-
-      const points = drawn.flatMap(feature => clusterablePoints(feature))
-      const clusters = new Supercluster({
-        minZoom: 0,
-        maxZoom: Math.max(options.clusterMaximumZoom, 0),
-        minPoints: options.clusterMinimumPoints,
-        radius: options.clusterRadiusPixels * UNITS_PER_PIXEL,
-        extent: TILE_EXTENT,
-        generateId: options.generateId,
-        ...(options.clusterProperties !== undefined ? compileClusterProperties(options.clusterProperties, this.sourceId) : {}),
-      }).load(points as never)
-
-      this.clusters = clusters
-
-      return
-    }
-
-    this.clusters = null
-    this.base = { index: this.cut(drawn), drawn }
-    this.nextOverlayTileId = drawn.length
   }
 
-  /** A geojson-vt index over features, with the source's options. */
-  protected cut(drawn: Feature[]): TileIndex {
-    const options = this.options
+  /** Keeps every feature and tiles those the filter keeps, all over again. Data that cannot be tiled changes nothing. */
+  protected buildIndex(features: Feature[]): void {
+    const drawn = this.drawnFeatures(features)
+    const { cluster, generateId } = this.options
+    const clusters = cluster ? clusterGeoJson(drawn, clusterSettingsOf(this.options, this.sourceId)) : null
+    const base = cluster ? null : { index: cutGeoJson(drawn, this.options), drawn }
 
-    return new GeoJSONVT(
-      { type: 'FeatureCollection', features: drawn },
-      {
-        maxZoom: options.maximumZoom,
-        buffer: options.bufferPixels * UNITS_PER_PIXEL,
-        tolerance: options.tolerancePixels * UNITS_PER_PIXEL,
-        extent: TILE_EXTENT,
-        lineMetrics: options.lineMetrics,
-        generateId: options.generateId,
-      },
-    ) as TileIndex
+    // Both indexes are built, so nothing below can fail and leave the source without data
+    this.reset(features)
+
+    // With `generateId`, a point's tile id is its index, which the new data may change.
+    if (cluster && generateId) this.hiddenTileIds = this.tileIdsOf(this.hidden)
+
+    this.clusters = clusters
+    this.base = base
+
+    if (base !== null) this.nextOverlayTileId = drawn.length
   }
 }
 

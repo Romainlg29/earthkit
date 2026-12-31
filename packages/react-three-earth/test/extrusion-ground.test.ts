@@ -18,7 +18,7 @@ describe('ground under buildings', () => {
 
   const groundReads = () => {
     const acquireExtrusionTile = () => ({ value: null, ready: new Promise<never>(() => {}), release: () => {} }) as never
-    const extrusions = new Extrusions({ summary: null, maximumZoom: 14, opacity: 1, acquireExtrusionTile }) as unknown as GroundReads
+    const extrusions = new Extrusions({ summary: null, maximumZoom: 14, opacity: 1, acquireExtrusionTile }, () => {}) as unknown as GroundReads
     const request = { sourceId: 'base', x: 8000, y: 6000, z: 14, zoom: 14, extrusions: true }
     const tile = createExtrusionTile('tile', request, acquireExtrusionTile())
 
@@ -81,7 +81,7 @@ describe('frames asked for by buildings', () => {
       sources: [{ id: 'base', type: 'vector', minimumZoom: 0, maximumZoom: 14 }],
       extrusionLayers: [{ id: 'buildings', source: 'base', minimumZoom: 0, maximumZoom: 24 }],
     } as unknown as MapStyleSummary
-    const extrusions = new Extrusions({ summary, maximumZoom: 14, opacity: 1, acquireExtrusionTile: () => ({ promise, release: () => {} }) })
+    const extrusions = new Extrusions({ summary, maximumZoom: 14, opacity: 1, acquireExtrusionTile: () => ({ promise, release: () => {} }) }, () => {})
     const camera = new PerspectiveCamera(60, 1, 1, 1e8)
     const requestFrame = vi.fn()
 

@@ -1,71 +1,21 @@
 import earcut from 'earcut'
 
+import { forEachPolygon, ringPoints, ringStart, type FlatRings } from './flatRings.js'
 import { Growable } from './Growable.js'
 import { cumulativeDistances, flattenPolygon, removeDuplicatePoints, segmentNormals, splitIntoDashes, subdivideLine } from './lineGeometry.js'
+import type { LineCap, LineStyle, PatternMapping, Point, StrokeState } from './shapeStyles.js'
+import { SolidStroker } from './SolidStroker.js'
 import type { Rgba } from './styleLayers.js'
 import type { DrawGroup, PatternRectangle, ShapeMesh } from './types.js'
 
-export interface Point {
-  x: number
-  y: number
-}
+export type { LineCap, LineGradient, LineJoin, LineStyle, PatternMapping, Point } from './shapeStyles.js'
 
-export type LineCap = 'butt' | 'round' | 'square'
 /** Which edges of a stroked band fade with `line-blur`: both, or only the outer one of a casing's side. */
 type FadingEdges = 'both' | 'left' | 'right'
-export type LineJoin = 'miter' | 'bevel' | 'round'
-
-export interface LineStyle {
-  /** Full width, in tile units. */
-  width: number
-  /** Signed offset of the line's centre to the right of its direction, in tile units. Default: 0. */
-  offset?: number
-  /** Gap in the middle of the line (two lines of `width` either side), in tile units. Default: 0. */
-  gapWidth?: number
-  cap?: LineCap
-  join?: LineJoin
-  /** Miter length limit, in multiples of the width, beyond which a miter becomes a bevel. Default: 2. */
-  miterLimit?: number
-  /** Width of the fade at each edge (`line-blur`), in tile units. Default: 0 (sharp). */
-  blurWidth?: number
-  /** Alternating dash and gap lengths in tile units. Empty or undefined: solid. */
-  dashes?: readonly number[]
-  /**
-   * Colours the line along its length (`line-gradient`) instead of with the current colour: the line is split into
-   * pieces at most `stepUnits` long, and each vertex takes the colour at its distance from the line's start.
-   */
-  gradient?: LineGradient
-}
-
-/** A colour along a line, by distance from its start in tile units. */
-export interface LineGradient {
-  colorAt(distance: number): Rgba
-  /** The longest piece between two colour samples, in tile units. */
-  stepUnits: number
-}
-
-/**
- * How shapes added after `setPattern` map onto the repeated image, in image pixels. `plane`: fills, at a fixed
- * scale in tile space, with the image pixel at the tile's top-left corner given (for seamless tiles). `line`:
- * along the line and across its width, the image stretched so its height spans the line's width.
- */
-export type PatternMapping = { kind: 'plane'; imagePixelsPerUnit: number; originX: number; originY: number } | { kind: 'line' }
-
-/** What `addStroke` carries from one point of the line to the next. */
-interface StrokeState {
-  leftEdge: number
-  rightEdge: number
-  join: LineJoin
-  miterLimit: number
-  cap: LineCap
-  /** Distance along the line at each point, for a line pattern; null without one. */
-  distances: number[] | null
-  previousLeft: number
-  previousRight: number
-}
-
 const LINE_PATTERN_MAPPING: PatternMapping = { kind: 'line' }
 
+/** Bevelled and round joins still mitre a turn this slight, where the mitre is no longer than this. */
+const BEVELLED_MITRE_LIMIT = 1.05
 /** Segments per half turn for round caps, joins and circles. */
 const ROUND_SEGMENTS = 8
 /** Cosines and sines of the rim points of a circle (`addCircle`), counter-clockwise from +x. */
@@ -88,6 +38,9 @@ export class ShapeBuilder {
   protected readonly positions = new Growable(size => new Float32Array(size))
   protected readonly colors = new Growable(size => new Uint8Array(size))
   protected readonly indices = new Growable(size => new Uint32Array(size))
+  /** The solid line being added, when it comes as points. */
+  protected readonly lineCoordinates = new Growable(size => new Float64Array(size))
+  protected readonly solidStroker = new SolidStroker(this.positions, this.indices)
   protected readonly groups: DrawGroup[] = []
   protected color: Rgba = [0, 0, 0, 0]
   /** Created by the first non-zero colour slot; earlier vertices get slot 0. */
@@ -186,17 +139,31 @@ export class ShapeBuilder {
       const holes: number[] = []
 
       flattenPolygon(polygon, coordinates, holes)
-      if (coordinates.length < 6) continue
+      this.addFlatPolygon(coordinates, holes)
+    }
+  }
 
-      const first = this.vertexCount
+  /** Adds the polygons of flat rings, told apart by their winding as `classifyRings` does: each outer ring takes the holes after it. */
+  addFlatPolygons(rings: FlatRings): void {
+    forEachPolygon(rings, (coordinates, holes) => this.addFlatPolygon(coordinates, holes))
+  }
 
-      for (let index = 0; index < coordinates.length; index += 2) this.addVertex(coordinates[index]!, coordinates[index + 1]!)
+  /** Adds a polygon as earcut reads it: flat coordinates, and the point each hole starts at. */
+  protected addFlatPolygon(coordinates: readonly number[], holes: readonly number[]): void {
+    if (coordinates.length < 6) return
 
-      const triangles = earcut(coordinates, holes)
+    const first = this.vertexCount
 
-      for (let index = 0; index < triangles.length; index += 3) {
-        this.indices.push3(first + triangles[index]!, first + triangles[index + 1]!, first + triangles[index + 2]!)
-      }
+    if (this.edges === null && this.patternRectangles === null) {
+      this.positions.pushAll(coordinates)
+      this.colorFrom(first)
+    } else for (let index = 0; index < coordinates.length; index += 2) this.addVertex(coordinates[index]!, coordinates[index + 1]!)
+
+    const triangles = earcut(coordinates, holes)
+
+    this.indices.reserve(triangles.length)
+    for (let index = 0; index < triangles.length; index += 3) {
+      this.indices.push3(first + triangles[index]!, first + triangles[index + 1]!, first + triangles[index + 2]!)
     }
   }
 
@@ -239,6 +206,12 @@ export class ShapeBuilder {
 
   /** Adds a stroked polyline. Closed rings repeat their first point at the end. */
   addLine(points: readonly Point[], style: LineStyle): void {
+    if (this.isSolidStroke(style)) {
+      this.addSolidLine(points, style)
+
+      return
+    }
+
     let line = removeDuplicatePoints(points)
 
     if (line.length < 2 || style.width <= 0) return
@@ -251,6 +224,66 @@ export class ShapeBuilder {
       // The undashed line is free of repeated points already (a gradient's subdivision may add some).
       this.addDash(dash, dash === line && style.gradient === undefined ? line : removeDuplicatePoints(dash), style)
     }
+  }
+
+  /** Whether a line is one the solid stroker draws, in a tile without patterns or blurred shapes so far. */
+  protected isSolidStroke({ gradient, dashes, offset = 0, gapWidth = 0, blurWidth = 0, cap = 'butt', join }: LineStyle): boolean {
+    if (this.patternRectangles !== null || this.edges !== null || gradient !== undefined || (dashes !== undefined && dashes.length >= 2)) return false
+
+    return offset === 0 && gapWidth <= 0 && blurWidth <= 0 && cap === 'butt' && join !== 'round'
+  }
+
+  protected addSolidLine(points: readonly Point[], { width, join = 'miter', miterLimit = 2 }: LineStyle): void {
+    if (points.length < 2 || width <= 0) return
+
+    const first = this.vertexCount
+    const { lineCoordinates } = this
+
+    lineCoordinates.length = 0
+    lineCoordinates.reserve(points.length * 2)
+    for (const point of points) lineCoordinates.push2(point.x, point.y)
+
+    this.solidStroker.coordinates = lineCoordinates.array
+    this.solidStroker.stroke(0, lineCoordinates.length, width, join === 'miter' ? miterLimit : BEVELLED_MITRE_LIMIT)
+    this.colorFrom(first)
+  }
+
+  /** Strokes each of the flat rings, as `addLine` strokes its points. */
+  addFlatLines(rings: FlatRings, style: LineStyle): void {
+    if (!this.isSolidStroke(style)) {
+      for (let ring = rings.first; ring < rings.end; ring++) this.addLine(ringPoints(rings, ring), style)
+
+      return
+    }
+
+    const { width, join = 'miter', miterLimit = 2 } = style
+
+    if (width <= 0) return
+
+    const { coordinates, ringEnds } = rings
+    const longestMitre = join === 'miter' ? miterLimit : BEVELLED_MITRE_LIMIT
+    const first = this.vertexCount
+
+    this.solidStroker.coordinates = coordinates
+    for (let ring = rings.first; ring < rings.end; ring++) {
+      const start = ringStart(ringEnds, ring)
+      const end = ringEnds[ring]!
+
+      if (end - start >= 4) this.solidStroker.stroke(start, end, width, longestMitre)
+    }
+
+    this.colorFrom(first)
+  }
+
+  /** Gives the current colour and slot to the vertices from this one on, whose positions are already in. */
+  protected colorFrom(first: number): void {
+    const { colorSlots, colorSlot, vertexCount } = this
+
+    this.colors.repeat4(vertexCount - first, this.color)
+
+    if (colorSlots === null) return
+
+    for (let vertex = first; vertex < vertexCount; vertex++) colorSlots.push1(colorSlot)
   }
 
   /** Strokes one dash (`piece`: the dash without repeated points), or draws it as a dot when it has no length. */
@@ -454,7 +487,7 @@ export class ShapeBuilder {
     const cosine = bisectorLength / 2 // cos of half the turn angle
     const miterScale = bisectorLength > 1e-6 ? 1 / cosine : Infinity
 
-    if (join === 'miter' ? miterScale <= miterLimit : miterScale <= 1.05) {
+    if (join === 'miter' ? miterScale <= miterLimit : miterScale <= BEVELLED_MITRE_LIMIT) {
       // The mitre points along the normals' bisector: the frame of the mean direction, stretched by the mitre.
       this.setLineFrame(point, bisectorX / bisectorLength, bisectorY / bisectorLength, index)
       this.lineFrame.acrossScale = miterScale

@@ -143,22 +143,22 @@ export interface ExtrusionAttributes {
   attributes: Record<string, BufferAttribute>
   /** Per vertex: its building's terrain elevation, in metres; 0 until the terrain under it is read. */
   elevation: BufferAttribute
+  /** The attributes never written after their upload: all but `elevation`. */
+  uploadedOnce: readonly BufferAttribute[]
 }
 
 export const createExtrusionAttributes = (extrusions: ExtrusionMesh): ExtrusionAttributes => {
   const elevation = new BufferAttribute(new Float32Array(extrusions.positions.length / 3), 1)
 
-  return {
-    attributes: {
-      position: new BufferAttribute(extrusions.positions, 3),
-      positionFlat: new BufferAttribute(extrusions.flatPositions, 3),
-      normal: new BufferAttribute(extrusions.normals, 3, true),
-      extrusionColor: new BufferAttribute(extrusions.colors, 4, true),
-      heightDelta: new BufferAttribute(extrusions.heightDeltas, 1),
-      elevation,
-    },
-    elevation,
+  const fixed = {
+    position: new BufferAttribute(extrusions.positions, 3),
+    positionFlat: new BufferAttribute(extrusions.flatPositions, 3),
+    normal: new BufferAttribute(extrusions.normals, 3, true),
+    extrusionColor: new BufferAttribute(extrusions.colors, 4, true),
+    heightDelta: new BufferAttribute(extrusions.heightDeltas, 1),
   }
+
+  return { attributes: { ...fixed, elevation }, elevation, uploadedOnce: Object.values(fixed) }
 }
 
 /** The geometry of one layer's buildings in a tile: the tile's attributes, the layer's triangles. */

@@ -1,8 +1,30 @@
-import { createGeoJsonTileProvider } from './geoJsonSource.js'
+import { EditedTable } from '../shapes/editedTable.js'
+import { isPosted } from '../shapes/sourceData.js'
+import { ShapeTable } from '../ShapeTable.js'
+import { createGeoJsonTileProvider, GeoJsonTileSource } from './geoJsonSource.js'
+import type { StyleDocument } from './styleDocument.js'
 import type { StyleState } from './styleState.js'
 import { requiredSourceType } from '../raster/rasterLayers.js'
 import { createRasterTileProvider, createVectorTileProvider, type TileSourceSpecification, type VectorTileProviderFactory } from './tileProviders.js'
 import type { ResourceFetch } from './tileSources.js'
+
+/** Whether a source's `data` is GeoJSON objects: not a URL, nor a table in any form. */
+const isObjects = (data: unknown): boolean => typeof data === 'object' && data !== null && !(data instanceof ShapeTable) && !isPosted(data)
+
+/**
+ * Once a source has made its own table, from GeoJSON objects or by folding an edited one, its document takes that table
+ * (with the changes since) in place of what it was made from, so the worker does not keep both.
+ */
+export const adoptTable = (document: StyleDocument, sourceId: string, provider: GeoJsonTileSource): void => {
+  const source = document.sources[sourceId] as { data?: unknown } | undefined
+  const data = source?.data
+
+  if (!isObjects(data)) return
+
+  const table = provider.wholeTable ?? provider.editsSince(data instanceof EditedTable ? data.table : null)
+
+  if (table !== null) document.sources[sourceId] = { ...source, data: table } as never
+}
 
 /**
  * The style source types drawn, and how their tiles are made: a new source type only adds a provider here. Sources
@@ -88,7 +110,10 @@ export class StyleSources {
       const create = TILE_PROVIDER_FACTORIES.get(source.type)!
       const fetcher = await create(source, { baseUrl: options.baseUrl, requestHeaders: options.requestHeaders, fetch: this.fetchResource }, id)
 
-      if (document.sources[id] === source) fetchers.set(id, fetcher) // not removed or replaced meanwhile
+      if (document.sources[id] !== source) return // removed or replaced meanwhile
+
+      fetchers.set(id, fetcher)
+      if (fetcher instanceof GeoJsonTileSource) adoptTable(document, id, fetcher)
     } catch (error) {
       this.failedSources.add(source)
       const message = `MapStyleSource: source "${id}" is unavailable, its layers are skipped. ${(error as Error).message}`

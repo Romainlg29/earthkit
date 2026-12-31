@@ -1,11 +1,15 @@
 // The tiles of a GeoJSON source in the vector tile worker: its options, its tile features, its clusters' properties.
 import { createExpression, featureFilter, type FeatureFilter, type StyleExpression } from '@maplibre/maplibre-gl-style-spec'
 import type { Feature, GeoJSON } from 'geojson'
-import type { LegacyFeature } from 'geojson-vt'
+import GeoJSONVT, { type LegacyFeature } from 'geojson-vt'
+import Supercluster from 'supercluster'
 
-import { boundsRectangles, geoJsonBounds, type GeoJsonFeatureId } from './geoJsonData.js'
+import type { ShapePrecision } from '../shapes/types.js'
+import { ShapeTable } from '../ShapeTable.js'
+import { boundsRectangles, geoJsonBounds, toFeatures, type GeoJsonFeatureId } from './geoJsonData.js'
 import type { MercatorRectangle } from './rectangles.js'
 import type { Point } from './ShapeBuilder.js'
+import type { ClusterSettings, TableClusters } from './table/tableClusters.js'
 import {
   tileFeatureGeometry,
   type TileSourceSpecification,
@@ -13,7 +17,8 @@ import {
   type VectorTileLayerLike,
   type VectorTileLike,
 } from './tileProviders.js'
-import { TILE_EXTENT, TILE_SIZE_PIXELS } from './types.js'
+import { resolveUrl, type FetcherContext } from './tileSources.js'
+import { TILE_EXTENT, TILE_SIZE_PIXELS, type GeoJsonSourceQuery } from './types.js'
 
 /** The name of the one layer of a GeoJSON source's tiles (MapLibre's, so `['get', …]` code ports as it is). */
 export const GEOJSON_LAYER = '_geojsonTileLayer'
@@ -21,8 +26,8 @@ export const GEOJSON_LAYER = '_geojsonTileLayer'
 /** A `geojson` style source, as MapLibre defines it. */
 export interface GeoJsonSourceSpecification extends TileSourceSpecification {
   type: 'geojson'
-  /** GeoJSON, or a URL (relative to the style) that answers GeoJSON. */
-  data?: GeoJSON | string
+  /** GeoJSON, a URL (relative to the style) that answers GeoJSON, or a `ShapeTable`. */
+  data?: GeoJSON | string | ShapeTable
   maxzoom?: number
   buffer?: number
   tolerance?: number
@@ -36,6 +41,12 @@ export interface GeoJsonSourceSpecification extends TileSourceSpecification {
   generateId?: boolean
   promoteId?: string
   filter?: unknown
+  /**
+   * The precision of the `ShapeTable` the worker keeps a URL's or a large collection's data in: `'centimeter'` (the
+   * default) or `'full'`.
+   * An earthkit extension, not in MapLibre's specification.
+   */
+  precision?: ShapePrecision
   /**
    * Ids of features left out of the tiles while they stay in the data (an editor draws them itself meanwhile).
    * An earthkit runtime extension, not in MapLibre's specification: `GeoJsonSource.setHiddenFeatureIds` sets it.
@@ -60,6 +71,7 @@ export interface ResolvedOptions {
   generateId: boolean
   promoteId: string | undefined
   filter: unknown
+  precision: ShapePrecision | undefined
 }
 
 export const resolveOptions = (source: GeoJsonSourceSpecification): ResolvedOptions => {
@@ -78,6 +90,7 @@ export const resolveOptions = (source: GeoJsonSourceSpecification): ResolvedOpti
     generateId: source.generateId === true,
     promoteId: typeof source.promoteId === 'string' ? source.promoteId : undefined,
     filter: source.filter,
+    precision: source.precision,
   }
 }
 
@@ -174,12 +187,131 @@ export const compileClusterProperties = (clusterProperties: Record<string, [unkn
 /** Supercluster's properties of a cluster: its own plain object, which `reduce` updates in place. */
 type ClusterPropertyValues = Record<string, unknown>
 
+const fetchGeoJson = async (url: string, context: FetcherContext): Promise<GeoJSON> => {
+  const absolute = resolveUrl(url, context.baseUrl)
+  const response = await context.fetch(absolute, { headers: context.requestHeaders }, 'Source')
+
+  if (!response.ok) throw new Error(`GeoJsonSource: ${absolute} answered ${response.status}.`)
+
+  return (await response.json()) as GeoJSON
+}
+
+/** Fewer features than this draw as fast from objects. */
+const MINIMUM_TABLE_FEATURES = 1000
+/** With more properties than this per feature, writing the columns takes longer than the tiles save. */
+const MAXIMUM_TABLE_PROPERTIES = 16
+const SAMPLED_FEATURES = 100
+
+/** Whether GeoJSON objects draw sooner once turned into a table: many features, with few properties each. */
+const drawsSoonerAsTable = (data: GeoJSON): boolean => {
+  const features = toFeatures(data)
+
+  if (features.length < MINIMUM_TABLE_FEATURES) return false
+
+  const step = Math.floor(features.length / SAMPLED_FEATURES)
+  let properties = 0
+
+  for (let i = 0; i < SAMPLED_FEATURES; i++) properties += Object.keys(features[i * step]?.properties ?? {}).length
+
+  return properties <= MAXIMUM_TABLE_PROPERTIES * SAMPLED_FEATURES
+}
+
+/** GeoJSON as a table, so the worker can free the objects; data a table cannot hold stays as objects. */
+const tableOrData = (data: GeoJSON, precision: ShapePrecision | undefined): GeoJSON | ShapeTable => {
+  try {
+    return ShapeTable.fromGeoJson(data, precision === undefined ? {} : { precision })
+  } catch {
+    return data
+  }
+}
+
+/** Caught here: `tableOrData` would take the table's own error for data it cannot hold. */
+export const checkPrecision = (precision: unknown, sourceId: string): void => {
+  if (precision !== undefined && precision !== 'centimeter' && precision !== 'full') {
+    throw new Error(`GeoJsonSource: source "${sourceId}" has an unknown precision ${JSON.stringify(precision)}; use 'centimeter' or 'full'.`)
+  }
+}
+
+/** The data as the source keeps it: a URL's and large collections as a table, other data as it is. */
+export const readData = async (
+  data: GeoJSON | string | ShapeTable,
+  precision: ShapePrecision | undefined,
+  context: FetcherContext,
+): Promise<GeoJSON | ShapeTable> => {
+  if (typeof data !== 'string' && (data instanceof ShapeTable || !drawsSoonerAsTable(data))) return data
+
+  return tableOrData(typeof data === 'string' ? await fetchGeoJson(data, context) : data, precision)
+}
+
+/** A cluster query, answered by supercluster or by a table's clusters. */
+export const answerClusterQuery = (clusters: Supercluster | TableClusters, query: GeoJsonSourceQuery, sourceId: string): unknown => {
+  try {
+    switch (query.kind) {
+      case 'clusterExpansionZoom':
+        return clusters.getClusterExpansionZoom(query.clusterId)
+      case 'clusterChildren':
+        return clusters.getChildren(query.clusterId)
+      case 'clusterLeaves':
+        return clusters.getLeaves(query.clusterId, query.limit, query.offset)
+    }
+  } catch (error) {
+    throw new Error(
+      `GeoJsonSource: source "${sourceId}" has no cluster ${query.clusterId} (${(error as Error).message}); use a \`cluster_id\` of a feature drawn now.`,
+      { cause: error },
+    )
+  }
+}
+
+/** The tile index of one data set: geojson-vt for shapes, supercluster for clustered points. */
+export interface TileIndex {
+  getTile(z: number, x: number, y: number): { features: LegacyFeature[] } | null
+}
+
+/** A geojson-vt index over features, with the source's options. */
+export const cutGeoJson = (drawn: Feature[], options: ResolvedOptions): TileIndex =>
+  new GeoJSONVT(
+    { type: 'FeatureCollection', features: drawn },
+    {
+      maxZoom: options.maximumZoom,
+      buffer: options.bufferPixels * UNITS_PER_PIXEL,
+      tolerance: options.tolerancePixels * UNITS_PER_PIXEL,
+      extent: TILE_EXTENT,
+      lineMetrics: options.lineMetrics,
+      generateId: options.generateId,
+    },
+  ) as TileIndex
+
+/** Supercluster's options from the source's, shared by features and tables. */
+export const clusterSettingsOf = (options: ResolvedOptions, sourceId: string): ClusterSettings => {
+  const properties = options.clusterProperties === undefined ? undefined : compileClusterProperties(options.clusterProperties, sourceId)
+
+  return {
+    supercluster: {
+      minZoom: 0,
+      maxZoom: Math.max(options.clusterMaximumZoom, 0),
+      minPoints: options.clusterMinimumPoints,
+      radius: options.clusterRadiusPixels * UNITS_PER_PIXEL,
+      extent: TILE_EXTENT,
+      generateId: options.generateId,
+      ...(properties === undefined ? {} : { reduce: properties.reduce }),
+    },
+    map: properties?.map,
+    mapExpressions: Object.values(options.clusterProperties ?? {}).map(([, map]) => map),
+  }
+}
+
+export const clusterGeoJson = (drawn: readonly Feature[], { supercluster, map }: ClusterSettings): Supercluster => {
+  const points = drawn.flatMap(feature => clusterablePoints(feature))
+
+  return new Supercluster({ ...supercluster, ...(map === undefined ? {} : { map }) } as never).load(points as never)
+}
+
 /** A geojson-vt or supercluster tile, shaped like a decoded vector tile with one layer. */
 export class GeoJsonTile implements VectorTileLike {
   readonly layers: Record<string, VectorTileLayerLike>
 
   constructor(entries: TileEntry[]) {
-    // Each feature object is built on first use: processing asks for it once per style layer.
+    // Each feature object is built on first use: the tile is read again by queries and later builds.
     const features = new Array<VectorTileFeatureLike | undefined>(entries.length)
     const layer: VectorTileLayerLike = {
       extent: TILE_EXTENT,
@@ -191,7 +323,24 @@ export class GeoJsonTile implements VectorTileLike {
   }
 }
 
-const toTileFeature = (feature: LegacyFeature, id: unknown): VectorTileFeatureLike => {
+/** Read from the tile's own arrays: every fill and line is asked, so no point object is made. */
+const boxOfGeometry = (feature: LegacyFeature): number[] => {
+  const rings = (feature.type === 1 ? [feature.geometry] : feature.geometry) as ReadonlyArray<ReadonlyArray<readonly number[]>>
+  const box = [Infinity, Infinity, -Infinity, -Infinity]
+
+  for (const ring of rings) {
+    for (const point of ring) {
+      box[0] = Math.min(box[0]!, point[0]!)
+      box[1] = Math.min(box[1]!, point[1]!)
+      box[2] = Math.max(box[2]!, point[0]!)
+      box[3] = Math.max(box[3]!, point[1]!)
+    }
+  }
+
+  return box
+}
+
+export const toTileFeature = (feature: LegacyFeature, id: unknown): VectorTileFeatureLike => {
   const properties = (feature.tags ?? {}) as Record<string, number | string | boolean>
   const loadGeometry = (): Point[][] =>
     feature.type === 1 ? feature.geometry.map(([x, y]) => [{ x, y }]) : feature.geometry.map(ring => ring.map(([x, y]) => ({ x, y })))
@@ -201,20 +350,23 @@ const toTileFeature = (feature: LegacyFeature, id: unknown): VectorTileFeatureLi
     id: id as LegacyFeature['id'],
     properties,
     loadGeometry,
-    bbox: () => {
-      let [minimumX, minimumY, maximumX, maximumY] = [Infinity, Infinity, -Infinity, -Infinity]
-
-      for (const ring of loadGeometry()) {
-        for (const { x, y } of ring) {
-          minimumX = Math.min(minimumX, x)
-          minimumY = Math.min(minimumY, y)
-          maximumX = Math.max(maximumX, x)
-          maximumY = Math.max(maximumY, y)
-        }
-      }
-
-      return [minimumX, minimumY, maximumX, maximumY]
-    },
+    bbox: () => boxOfGeometry(feature),
     toGeoJSON: (x, y, z) => ({ geometry: tileFeatureGeometry(feature.type, loadGeometry(), TILE_EXTENT, { x, y, z }) }),
   }
+}
+
+/** One tile of two tiles' features, the second's drawn over the first's. */
+export const joinTiles = (under: VectorTileLike | null, over: VectorTileLike): VectorTileLike => {
+  const below = under?.layers[GEOJSON_LAYER]
+  const above = over.layers[GEOJSON_LAYER]!
+
+  if (below === undefined) return over
+
+  const layer: VectorTileLayerLike = {
+    extent: below.extent,
+    length: below.length + above.length,
+    feature: index => (index < below.length ? below.feature(index) : above.feature(index - below.length)),
+  }
+
+  return { layers: { [GEOJSON_LAYER]: layer } }
 }

@@ -1,23 +1,41 @@
-import { atomicAdd, atomicLoad, atomicStore, exp2, Fn, globalId, If, localId, max, min, pow, select, storage, uint, vec4, workgroupId } from 'three/tsl'
+import {
+  atomicAdd,
+  atomicLoad,
+  atomicStore,
+  exp2,
+  Fn,
+  globalId,
+  If,
+  localId,
+  mat4,
+  max,
+  min,
+  pow,
+  select,
+  storage,
+  uint,
+  vec3,
+  vec4,
+  workgroupId,
+} from 'three/tsl'
 import type { ComputeNode, Node, StorageBufferAttribute, StorageInstancedBufferAttribute } from 'three/webgpu'
 
-import { ARGUMENTS_STRIDE, CHUNK_SIZE, MAXIMUM_WORKGROUPS_PER_ROW, NO_SLOT, type CullingLayout, type CullingUniforms } from './cullingShared.js'
+import { ARGUMENTS_STRIDE, AXES_STRIDE, CHUNK_SIZE, MAXIMUM_WORKGROUPS_PER_ROW, NO_SLOT, type CullingLayout, type CullingUniforms } from './cullingShared.js'
+import { packAxesNode } from './packedAxes.js'
 
 /** Internal: the buffers of a pool the kernels read and write, by name (swapped when the pool grows). */
 type CullingBufferName =
   | 'counters'
   | 'work'
   | 'views'
-  | 'sourceMatrices'
+  | 'sourceAxes'
   | 'sourceInstances'
   | 'instances'
   | 'matrices'
   | 'objectSlots'
   | 'drawArguments'
   | 'starts'
-  | 'up'
-  | 'forward'
-  | 'right'
+  | 'axes'
   | 'sourceGrounds'
   | 'sourceGroundOffsets'
   | 'grounds'
@@ -85,7 +103,7 @@ class CullingKernelBuilder {
   protected readonly counters: Node
   protected readonly work: Node
   protected readonly views: Node
-  protected readonly sourceMatrices: Node
+  protected readonly sourceAxes: Node
   protected readonly sourceInstances: Node
   protected readonly instances: Node
   protected readonly matrices: Node
@@ -101,7 +119,7 @@ class CullingKernelBuilder {
     this.reset = this.resetKernel()
     this.work = this.storageOf('work', 'uvec4')
     this.views = this.storageOf('views', 'mat4')
-    this.sourceMatrices = this.storageOf('sourceMatrices', 'mat4')
+    this.sourceAxes = this.storageOf('sourceAxes', 'float')
     this.sourceInstances = this.storageOf('sourceInstances', 'vec4')
     this.instances = this.storageOf('instances', 'vec4')
     this.matrices = this.storageOf('matrices', 'mat4')
@@ -126,6 +144,24 @@ class CullingKernelBuilder {
     this.source.nodes.push({ node: bound as unknown as { value: unknown }, get })
 
     return bound
+  }
+
+  /** An object's axis `column` (0 to 2: its matrix's columns). */
+  axisOf(source: Node<'uint'>, column: number): Node<'vec3'> {
+    const first = source.mul(AXES_STRIDE).add(column * 3)
+
+    return vec3(
+      element(this.sourceAxes, first) as Node<'float'>,
+      element(this.sourceAxes, first.add(1)) as Node<'float'>,
+      element(this.sourceAxes, first.add(2)) as Node<'float'>,
+    ) as Node<'vec3'>
+  }
+
+  /** An object's matrix: its axes, and its origin from its instance. */
+  matrixOf(source: Node<'uint'>, instance: Node<'vec4'>): Node<'mat4'> {
+    const [x, y, z] = [this.axisOf(source, 0), this.axisOf(source, 1), this.axisOf(source, 2)]
+
+    return mat4(vec4(x, 0), vec4(y, 0), vec4(z, 0), vec4(instance.xyz, 1)) as unknown as Node<'mat4'>
   }
 
   /** Clears every tile slot's counts. */
@@ -158,14 +194,13 @@ class CullingKernelBuilder {
 
   /** Tests each object against the frustum and its fade distance, and counts it in its distance bucket. */
   classifyKernel(): ComputeNode {
-    const { counters, objectSlots, sourceMatrices, sourceInstances, counterStride, views } = this
+    const { counters, objectSlots, sourceInstances, counterStride, views } = this
     const { fullDensityDistance, maximumDistance, thinningCompensation, radius, shadowReach } = this.source.uniforms
     const [plane0, plane1, plane2, plane3] = this.source.planes as [Node<'vec4'>, Node<'vec4'>, Node<'vec4'>, Node<'vec4'>]
 
     return this.eachObject((chunk, source) => {
-      const matrix = element(sourceMatrices, source) as Node<'mat4'>
       const instance = element(sourceInstances, source) as Node<'vec4'>
-      const toView = (element(views, chunk.z) as Node<'mat4'>).mul(matrix)
+      const toView = (element(views, chunk.z) as Node<'mat4'>).mul(this.matrixOf(source, instance))
       const center = toView.mul(vec4Of(0, 0, 0, 1)).xyz
       // Its largest scale, metres per metre of the object (the matrix may scale the mesh's units too).
       const scale = max(
@@ -260,7 +295,7 @@ class CullingKernelBuilder {
 
   /** Places each object counted at its bucket's next free place in its tile's range, copying its matrix and instance. */
   placeKernel(): ComputeNode {
-    const { counters, objectSlots, sourceMatrices, sourceInstances, counterStride, instances, matrices } = this
+    const { counters, objectSlots, sourceInstances, counterStride, instances, matrices } = this
     const { buckets } = this.source
 
     return this.eachObject((chunk, source) => {
@@ -269,8 +304,10 @@ class CullingKernelBuilder {
       If(bucket.notEqual(uint(NO_SLOT)), () => {
         const target = atomicAdd(element(counters, chunk.z.mul(counterStride).add(buckets).add(bucket)) as never, uint(1)) as unknown as Node<'uint'>
 
-        assign(matrices, target, element(sourceMatrices, source))
-        assign(instances, target, element(sourceInstances, source))
+        const instance = element(sourceInstances, source) as Node<'vec4'>
+
+        assign(matrices, target, this.matrixOf(source, instance))
+        assign(instances, target, instance)
         assign(objectSlots, source, target)
       })
     })
@@ -287,26 +324,11 @@ class CullingKernelBuilder {
     })
   }
 
-  /** The impostor's axes: as `objectAxes`, the matrix's +y (unit) with its length, its +z and +x (unit). */
+  /** The impostor's axes, packed as `packObjectAxes` does on the CPU. */
   axesKernel(): ComputeNode {
-    const { sourceMatrices } = this
-    const up = this.storageOf('up', 'vec4')
-    const forward = this.storageOf('forward', 'vec4')
-    const right = this.storageOf('right', 'vec4')
+    const axes = this.storageOf('axes', 'uvec4')
 
-    return this.copy((source, target) => {
-      const matrix = element(sourceMatrices, source) as Node<'mat4'>
-      const y = matrix.mul(vec4Of(0, 1, 0, 0)).xyz
-      const scale = y.length()
-
-      assign(up, target, vec4(y.div(max(scale, 1e-30)), scale))
-      // As `objectAxes`, a zero axis stays zero (normalising it would give NaN).
-      const z = matrix.mul(vec4Of(0, 0, 1, 0)).xyz
-      const x = matrix.mul(vec4Of(1, 0, 0, 0)).xyz
-
-      assign(forward, target, vec4(z.div(max(z.length(), 1e-30)), 0))
-      assign(right, target, vec4(x.div(max(x.length(), 1e-30)), 0))
-    })
+    return this.copy((source, target) => assign(axes, target, packAxesNode(this.axisOf(source, 0), this.axisOf(source, 1), this.axisOf(source, 2))))
   }
 
   /** The ground under each object, for the contact shadows. */

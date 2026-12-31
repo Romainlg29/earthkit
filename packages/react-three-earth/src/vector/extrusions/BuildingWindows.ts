@@ -48,11 +48,11 @@ export class BuildingWindows {
     if (emission === null) return
 
     for (const tile of tiles) {
-      if (!tile.drawn || tile.group === null) continue
+      if (!tile.drawn || tile.buildings === null) continue
 
-      const night = sunDirection === null ? 0 : nightShareAt(tileCenter.setFromMatrixPosition(tile.group.matrix), sunDirection)
+      const night = sunDirection === null ? 0 : nightShareAt(tileCenter.setFromMatrixPosition(tile.buildings.group.matrix), sunDirection)
 
-      for (const layer of tile.layers) (layer.color.userData as ExtrusionMeshUserData).extrusionNight = night
+      for (const layer of tile.buildings.layers) (layer.color.userData as ExtrusionMeshUserData).extrusionNight = night
     }
   }
 }

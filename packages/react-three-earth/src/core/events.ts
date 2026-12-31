@@ -117,6 +117,8 @@ export interface EarthFrameState {
   busy: boolean
   /** The view this frame, when the camera moved. Without it, no `zoom`, `rotate` or `pitch` events. */
   view?: ViewSample
+  /** The camera controls hold a press: a pause in a drag is not the end of the move. */
+  pressHeld?: boolean
 }
 
 /** Changes smaller than these are noise, not a zoom, rotation or tilt. */
@@ -151,7 +153,7 @@ export class EarthEventTracker {
   protected lastView: ViewSample | null = null
 
   /** The events to dispatch for this frame, in order. The array is reused by the next call. */
-  update({ cameraMoved, busy, view }: EarthFrameState): readonly EarthEventType[] {
+  update({ cameraMoved, busy, view, pressHeld }: EarthFrameState): readonly EarthEventType[] {
     const events = this.events
 
     events.length = 0
@@ -159,21 +161,29 @@ export class EarthEventTracker {
 
     if (cameraMoved) this.pushMoveEvents(changed)
 
+    // Held until the press ends, so a drag that pauses ends once, on release, with its zoom, rotation and tilt.
+    const holding = pressHeld === true && this.moving
+
     for (let index = 0; index < VIEW_QUANTITIES.length; index++) {
       const quantity = VIEW_QUANTITIES[index]!
+
+      if (holding) {
+        this.changing[quantity] ||= changed[quantity]
+        continue
+      }
 
       if (this.changing[quantity] && !changed[quantity]) events.push(`${quantity}end`)
 
       this.changing[quantity] = changed[quantity]
     }
 
-    if (!cameraMoved && this.moving) {
+    if (!cameraMoved && this.moving && !holding) {
       this.moving = false
       events.push('moveend')
     }
 
     if (cameraMoved || busy) this.idle = false
-    else if (!this.idle) this.pushIdleEvents()
+    else if (!this.idle && !holding) this.pushIdleEvents()
 
     return events
   }

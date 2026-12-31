@@ -18,7 +18,7 @@ const frustum = new Frustum()
  * Internal: the culling of one scatter: its pools (one per variant), its frustum, its compute call.
  * @example
  * // no-check
- * const culling = new GpuCulling(uniforms, names)
+ * const culling = new GpuCulling(renderer, uniforms, names)
  * const pool = culling.pool(0, layout)
  */
 export class GpuCulling {
@@ -37,6 +37,7 @@ export class GpuCulling {
   version = 0
 
   constructor(
+    readonly renderer: WebGPURenderer,
     readonly uniforms: CullingUniforms,
     readonly names: CullingAttributeNames,
   ) {}
@@ -51,7 +52,7 @@ export class GpuCulling {
     }
 
     if (pool === null) {
-      pool = new CullingPool(layout, this.uniforms, this.planes, this.names)
+      pool = new CullingPool(layout, { renderer: this.renderer, uniforms: this.uniforms, planes: this.planes, names: this.names })
       this.pools[variant] = pool
     }
 

@@ -157,6 +157,9 @@ export class GeoJSONProvider implements GeocoderService {
 
       if (geometry.type === 'Polygon' || geometry.type === 'MultiPolygon') continue
 
+      // A point has no box
+      if (result.bounds !== null && boundsDistanceMeters(result.bounds, position) > tolerance + BOUNDS_MARGIN_METERS) continue
+
       const distance = geometryDistanceMeters(geometry, position)
 
       if (distance <= tolerance) near.push({ result, distance })
@@ -351,6 +354,31 @@ const linesOf = (geometry: Geometry): Position[][] => {
   return [positionsOf(geometry)]
 }
 
+/** Kept past the tolerance, so that rounding never leaves out a line right at it. */
+const BOUNDS_MARGIN_METERS = 0.01
+
+/** Degrees of longitude from one meridian to another, the short way round: -180 to 180. */
+const longitudeOffset = (longitude: number, from: number): number => ((longitude - from + 540) % 360) - 180
+
+/** Whether a box reaches a meridian, or is too wide to tell: a line from 179° to -179° crosses 180°, outside its own box. */
+const reachesMeridian = ({ westDegrees, eastDegrees }: GeographicBounds, longitude: number): boolean => {
+  const widthDegrees = eastDegrees - westDegrees
+  const eastward = -longitudeOffset(westDegrees, longitude)
+
+  return widthDegrees >= 180 || (eastward >= 0 && eastward <= widthDegrees)
+}
+
+/** How far a box is from a position, never more than what is in it, on the projection of `lineDistanceMeters`. */
+const boundsDistanceMeters = (bounds: GeographicBounds, [longitude, latitude]: GeographicTuple): number => {
+  const { westDegrees, southDegrees, eastDegrees, northDegrees } = bounds
+  const longitudeDegrees = reachesMeridian(bounds, longitude)
+    ? 0
+    : Math.min(Math.abs(longitudeOffset(westDegrees, longitude)), Math.abs(longitudeOffset(eastDegrees, longitude)))
+  const latitudeDegrees = Math.max(southDegrees - latitude, latitude - northDegrees, 0)
+
+  return RADIANS * EARTH_MEAN_RADIUS_METERS * Math.hypot(longitudeDegrees * Math.cos(latitude * RADIANS), latitudeDegrees)
+}
+
 /** The distance from a position to a line's vertices, and to its segments when the geometry is a line. */
 const lineDistanceMeters = (line: Position[], position: GeographicTuple, isLine: boolean): number => {
   const longitudeScale = RADIANS * EARTH_MEAN_RADIUS_METERS * Math.cos(position[1] * RADIANS)
@@ -361,7 +389,7 @@ const lineDistanceMeters = (line: Position[], position: GeographicTuple, isLine:
 
   for (let index = 0; index < line.length; index++) {
     const vertex = line[index]
-    const x = ((((vertex?.[0] ?? 0) - position[0] + 540) % 360) - 180) * longitudeScale
+    const x = longitudeOffset(vertex?.[0] ?? 0, position[0]) * longitudeScale
     const y = ((vertex?.[1] ?? 0) - position[1]) * latitudeScale
 
     best = Math.min(best, Math.hypot(x, y))

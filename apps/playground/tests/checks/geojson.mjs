@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs'
 
-import { OUT, analyse, open, results } from './harness.mjs'
+import { OUT, analyse, analysePair, open, results } from './harness.mjs'
 
 const GEOJSON_PIXELS = `
   // The ?geojson example, by hue (the terrain is lit dimly): a magenta area, a red-to-cyan route, green clusters.
@@ -203,4 +203,92 @@ export const geoJsonSources = async (name, query) => {
     clusterQuery,
     errors: [...errors, ...near.errors],
   })
+}
+
+const SHAPE_PIXELS = `
+  // By hue: the magenta area, the red outline of the 2 m strip, the cyan lines, the green points, and pure yellow for
+  // the shape the source filter leaves out (the roads are orange); blue clusters, and a route from black to blue
+  let magenta = 0, red = 0, cyan = 0, green = 0, yellow = 0, blue = 0
+  for (let i = 0; i < px.length; i += 4) {
+    const [r, g, b] = [px[i], px[i + 1], px[i + 2]]
+    if (r > 50 && b > 50 && g < r * 0.45 && g < b * 0.45) magenta++
+    else if (r > 50 && g < r * 0.3 && b < r * 0.3) red++
+    else if (g > 50 && b > 60 && r < g * 0.3) cyan++
+    else if (g > 50 && g > r * 2 && g > b * 2) green++
+    else if (r > 50 && g > r * 0.85 && g < r * 1.15 && b < r * 0.3) yellow++
+    else if (b > 80 && r < b * 0.25 && g < b * 0.25) blue++
+  }
+  const n = px.length / 4
+  return { magentaShare: +(magenta / n).toFixed(4), redShare: +(red / n).toFixed(4), cyanShare: +(cyan / n).toFixed(4), greenShare: +(green / n).toFixed(5), yellowShare: +(yellow / n).toFixed(5), blueShare: +(blue / n).toFixed(5) }
+`
+
+const DIFFERENT_PIXELS = `
+  let different = 0
+  for (let i = 0; i < firstPixels.length; i += 4) {
+    let sum = 0
+    for (let channel = 0; channel < 3; channel++) sum += Math.abs(firstPixels[i + channel] - secondPixels[i + channel])
+    if (sum > 48) different++
+  }
+  return +(different / (firstPixels.length / 4)).toFixed(5)
+`
+
+const SHAPE_VIEWS = [
+  ['overview', '138.75,35.36,0,60000,0,-89'],
+  ['close', '138.93,35.245,0,6000,0,-89'],
+]
+
+/** A picture of the shapes drawn from `from` (`geojson`, `table` or `url`) at a camera, then one after an edit (`updateData`). */
+const shapeShots = async (from, label, camera) => {
+  const { page, errors } = await open(`/?fixtures&stats=0&atmosphere=0&map=vector&shapes=${from}&camera=${camera}`)
+  const shot = async name => {
+    await geoJsonProbe(page, from).settled()
+    // Labels placed on coarse terrain read their height again after 3 s, in an idle pass at most 1 s later
+    await page.waitForTimeout(4500)
+    const png = await page.screenshot()
+
+    writeFileSync(new URL(`shapes-${from}-${name}.png`, OUT), png)
+
+    return png
+  }
+  // A table is built in its worker first
+
+  await page.waitForFunction(() => window.editShapes !== undefined, null, { timeout: 60_000 })
+  const png = await shot(label)
+  const builtInWorker = await page.evaluate(() => window.shapeTablesBuiltInWorker ?? 0)
+
+  // A URL's data takes no edit: only the worker holds it
+  if (from === 'url') return { page, png, errors }
+
+  await geoJsonProbe(page, from).change(() => window.editShapes())
+
+  return { page, png, edited: await shot(`${label}-edited`), builtInWorker, errors }
+}
+
+/** The same shapes from GeoJSON, a `ShapeTable` and a URL (`?shapes=`) give the same picture, far and close. */
+export const shapeTables = async () => {
+  const result = { check: 'shape tables', errors: [] }
+
+  for (const [label, camera] of SHAPE_VIEWS) {
+    const objects = await shapeShots('geojson', label, camera)
+    const table = await shapeShots('table', label, camera)
+    const compare = (first, second) => analysePair(table.page, first, second, DIFFERENT_PIXELS)
+
+    // A third map beside two others loads too slowly on the software renderer
+    await objects.page.close()
+    const url = await shapeShots('url', label, camera)
+
+    result[label] = {
+      ...(await analyse(table.page, table.png, SHAPE_PIXELS)),
+      builtInWorker: table.builtInWorker,
+      differentShare: await compare(objects.png, table.png),
+      urlDifferentShare: await compare(objects.png, url.png),
+      editedShare: await compare(table.png, table.edited),
+      editedDifferentShare: await compare(objects.edited, table.edited),
+    }
+    result.errors.push(...objects.errors, ...table.errors, ...url.errors)
+    await url.page.close()
+    await table.page.close()
+  }
+
+  results.push(result)
 }

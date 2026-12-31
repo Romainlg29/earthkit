@@ -18,6 +18,28 @@ const run = (adaptive: AdaptiveResolutionScale, frames: number, frameSeconds: (s
   return changes
 }
 
+/**
+ * Frames of one refresh with a two-refresh one often enough that the mean is the GPU's time at full resolution, which
+ * `fullResolutionSeconds` gives per frame, times the pixels drawn.
+ */
+const meanBound = (fullResolutionSeconds: (frame: number) => number) => {
+  let frame = 0
+  let missed = 0
+
+  return (scale: number): number => {
+    const gpuSeconds = fullResolutionSeconds(frame++) * scale * scale
+
+    if (gpuSeconds <= REFRESH_SECONDS) return REFRESH_SECONDS
+
+    missed += gpuSeconds / REFRESH_SECONDS - 1
+    if (missed < 1) return REFRESH_SECONDS
+
+    missed -= 1
+
+    return 2 * REFRESH_SECONDS
+  }
+}
+
 /** A GPU-bound frame: its time follows the pixels drawn (the scale squared). */
 const gpuBound = (fullResolutionSeconds: number) => (scale: number) => presented(fullResolutionSeconds * scale * scale)
 
@@ -92,5 +114,44 @@ describe('AdaptiveResolutionScale', () => {
     }
 
     expect(adaptive.resolutionScale).toBe(1)
+  })
+})
+
+describe('AdaptiveResolutionScale on a scale a try reached', () => {
+  it('leaves a finer scale that only reaches 54 frames per second, and tries it again ever more rarely', () => {
+    const adaptive = new AdaptiveResolutionScale()
+    const changes = run(
+      adaptive,
+      60 * 600,
+      meanBound(frame => (frame < 180 ? 0.024 : 0.0187)),
+    )
+
+    expect(changes[0]).toBe(0.85)
+    expect(adaptive.resolutionScale).toBe(0.85)
+    expect(changes.length).toBeLessThanOrEqual(1 + 2 * 6)
+  })
+
+  it('keeps a finer scale that holds 58 frames per second', () => {
+    const adaptive = new AdaptiveResolutionScale()
+    const changes = run(
+      adaptive,
+      60 * 600,
+      meanBound(frame => (frame < 180 ? 0.024 : 0.0172)),
+    )
+
+    expect(changes).toEqual([0.85, 1])
+  })
+
+  it('still goes back to full resolution on a busy main thread after a try reached it', () => {
+    const adaptive = new AdaptiveResolutionScale()
+    let frame = 0
+    const changes = run(adaptive, 60 * 400, scale => {
+      frame++
+      if (frame < 600) return presented(0.024 * scale * scale)
+
+      return frame < 60 * 100 ? presented(0.0155 * scale * scale) : 0.026
+    })
+
+    expect(changes.slice(-4)).toEqual([0.85, 0.7, 0.6, 1])
   })
 })

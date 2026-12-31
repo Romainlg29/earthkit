@@ -194,8 +194,9 @@ How it works:
 - The main thread never rasterises tiles. For each terrain tile's region, the covering vector tiles are drawn
   straight into the region's texture at its own resolution, with 4× MSAA in a shared scratch target, through the
   existing `ImageryCompositor` (same 2 ms budget and priorities as raster). One draw per tile and layer group;
-  fragments outside the tile square are dropped so buffers never overdraw neighbours. A ring of neighbour tiles
-  adds only their labels (when within label reach of the region), so labels crossing a tile edge are not cut.
+  fragments outside the tile square are dropped so buffers never overdraw neighbours, so fills and lines that lie
+  wholly outside it (beyond their stroke's reach) are not tessellated at all: 55 % of them on 100,000 parcels. A ring
+  of neighbour tiles is read only for draped labels and layers with reach, which cross tile edges.
 - The style is evaluated at the region's zoom (512-pixel tiles, as MapLibre). Past the data's maximum zoom,
   tiles are overzoomed (widths and text keep their pixel size); terrain tiles split up to `maximumZoom` (20).
 - Processed tiles stay in a 32 MB cache of unused buckets (`retainedTileBytes`); raw tiles in the worker LRU.
@@ -724,6 +725,9 @@ and `{-y}`.
   builds walls with outward normals and roofs with earcut, bakes the vertical gradient into vertex colours, and
   writes positions in the tile centre's east-north-up frame (`highPrecision`: the mesh matrix carries the ECEF
   origin) plus Web Mercator positions for the flat map. `fill-extrusion` layers leave the draped pass.
+- **Memory.** A processed tile's meshes are made once and live as long as it in the tile cache (`BuiltTiles`), shown
+  again without work when the tile comes back. The page lets go of their vertices once uploaded (`releaseUploadedArrays`),
+  all but the elevations; another renderer has none of them, so its tiles are processed again (from the worker's raw tiles).
 - **Terrain.** Each tile reads `terrain.sampleElevation` on a grid (4 to 32 cells, about 40 m) under a per-frame
   budget (1024 reads, 1 ms); a building takes the lowest of its footprint's corner and centre samples, so on a slope
   it sinks in uphill instead of floating downhill. A tile shows after its first complete pass. When the terrain's drawn tiles change
@@ -3030,6 +3034,65 @@ bottoms, three levels of splits of splits, and through the plugin against its ow
 on the cloud VM: upstream 2.9 to 3.1 ms, ours 0.7 to 0.9 ms (3.2 to 4.1 times) without a bottom, 3.8 to 4.9 and 0.7 to 1.2 ms
 (4.1 to 5.3 times) with one; the cap's clip alone made it 1.5 to 1.6 ms. Not measured in a browser yet.
 
+### Tile splitting: in a worker
+
+A production CPU profile on an M4 Mac mini still put `splitTileForImagery` at 1.5 to 2 ms a frame and about 4.3 MB of garbage
+a frame while panning the weather example fast. In Node on the cloud VM (medians of 150 splits, sync then worker path, fresh
+process per mode, three rounds), a split's main thread was: a 32 × 32 grid with a sphere 2.7 to 3.2 ms then 0.82 to 0.92 ms,
+a 64 × 64 grid with a region (a raster DEM tile) 6.7 to 8.1 ms then 0.58 to 0.71 ms, a quantized-mesh fixture tile of 2,304
+triangles 3.0 to 3.6 ms then 0.46 to 0.61 ms; its garbage 1.3 to 3.8 MiB then 77 to 200 KiB. About 70% of the split was the
+clip and a fifth the regions; cloning the scene, the material clones and the tile's bookkeeping were under 0.1 ms.
+
+Upstream's `expandVirtualChildren` needs nothing synchronously: our override already queued the split (`TileSplitQueue`) and
+the tile was drawn whole meanwhile, so the children may land a frame or more later without a new kind of popping. Once
+`deferSplits` (the first view has loaded) `ImagerySplitter` plans the split on the main thread (the clone, `_getSplitVectors`),
+posts copies of every attribute of every mesh (each interleaved buffer once: a cut vertex is merged by all of them, the layer
+UVs included) with its world matrix and the planes, all transferred, and the worker (`tileSplitWorker.ts`, the protocol in
+`tileSplitTasks.ts`, which allocates nothing of its own) runs the same `TileSplitClipper` and upstream's `getMeshesCartographicRange` on an
+`Ellipsoid` rebuilt from the surface's radii. The main thread then builds the children as `clipObject` does, from the
+transferred arrays, with the bounding boxes the region's reading left. Bounding spheres (tiles without a region) stay on the
+main thread. Before the first view has loaded, and where no worker starts, tiles split on the main thread as before.
+
+When the answer lands the split is checked against the tile as it is now: the same geometries, index and every attribute
+sent, in order (their values' holder and version: terrain edits write in place, upstream's `_updateLayers` sets layer UVs
+anew; a packed layer UV is compared by its buffer, whose views the plugin remakes), the same split hash, centre and directions (`planHolds`), and the tile not
+split nor unloaded since; otherwise it is planned again. So the children are the ones a split at that moment would make,
+the same to the last bit (`tileSplitWorker.test.ts`: grids, quantized-mesh tiles with skirts, packed layer UVs, interleaved,
+normalized and non-indexed meshes, against `splitTileForImagery`). The worker holds two splits at once, so it never idles
+and an unloaded tile costs at most one wasted clip; `splitsPending` (and `tilesParsing`, and `Terrain.loading`, so `idle`)
+count the splits in the worker. `createTileSplitWorker` (on `Terrain`, `<Terrain>` and `ImageOverlayPlugin`) starts an
+app's own worker, or null splits on the main thread. The
+worker's own time per split was 1.2 to 3.8 ms. Not measured in a browser yet.
+
+### Terrain rays: a triangle hierarchy per tile
+
+A production CPU profile on an M4 put `raycastTerrainTiles`' triangle loop first among our own costs while dragging the map:
+0.82 ms a frame in the weather example, 0.23 to 0.26 ms in city, earth and globe. Counted per caller in the playground
+(`?fixtures`, a stack per cast): dragging casts one ray, the view's centre, from `ScaleControl` (`getGroundResolutionMetersPerPixel`
+→ `getView` → `MapViewPlacement.readGlobeView`), at most ten times a second since the scale bar's throttle; hover, an idle
+view and the controllers cast none (`GlobeController` reads heights from the tile sampler, `PointerCameraController` casts
+once per press). Repeats of one ray are already kept by `CameraRays.raycastTerrain`, so nothing was redundant to remove:
+the cost was each cast. In weather one cast met about 11 meshes past their bounding spheres, 25,000 triangles, every one tested.
+
+`triangleHierarchy.ts` builds a bounding volume hierarchy per geometry, in the mesh's own space (so skirts, split children,
+exaggerated copies and any affine matrix are handled alike): triangles sorted along a Morton curve through their centroids
+(one scale for the three axes, else a heightfield splits by height first and its boxes are as wide as the tile; a radix sort),
+each node split where the curve's highest differing bit flips, leaves of up to 8 triangles, float32 boxes grown by a few float32
+steps at the mesh's largest coordinate. A ray walks it nearest child first with a fixed stack and skips a node that starts past
+the nearest hit so far, and tests each triangle with the same watertight code as before. The hit is the same to the last bit:
+the same triangle (at equal distances the first in the index, as the loop in index order kept), draw range, sides, near and far
+(`raycastTerrainHierarchy.test.ts` compares distance and point bit for bit with the full loop over 30,000 random rays on skirted
+grids, three fixture quantized-mesh tiles, a raster DEM grid, a draw range, an exaggeration and after an edit). A geometry gets
+one on its second cast at the same positions and index (`BufferAttribute.version`, so terrain edits rebuild it): a tile met
+once, or edited before every cast, never pays for a build. About 17 bytes a triangle, kept in a `WeakMap` with the geometry.
+
+Medians per cast in Node on the cloud VM (noisy, three runs), every triangle then the hierarchy: 960 triangles 23 to 36 µs and
+3.7 to 5.8 µs, 4,992 triangles 105 to 195 µs and 2.6 to 4.8 µs, a 2,304-triangle fixture tile 40 to 63 µs and 2.0 to 3.4 µs, 120
+triangles 2.8 to 5.5 µs and 1.9 to 2.6 µs (64 and fewer keep the loop). A build: 0.19 to 0.20 ms for 960 triangles, 0.19 to 0.38 ms
+for 2,304, 0.56 to 0.94 ms for 4,992, so four to eight full casts; quickselect median splits made trees as good but took 3 to 4 ms
+for 5k. While dragging the fixture weather map the playground built one or two a cast, for tiles and splits that had just loaded.
+Not measured in a browser with a GPU: SwiftShader shares the VM's cores, and its timings of the same drag varied threefold.
+
 ### Frame cost: where it goes, and what the scene pass leaves behind
 
 Measured on a Mac mini (M4, Chrome, 2880×1800) with the Metal tools: fragment work is nearly the whole frame, vertex work
@@ -3072,9 +3135,14 @@ frame time), none longer than a second, none before the first view loaded or whi
 composite compiles (it then draws twice). A window of 60 frames is judged by the mean past its slowest twentieth: slow over
 1/50 s (two windows in a row, or one over 1/40 s) steps down 1 → 0.85 → 0.7 → 0.6; quick (at most 1.1 times the display's
 refresh, the shortest tenth-fastest interval seen, and not under 1/60 s) for two windows tries one step finer, judged on 30
-frames; a failed try waits 20 windows, then twice as long each time (up to 640). A descent whose lowest step is not 15 %
-quicker than where it started is not the GPU's: it goes back there, and frames as slow do not step down again until three
-windows are clearly quicker. That is how a 30 Hz display or a busy main thread keeps full resolution, after one descent.
+frames; a failed try waits 20 windows, then twice as long each time (up to 640). A scale a try reached is averaged over 5
+windows: past 1.05 times the refresh (or 1/60 s, if longer), about 55 frames per second as each window leaves its slowest
+frames out, it steps back as a failed try, and a step down from it just past the slow line counts as one too; after 20
+windows in a row that are not slow it counts as settled. Before this, on the Mac mini (Earth at Retina), a try of full resolution measured
+18.7 ms and was kept under the 1/50 s slow line, holding 54 frames per second instead of 0.85's 60. A scale reached by a
+descent, or settled, is still judged only by the slow line, so a scene at full resolution at 54 frames per second is never
+compared with 0.85. A descent whose lowest step is not 15 % quicker than where it started is not the GPU's: it goes back
+there, and frames as slow do not step down again until three windows are clearly quicker. That is how a 30 Hz display or a busy main thread keeps full resolution, after one descent.
 Frame times step by the refresh, so a quick window cannot tell how much the GPU has left: the tries are the only way to know.
 
 Not measured yet: the picture at 0.7 and 0.6 (text in imagery, the limb against the sky) and the gain on an Iris Xe or a phone.

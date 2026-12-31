@@ -1,3 +1,4 @@
+import type { Staleness } from './overlay/regionStaleness.js'
 import type { RenderTarget } from 'three'
 import { type Material, Mesh, PlaneGeometry } from 'three'
 import type { NodeMaterial } from 'three/webgpu'
@@ -40,7 +41,7 @@ export interface MapStyleOverlayOptions {
   maximumZoom?: number
   /** Starts the worker. Default: the worker shipped with the library. Pass `null` to process on the main thread. Keep it stable (not an inline arrow in JSX), or the source reloads. */
   createWorker?: (() => Worker) | null
-  /** Unused processed tiles kept for reuse, in bytes. Default: 32 MB. Tiles kept for a ground texture that failed, until its next try, come on top. */
+  /** Unused processed tiles kept for reuse, in bytes. Default: 32 MB. 3D buildings once drawn are kept on the GPU. Tiles kept for a ground texture that failed, until its next try, come on top. */
   retainedTileBytes?: number
   /** Sprite sheet to load: 2 for the `@2x` sheet. Default: 2 on high-density screens (`devicePixelRatio` > 1), else 1. */
   spritePixelRatio?: number
@@ -129,7 +130,8 @@ export interface LoadedBucket {
 
 /** A region load or redraw in flight. An invalidation that reaches it marks it stale: it redraws once more after. */
 export interface RegionWork {
-  stale: boolean
+  /** What changed since it started; null when nothing did. */
+  stale: Staleness | null
 }
 
 export interface Recomposition extends RegionWork {

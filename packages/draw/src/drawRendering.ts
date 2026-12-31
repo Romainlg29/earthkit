@@ -4,7 +4,7 @@ import { Matrix4 } from 'three'
 
 import type { DrawSourceEditing } from './drawSource.js'
 import type { FeatureStore } from './FeatureStore.js'
-import { geometryBounds, padBounds, unionBounds } from './geometry/positions.js'
+import { featureBounds, padBounds, unionBounds } from './geometry/positions.js'
 import type { DrawMode } from './modes/DrawMode.js'
 import { DrapedFeatures } from './render/DrapedFeatures.js'
 import type { LiveOverlay, OverlayContent } from './render/LiveOverlay.js'
@@ -94,7 +94,7 @@ export class DrawRendering {
       }
 
       entries.push({ feature, style })
-      bounds.set(feature.id, geometryBounds(feature.geometry))
+      bounds.set(feature.id, featureBounds(feature))
     }
 
     return { entries, solidEntries, bounds }

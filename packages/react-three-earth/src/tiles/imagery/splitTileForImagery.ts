@@ -17,7 +17,7 @@ import {
   type Texture,
 } from 'three'
 
-import { TileSplitClipper } from './TileSplitClipper.js'
+import { keepsSplitAttribute, TileSplitClipper } from './TileSplitClipper.js'
 
 /** The private keys upstream's `ImageOverlayPlugin` sets on a split tile and its virtual children (module symbols there). */
 export interface SplitKeys {
@@ -36,7 +36,7 @@ export interface SplitHost {
 }
 
 /** The parts of a 3DTilesRenderer tile a split reads and writes. */
-interface SplitTile {
+export interface SplitTile {
   refine: string
   children: object[]
   internal: { virtualChildCount: number }
@@ -47,7 +47,8 @@ interface SplitTile {
 
 type Keyed = Record<symbol, unknown>
 
-const center = new Vector3()
+/** Where `planHolds` reads the split's centre again. */
+const checkedCenter = new Vector3()
 const sphereCenter = new Vector3()
 const scratch = new Vector3()
 const box = new Box3()
@@ -220,23 +221,98 @@ const boundingSphere = (result: Object3D): number[] => {
   return [sphereCenter.x, sphereCenter.y, sphereCenter.z, Math.sqrt(maximumSquaredRadius)]
 }
 
+/** What a split cuts, read off the tile when it is planned: the scene's copy in the tile's frame and the split planes. */
+export interface SplitPlan {
+  clone: Object3D
+  center: Vector3
+  directions: Vector3[]
+  hash: string
+}
+
+/**
+ * Visits each child's clipped copy of the plan's clone, in upstream's permutation order, with its region when it was found
+ * already (off the main thread), else null.
+ */
+export type ForEachClippedChild = (visit: (result: Object3D, region: number[] | null) => void) => void
+
+/** A split planned for a tile. */
+export interface PlannedSplit {
+  host: SplitHost
+  tile: SplitTile
+  keys: SplitKeys
+  plan: SplitPlan
+}
+
 /** One split under way. */
 interface SplitJob {
   host: SplitHost
-  clipper: TileSplitClipper
-  clone: Object3D
   tile: SplitTile
   keys: SplitKeys
   made: SplitMade
 }
 
+/** Whether upstream's `expandVirtualChildren` would split the tile now: a leaf of a replacing tile set, or additive, not split yet. */
+const wouldSplit = (host: SplitHost, tile: SplitTile): boolean => {
+  const { refine } = tile
+  const shouldSplit = (refine === 'REPLACE' && tile.children.length === 0) || refine === 'ADD'
+
+  return host.enableTileSplitting !== false && shouldSplit && tile.internal.virtualChildCount === 0
+}
+
+/**
+ * The planes a split of the tile would cut along now, and the copy it cuts; null when upstream would not split it.
+ *
+ * @internal
+ */
+export const planSplit = (host: SplitHost, scene: Object3D, tile: SplitTile): SplitPlan | null => {
+  if (!wouldSplit(host, tile)) return null
+
+  const clone = scene.clone()
+
+  clone.updateMatrixWorld()
+
+  const center = new Vector3()
+  const { directions, hash } = host._getSplitVectors(clone, tile, center)
+
+  return directions.length === 0 ? null : { clone, center, directions, hash }
+}
+
+/**
+ * Whether a split planned earlier would cut the tile the same way now (the overlays' detail and order may have changed):
+ * then its clipped children are the ones a split now would make.
+ *
+ * @internal
+ */
+export const planHolds = (host: SplitHost, tile: SplitTile, plan: SplitPlan): boolean => {
+  if (!wouldSplit(host, tile)) return false
+
+  const { directions, hash } = host._getSplitVectors(plan.clone, tile, checkedCenter)
+
+  if (hash !== plan.hash || !sameVector(checkedCenter, plan.center) || directions.length !== plan.directions.length) return false
+
+  return directions.every((direction, index) => sameVector(direction, plan.directions[index]!))
+}
+
+/** The same numbers, NaN included (an empty tile's centre): `Vector3.equals` would plan its split again for ever. */
+const sameVector = (first: Vector3, second: Vector3): boolean => Object.is(first.x, second.x) && Object.is(first.y, second.y) && Object.is(first.z, second.z)
+
+/** Clips the plan's clone here, as upstream does: `TileSplitClipper` on the plan's planes, upstream's attributes. */
+const clipHere =
+  (plan: SplitPlan): ForEachClippedChild =>
+  visit => {
+    const clipper = new TileSplitClipper()
+
+    clipper.attributeList = keepsSplitAttribute
+    for (const direction of plan.directions) clipper.addSplitPlane(direction, plan.center)
+
+    clipper.forEachSplitPermutation(() => visit(clipper.clipObject(plan.clone), null))
+  }
+
 /** The tile's virtual children, one per side of every split its meshes reach. */
-const buildChildren = ({ host, clipper, clone, tile, keys, made }: SplitJob): object[] => {
+const buildChildren = ({ host, tile, keys, made }: SplitJob, forEachChild: ForEachClippedChild): object[] => {
   const splitChildren: object[] = []
 
-  clipper.forEachSplitPermutation(() => {
-    const result = clipper.clipObject(clone)
-
+  forEachChild((result, region) => {
     made.results.push(result)
 
     // The parent's transform is multiplied back in when the child is placed.
@@ -248,7 +324,7 @@ const buildChildren = ({ host, clipper, clone, tile, keys, made }: SplitJob): ob
 
     const boundingVolume: { region?: number[]; sphere?: number[] } = {}
 
-    if (tile.boundingVolume.region !== undefined) boundingVolume.region = getMeshesCartographicRange(meshes, host.tiles!.surface).region
+    if (tile.boundingVolume.region !== undefined) boundingVolume.region = region ?? getMeshesCartographicRange(meshes, host.tiles!.surface).region
 
     if (tile.boundingVolume.box !== undefined || tile.boundingVolume.sphere !== undefined) boundingVolume.sphere = boundingSphere(result)
 
@@ -281,35 +357,15 @@ const discard = ({ results, textures }: SplitMade): void => {
 }
 
 /**
- * Splits a tile into virtual children along its imagery's tile boundaries, as upstream's `expandVirtualChildren` does
- * (0.5.4, `src/three/plugins/images/ImageOverlayPlugin.js`), with `TileSplitClipper`: the same children, several times
- * sooner. `keys` from `findSplitKeys`.
+ * Gives the tile the children of a planned split, as upstream's `expandVirtualChildren` does once it has clipped them:
+ * `forEachChild` gives the clipped copies (`clipHere`, or a worker's). A throw part way leaves the tile as it was.
  *
  * @internal
  */
-export const splitTileForImagery = (host: SplitHost, scene: Object3D, tile: SplitTile, keys: SplitKeys): void => {
-  const { refine } = tile
+export const applySplit = ({ host, tile, keys, plan }: PlannedSplit, forEachChild: ForEachClippedChild): void => {
   const keyed = tile as unknown as Keyed
-  // Only leaves of a replacing tile set, and every additive tile, gain from a split; a tile split already is left alone.
-  const shouldSplit = (refine === 'REPLACE' && tile.children.length === 0) || refine === 'ADD'
-  const alreadySplit = tile.internal.virtualChildCount !== 0
 
-  if (host.enableTileSplitting === false || !shouldSplit || alreadySplit) return
-
-  const clone = scene.clone()
-
-  clone.updateMatrixWorld()
-
-  const { directions, hash } = host._getSplitVectors(clone, tile, center)
-
-  if (directions.length === 0) return
-
-  keyed[keys.splitHash] = hash
-
-  const clipper = new TileSplitClipper()
-
-  clipper.attributeList = key => !/^layer_uv_\d+/.test(key)
-  for (const direction of directions) clipper.addSplitPlane(direction, center)
+  keyed[keys.splitHash] = plan.hash
 
   // A texel of the composed imagery is about the tile's size over the resolution: the tile's error stays at least that while
   // split, so traversal keeps choosing its children (upstream #1636). Not for additive tiles, whose real children it would load.
@@ -317,7 +373,7 @@ export const splitTileForImagery = (host: SplitHost, scene: Object3D, tile: Spli
   const geometricError = tile.geometricError
 
   if (raisesError) {
-    const texelError = box.setFromObject(clone).getSize(scratch).length() / host.resolution
+    const texelError = box.setFromObject(plan.clone).getSize(scratch).length() / host.resolution
 
     keyed[keys.originalGeometricError] = tile.geometricError
     tile.geometricError = Math.max(tile.geometricError, texelError)
@@ -327,7 +383,7 @@ export const splitTileForImagery = (host: SplitHost, scene: Object3D, tile: Spli
   let splitChildren: object[]
 
   try {
-    splitChildren = buildChildren({ host, clipper, clone, tile, keys, made })
+    splitChildren = buildChildren({ host, tile, keys, made }, forEachChild)
   } catch (error) {
     // Leaves the tile as it was, so it is drawn whole and may split again.
     delete keyed[keys.splitHash]
@@ -349,8 +405,45 @@ export const splitTileForImagery = (host: SplitHost, scene: Object3D, tile: Spli
   tile.internal.virtualChildCount += splitChildren.length
 }
 
+/**
+ * Splits a tile into virtual children along its imagery's tile boundaries, as upstream's `expandVirtualChildren` does
+ * (0.5.4, `src/three/plugins/images/ImageOverlayPlugin.js`), with `TileSplitClipper`: the same children, several times
+ * sooner. `keys` from `findSplitKeys`.
+ *
+ * @internal
+ */
+export const splitTileForImagery = (host: SplitHost, scene: Object3D, tile: SplitTile, keys: SplitKeys): void => {
+  const plan = planSplit(host, scene, tile)
+
+  if (plan !== null) applySplit({ host, tile, keys, plan }, clipHere(plan))
+}
+
 /** Upstream's private keys on split tiles, found at the first split; null: upstream splits. */
 let splitKeys: SplitKeys | null | undefined
+
+/**
+ * Upstream's private keys on split tiles, found once (`findSplitKeys`); null when this version of upstream splits otherwise.
+ *
+ * @internal
+ */
+export const splitKeysOf = (expandVirtualChildren: (scene: Object3D, tile: object) => Promise<void>): SplitKeys | null => {
+  splitKeys ??= findSplitKeys(expandVirtualChildren)
+
+  return splitKeys
+}
+
+/**
+ * Reports a split that failed: the tile is drawn whole. Upstream's split is `async`, so a failure rejected its promise, and
+ * the frame went on.
+ *
+ * @internal
+ */
+export const reportFailedSplit = (error: unknown): void => {
+  console.error(
+    'ImageOverlayPlugin: a terrain tile could not be split for its imagery, so it is drawn whole at its own detail. This is a bug in @earthkit/globe: please report it with this error.',
+    error,
+  )
+}
 
 /**
  * Splits a tile as upstream's `expandVirtualChildren` (given) would: with `splitTileForImagery` once its private keys are
@@ -364,22 +457,18 @@ export const splitForImagery = (
   tile: object,
   expandVirtualChildren: (scene: Object3D, tile: object) => Promise<void>,
 ): void => {
-  splitKeys ??= findSplitKeys(expandVirtualChildren)
+  const keys = splitKeysOf(expandVirtualChildren)
 
   // Upstream's implementation is `async` but never awaits: it is done when it returns.
-  if (splitKeys === null) {
+  if (keys === null) {
     void expandVirtualChildren.call(host, scene, tile)
 
     return
   }
 
   try {
-    splitTileForImagery(host, scene, tile as SplitTile, splitKeys)
+    splitTileForImagery(host, scene, tile as SplitTile, keys)
   } catch (error) {
-    // Upstream's split is `async`: a failure rejected its promise, and the frame went on.
-    console.error(
-      'ImageOverlayPlugin: a terrain tile could not be split for its imagery, so it is drawn whole at its own detail. This is a bug in @earthkit/globe: please report it with this error.',
-      error,
-    )
+    reportFailedSplit(error)
   }
 }

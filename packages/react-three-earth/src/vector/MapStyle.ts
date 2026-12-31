@@ -17,6 +17,8 @@ import {
   clone,
   cloneDocument,
   cloneSource,
+  readableDocument,
+  readableSource,
   restoreManagedParts,
   sameValue,
   styleDiffCommands,
@@ -25,6 +27,7 @@ import {
 import { loadStyle, protocolName, resolveStyleResource, type ProtocolLoader } from './styleRequests.js'
 import type { StyleFilter, StylePropertyValue, StyleSpecification } from './styleTypes.js'
 import { featureKey, parseFeatureKey, type FeatureIdentifier } from './worker/featureState.js'
+import type { ShapeTable } from './ShapeTable.js'
 import type { GeoJsonFeatureId, GeoJsonSourceDiff } from './worker/geoJsonData.js'
 import { applyStyleCommand, copyStyleDocument, type StyleDocument, type StyleDocumentLayer } from './worker/styleDocument.js'
 import type { FeatureState, GeoJsonSourceQuery, ResourceAnswer, ResourceRequest, StyleCommand } from './worker/types.js'
@@ -161,7 +164,7 @@ export class MapStyle extends EventDispatcher<MapStyleEventMap> {
 
   /** A copy of the style as it is now (null before it has loaded). GeoJSON sources keep their `data` object, not a copy: treat it as immutable. */
   getStyle(): StyleDocument | null {
-    return this.document === null ? null : cloneDocument(this.document)
+    return this.document === null ? null : readableDocument(this.document)
   }
 
   /** The URL the style's relative URLs resolve against (null before it has loaded). */
@@ -189,6 +192,15 @@ export class MapStyle extends EventDispatcher<MapStyleEventMap> {
     return this.document?.sources[sourceId] !== undefined
   }
 
+  /**
+   * What `read` answers for the style as it is, without the copy `getStyle` makes (an edited table's changes are
+   * copied there). `read` must change nothing and keep no part of the document. Null before the style has loaded.
+   * @internal
+   */
+  readDocument<Result>(read: (document: Readonly<StyleDocument>) => Result): Result | null {
+    return this.document === null ? null : read(this.document)
+  }
+
   /** The ids of the layers reading a source, bottom first. */
   getLayerIdsReadingSource(sourceId: string): string[] {
     return this.document?.layers.filter(layer => layer.source === sourceId).map(layer => layer.id) ?? []
@@ -197,7 +209,7 @@ export class MapStyle extends EventDispatcher<MapStyleEventMap> {
   getSource(sourceId: string): object | undefined {
     const source = this.document?.sources[sourceId]
 
-    return source === undefined ? undefined : cloneSource(source as object)
+    return source === undefined ? undefined : readableSource(source as object)
   }
 
   getPaintProperty(layerId: string, name: string): StylePropertyValue | undefined {
@@ -277,11 +289,11 @@ export class MapStyle extends EventDispatcher<MapStyleEventMap> {
   }
 
   /**
-   * Replaces a `geojson` source's data: GeoJSON, or a URL (fetched through `transformRequest` and protocols). The
+   * Replaces a `geojson` source's data: GeoJSON, a `ShapeTable`, or a URL (fetched through `transformRequest` and protocols). The
    * object is kept, not copied: treat it as immutable from then on (pass a new object for the next change). Only
    * the regions where the old or the new data lie are redrawn.
    */
-  setGeoJsonSourceData(sourceId: string, data: GeoJSON | string): void {
+  setGeoJsonSourceData(sourceId: string, data: GeoJSON | string | ShapeTable): void {
     this.command({ command: 'setGeoJSONSourceData', args: [sourceId, data] })
   }
 

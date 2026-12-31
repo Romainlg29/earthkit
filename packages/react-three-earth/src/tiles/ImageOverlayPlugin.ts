@@ -1,31 +1,23 @@
 // Adapted from takram three-geospatial (MIT, (c) 2024 Shota Matsuda), storybook-webgpu at b012ad06.
 // Extends 3DTilesRendererJS's ImageOverlayPlugin (Apache-2.0, (c) NASA-AMMOS and contributors), v0.5.4.
 import { ImageOverlayPlugin as ImageOverlayPluginBase } from '3d-tiles-renderer/three/plugins'
-import {
-  BufferAttribute,
-  InterleavedBuffer,
-  InterleavedBufferAttribute,
-  Mesh,
-  type BufferGeometry,
-  type Color,
-  type Object3D,
-  type Texture,
-  type Vector3,
-} from 'three'
+import { Mesh, type BufferGeometry, type Color, type Object3D, type Texture, type Vector3 } from 'three'
 import type { NodeMaterial, WebGPURenderer } from 'three/webgpu'
 
 import type { DrapedLayerRegistry, RegisteredDrapedLayer } from '../plugins/drapedLayers.js'
 import type { StyleLayerTypeRegistry } from '../plugins/styleLayerTypes.js'
 import type { SymbolEffectRegistry } from '../plugins/symbolEffects.js'
+import { padLayerAttributes, unpackLayerAttributes } from './packedLayerAttributes.js'
 import { DrapedLayerOverlay } from './imagery/DrapedLayerOverlay.js'
 import { FailedTextureRetry, type FailedTextureHost } from './imagery/FailedTextureRetry.js'
 import { GeoreferencedImageOverlay } from './imagery/GeoreferencedImageOverlay.js'
 import { ImageryCompositor } from './imagery/ImageryCompositor.js'
 import { ImageryStatistics } from './imagery/ImageryStatistics.js'
-import { splitForImagery, type SplitHost } from './imagery/splitTileForImagery.js'
+import { ImagerySplitter } from './imagery/ImagerySplitter.js'
+import type { ImageOverlayPluginOptions } from './imageOverlayPluginOptions.js'
+import type { SplitHost } from './imagery/splitTileForImagery.js'
 import { TileSplitQueue } from './imagery/TileSplitQueue.js'
 import { isGpuComposedOverlay } from './imagery/XYZImageryOverlay.js'
-import { setFlatAttributesAside } from './flatPositions.js'
 import { attachTerrainShadings, type TerrainShadingSet } from './terrainMaterialSlots.js'
 import { MAXIMUM_TERRAIN_LAYERS, refreshOverlayShaderLayers, wrapOverlaysNodeMaterial, type OverlayShaderLayers } from './wrapOverlaysNodeMaterial.js'
 
@@ -61,21 +53,7 @@ export interface OverlayParams {
   layerInfo: { value: Array<ImageOverlay | null> }
 }
 
-/**
- * Options of `ImageOverlayPlugin`: its overlays, tile texture size and composition budget.
- */
-export interface ImageOverlayPluginOptions {
-  /** Overlays to start with. More can be added with `addOverlay`. Default: none. */
-  overlays?: object[]
-  /** Size of each terrain tile's composed overlay texture, in pixels. Default: 256. */
-  resolutionPixels?: number
-  /** Split terrain tiles along imagery tile boundaries when imagery has more detail. Default: true. */
-  enableTileSplitting?: boolean
-  /** Main-thread time GPU composition may spend per frame, in milliseconds. Default: 2. */
-  compositionBudgetMilliseconds?: number
-  /** The terrain's shadings (plugins), handed to every tile material it wraps, split tiles' clones included. Default: none. */
-  shadings?: TerrainShadingSet | null
-}
+export type { ImageOverlayPluginOptions } from './imageOverlayPluginOptions.js'
 
 /** Upstream private methods this class wraps (pinned to 3d-tiles-renderer 0.5.x). */
 interface UpstreamInternals {
@@ -175,11 +153,19 @@ export class ImageOverlayPlugin extends ImageOverlayPluginBase implements Overla
    */
   onShaderLayersWanted: ((layerCount: number) => boolean) | null = null
 
-  constructor({ compositionBudgetMilliseconds, resolutionPixels, overlays = [], enableTileSplitting, shadings = null }: ImageOverlayPluginOptions = {}) {
-    const options = { resolution: resolutionPixels, enableTileSplitting, overlays: [], renderer: null as never }
+  constructor(options: ImageOverlayPluginOptions = {}) {
+    const { compositionBudgetMilliseconds, resolutionPixels, overlays = [], enableTileSplitting, shadings = null } = options
 
-    super(options as ConstructorParameters<typeof ImageOverlayPluginBase>[0])
+    super({ resolution: resolutionPixels, enableTileSplitting, overlays: [], renderer: null as never } as ConstructorParameters<
+      typeof ImageOverlayPluginBase
+    >[0])
     this.shadings = shadings
+    this.splitter = new ImagerySplitter({
+      measure: work => this.statistics.measure('tileSplittingMilliseconds', work),
+      onSettled: () => this.splitSettled(),
+      expandVirtualChildren: upstream.expandVirtualChildren,
+      createWorker: options.createTileSplitWorker,
+    })
     this.compositor = new ImageryCompositor({ budgetMilliseconds: compositionBudgetMilliseconds })
     this.compositor.onQueued = () => this.requestUpdate()
     // Added here, not by the base constructor, so they get the compositor.
@@ -382,6 +368,7 @@ export class ImageOverlayPlugin extends ImageOverlayPluginBase implements Overla
 
     this.drapedLayerOverlays.clear()
     this.compositor.dispose()
+    this.splitter.dispose()
   }
 
   _wrapMaterials(scene: Object3D): void {
@@ -493,28 +480,35 @@ export class ImageOverlayPlugin extends ImageOverlayPluginBase implements Overla
     return this.statistics.measure('layerSetupMilliseconds', () => upstream._initTileSceneOverlayInfo.call(this, scene, tile, overlay))
   }
 
-  /** The tiles to split, once `deferSplits` was called. */
-  protected readonly splits = new TileSplitQueue((scene, tile) => {
-    this.statistics.measure('tileSplittingMilliseconds', () => {
-      const putBack = setFlatAttributesAside(scene)
+  /** Splits tiles for their imagery: in a worker once `deferSplits` was called. */
+  protected readonly splitter: ImagerySplitter
 
-      splitForImagery(this as unknown as SplitHost, scene, tile, upstream.expandVirtualChildren)
-      putBack()
-    })
-  })
+  /** The tiles to split, once `deferSplits` was called. */
+  protected readonly splits = new TileSplitQueue(
+    (scene, tile, deferred) => this.splitter.split(this as unknown as SplitHost, scene, tile, deferred),
+    undefined,
+    () => this.splitter.canStart,
+  )
+
+  /** A split the worker made landed: the next may start, and the tiles are selected again. */
+  protected splitSettled(): void {
+    this.splits.run()
+    this.requestUpdate()
+  }
 
   /** Splits tiles over the frames from now on: the first view has loaded, and the camera may be moving. */
   deferSplits(): void {
     this.splits.defer()
   }
 
-  /** How many loaded tiles still wait to be split for their imagery's detail (`deferSplits`). */
+  /** How many loaded tiles still wait to be split for their imagery's detail (`deferSplits`), or are being split in the worker. */
   get splitsPending(): number {
-    return this.splits.size
+    return this.splits.size + this.splitter.pendingCount
   }
 
   disposeTile(tile: object): void {
     this.splits.remove(tile)
+    this.splitter.cancel(tile)
     upstream.disposeTile.call(this, tile)
   }
 
@@ -523,113 +517,4 @@ export class ImageOverlayPlugin extends ImageOverlayPluginBase implements Overla
 
     return Promise.resolve()
   }
-}
-
-/** The layer UVs of a geometry packed into one vertex buffer, and the attributes each slot was copied from. */
-interface PackedLayers {
-  buffer: InterleavedBuffer
-  /** Per slot: the attribute it holds (upstream's), or null for an empty slot (zeros). */
-  sources: Array<BufferAttribute | null>
-}
-
-const packedLayers = new WeakMap<BufferGeometry, PackedLayers>()
-
-/** Whether the attribute is a slot of the geometry's packed layer UVs. */
-const isPackedView = (attribute: unknown, packed: PackedLayers | undefined): boolean => {
-  return packed !== undefined && attribute instanceof InterleavedBufferAttribute && attribute.data === packed.buffer
-}
-
-/**
- * Gives a tile geometry the layer UVs its shader reads past its own layers (empty slots, skipped in the shader): a tile
- * with fewer layers than the shared count would otherwise build a shader of its own, without them.
- *
- * The layer UVs share one vertex buffer (an interleaved one), whatever the layer count: WebGPU draws with 8 vertex buffers
- * at most and the terrain's own attributes take 4 (`flatPositions.ts` packs three in one), so one buffer per layer would
- * leave room for 4 layers only (the draw fails with a fifth). Repacks only when a slot's attribute changed.
- *
- * @internal
- */
-export const padLayerAttributes = (geometry: BufferGeometry, layerCount: number): void => {
-  if (layerCount === 0) return
-
-  const packed = packedLayers.get(geometry)
-  const sources: Array<BufferAttribute | null> = []
-  let changed = packed === undefined || packed.sources.length !== layerCount
-
-  for (let index = 0; index < layerCount; index++) {
-    const attribute = geometry.getAttribute(`layer_uv_${index}`)
-    const source = isPackedView(attribute, packed) ? (packed!.sources[index] ?? null) : attribute instanceof BufferAttribute ? attribute : null
-
-    if (!changed && packed!.sources[index] !== source) changed = true
-
-    sources.push(source)
-  }
-
-  if (!changed) return void setPackedViews(geometry, packed!, layerCount)
-
-  const stride = layerCount * 3
-  const array = packLayerSources(sources, geometry.getAttribute('position')?.count ?? 0, stride)
-  const next: PackedLayers = { buffer: new InterleavedBuffer(array, stride), sources }
-
-  packedLayers.set(geometry, next)
-  setPackedViews(geometry, next, layerCount)
-  geometry.dispose()
-}
-
-/** The layer UVs of every slot side by side, `stride` floats per vertex; an empty slot's stay zero. */
-const packLayerSources = (sources: Array<BufferAttribute | null>, vertexCount: number, stride: number): Float32Array => {
-  const array = new Float32Array(vertexCount * stride)
-
-  for (let index = 0; index < sources.length; index++) {
-    const source = sources[index]
-
-    if (source === null || source === undefined) continue
-
-    const values = source.array
-    const offset = index * 3
-    const count = Math.min(vertexCount, source.count)
-
-    for (let vertex = 0; vertex < count; vertex++) {
-      const from = vertex * 3
-      const to = vertex * stride + offset
-
-      array[to] = values[from]!
-      array[to + 1] = values[from + 1]!
-      array[to + 2] = values[from + 2]!
-    }
-  }
-
-  return array
-}
-
-const setPackedViews = (geometry: BufferGeometry, packed: PackedLayers, layerCount: number): void => {
-  for (let index = 0; index < layerCount; index++) {
-    const name = `layer_uv_${index}`
-    const current = geometry.getAttribute(name)
-
-    if (current instanceof InterleavedBufferAttribute && current.data === packed.buffer && current.offset === index * 3) continue
-
-    geometry.setAttribute(name, new InterleavedBufferAttribute(packed.buffer, 3, index * 3))
-  }
-}
-
-/**
- * Puts back the attributes the packed layer UVs were copied from (`padLayerAttributes`), so upstream finds its own and
- * leaves the geometry's buffers alone; the next `padLayerAttributes` packs again, copying only if a slot changed.
- *
- * @internal
- */
-export const unpackLayerAttributes = (geometry: BufferGeometry): void => {
-  const packed = packedLayers.get(geometry)
-
-  if (packed === undefined) return
-
-  packed.sources.forEach((source, index) => {
-    const name = `layer_uv_${index}`
-
-    if (!isPackedView(geometry.getAttribute(name), packed)) return
-
-    if (source === null) geometry.deleteAttribute(name)
-    else geometry.attributes[name] = source
-  })
 }

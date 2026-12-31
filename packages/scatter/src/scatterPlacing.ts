@@ -270,13 +270,13 @@ export abstract class ScatterPlacing extends ScatterState {
   protected writeFootprints(state: TileScatter, gapMeters: number, target: Float32Array, offset: number): number {
     const excess = state.exaggeration - 1
 
-    for (const { levels, lifts, ranks, instances, matrices } of state.meshes!) {
+    for (const { levels, lifts, ranks, instances, axes, axesStride } of state.meshes!) {
       const variant = this.levels.findIndex(each => each[0] === levels[0]!.level)
       const radius = this.footprintRadii[Math.max(0, variant)]!
 
       for (let index = 0; index < ranks.length; index++) {
         // Its scale in mesh units: the length of its matrix's first axis.
-        const scale = Math.hypot(matrices[index * 16]!, matrices[index * 16 + 1]!, matrices[index * 16 + 2]!)
+        const scale = Math.hypot(axes[index * axesStride]!, axes[index * axesStride + 1]!, axes[index * axesStride + 2]!)
 
         target[offset] = instances[index * 4]! - lifts[index * 3]! * excess
         target[offset + 1] = instances[index * 4 + 1]! - lifts[index * 3 + 1]! * excess

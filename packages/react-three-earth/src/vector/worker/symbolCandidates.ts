@@ -7,7 +7,8 @@ import type { AcceptedFeature, StyleState } from './styleState.js'
 import type { Point } from './ShapeBuilder.js'
 import type { CompiledStyleLayer, StyleEvaluation, StyleFeature } from './styleLayers.js'
 import { scaleGeometry } from './tileGeometry.js'
-import type { VectorTileFeatureLike, VectorTileLike } from './tileProviders.js'
+import { shareFeatures, sourceLayerOf } from './sharedFeatures.js'
+import type { VectorTileFeatureLike, VectorTileLayerLike, VectorTileLike } from './tileProviders.js'
 import { TILE_EXTENT, type FeatureState, type TileRequest } from './types.js'
 
 /** A feature of a symbol layer whose label a tile may place. */
@@ -143,6 +144,8 @@ export const loadCandidateGlyphs = async (glyphs: GlyphProvider, symbols: readon
 interface SymbolTile {
   tile: VectorTileLike
   request: TileRequest
+  /** `shareFeatures` of the label layers. */
+  shared: Map<VectorTileLayerLike, VectorTileLayerLike>
 }
 
 /** A tile's screen label candidates, and the features whose state change processes the tile again. */
@@ -157,14 +160,15 @@ const isScreenSymbolLayerOf = (layer: CompiledStyleLayer, sourceId: string, zoom
 }
 
 /** Adds the candidates of one screen symbol layer to `found`. */
-const addLayerCandidates = (style: StyleState, layer: CompiledStyleLayer, { tile, request }: SymbolTile, found: ScreenSymbols): void => {
+const addLayerCandidates = (style: StyleState, layer: CompiledStyleLayer, { tile, request, shared }: SymbolTile, found: ScreenSymbols): void => {
   const { sourceId, zoom } = request
   const { symbols, rebuildKeys } = found
   const layerName = style.layerNameOf(layer)
-  const sourceLayer = layerName === undefined ? undefined : tile.layers[layerName]
+  const tileLayer = sourceLayerOf(style, tile, layer)
 
-  if (sourceLayer === undefined) return
+  if (tileLayer === undefined) return
 
+  const sourceLayer = shared.get(tileLayer) ?? tileLayer
   const factor = TILE_EXTENT / sourceLayer.extent
   const featureSource = style.featureSource(sourceId, layer, layerName)
 
@@ -194,11 +198,10 @@ const addLayerCandidates = (style: StyleState, layer: CompiledStyleLayer, { tile
 /** The label candidates of a tile's labels that face the viewer, and the features whose state change processes it again. */
 export const collectScreenSymbols = (style: StyleState, tile: VectorTileLike, request: TileRequest): ScreenSymbols => {
   const found: ScreenSymbols = { symbols: [], rebuildKeys: new Set() }
-  const symbolTile: SymbolTile = { tile, request }
+  const layers = style.layers.filter(layer => isScreenSymbolLayerOf(layer, request.sourceId, request.zoom))
+  const symbolTile: SymbolTile = { tile, request, shared: shareFeatures(style, tile, layers) }
 
-  for (const layer of style.layers) {
-    if (isScreenSymbolLayerOf(layer, request.sourceId, request.zoom)) addLayerCandidates(style, layer, symbolTile, found)
-  }
+  for (const layer of layers) addLayerCandidates(style, layer, symbolTile, found)
 
   return found
 }

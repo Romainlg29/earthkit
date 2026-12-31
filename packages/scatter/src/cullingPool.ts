@@ -1,10 +1,18 @@
 import { BufferGeometry, type Matrix4 } from 'three'
 import { uniform } from 'three/tsl'
-import { IndirectStorageBufferAttribute, StorageBufferAttribute, StorageInstancedBufferAttribute, type ComputeNode, type Node } from 'three/webgpu'
+import {
+  IndirectStorageBufferAttribute,
+  StorageBufferAttribute,
+  type ComputeNode,
+  type Node,
+  type StorageInstancedBufferAttribute,
+  type WebGPURenderer,
+} from 'three/webgpu'
 
 import { buildCullingKernels, type BoundStorage } from './cullingKernels.js'
 import {
   ARGUMENTS_STRIDE,
+  AXES_STRIDE,
   CHUNK_SIZE,
   MAXIMUM_WORKGROUPS_PER_ROW,
   RangeAllocator,
@@ -13,6 +21,7 @@ import {
   type CullingSource,
   type CullingUniforms,
 } from './cullingShared.js'
+import { gpuOnlyAttribute } from './gpuOnlyAttribute.js'
 
 /** Internal: a level of detail's geometry for `CullingPool.createGeometry`. */
 export interface CullingLevelGeometry {
@@ -38,10 +47,17 @@ export class CullingHandle {
   constructor(
     readonly pool: CullingPool,
     readonly count: number,
-    readonly source: CullingSource,
     /** Called when the pool's buffers were replaced: the tile's meshes take the new ones. */
-    readonly rebind: () => void,
+    readonly rebind: (handle: CullingHandle) => void,
   ) {}
+}
+
+/** Internal: what every pool of a scatter's culling shares. */
+export interface CullingPoolContext {
+  readonly renderer: WebGPURenderer
+  readonly uniforms: CullingUniforms
+  readonly planes: readonly Node<'vec4'>[]
+  readonly names: CullingAttributeNames
 }
 
 type FloatStorage = StorageBufferAttribute | StorageInstancedBufferAttribute
@@ -58,23 +74,23 @@ export class CullingPool {
   protected readonly slots = new RangeAllocator()
   protected readonly handles = new Set<CullingHandle>()
 
-  // Sources: the tiles' objects as placed (read by the culling only).
+  // Sources: the tiles' objects as placed, their only copy on the CPU (read by the culling, and by queries).
   protected sourceInstances!: StorageBufferAttribute
-  protected sourceMatrices!: StorageBufferAttribute
+  /** Flat, `AXES_STRIDE` floats per object. */
+  protected sourceAxes!: StorageBufferAttribute
   protected sourceAttributes: StorageBufferAttribute | null = null
   protected sourceGrounds: StorageBufferAttribute | null = null
   protected sourceGroundOffsets: StorageBufferAttribute | null = null
-  // Destinations: the objects drawn, packed per tile from its range's start (bound to the tiles' meshes).
+  // Destinations: the objects drawn, packed per tile from its range's start (bound to the tiles' meshes), on the GPU alone.
   instances!: StorageInstancedBufferAttribute
   matrices!: StorageInstancedBufferAttribute
   attributes: StorageInstancedBufferAttribute[] = []
-  up: StorageInstancedBufferAttribute | null = null
-  forward: StorageInstancedBufferAttribute | null = null
-  right: StorageInstancedBufferAttribute | null = null
+  /** An impostor's axes, packed: see `packedAxes.ts`. */
+  axes: StorageInstancedBufferAttribute | null = null
   grounds: StorageInstancedBufferAttribute | null = null
   groundOffsets: StorageInstancedBufferAttribute | null = null
   /** Per source object: its distance bucket once tested, then where it was packed this frame (`NO_SLOT`: culled). */
-  protected objectSlots!: StorageBufferAttribute
+  protected objectSlots!: StorageInstancedBufferAttribute
   /** Per tile slot: its objects counted per distance bucket, then each bucket's next free place (`2 × buckets`). */
   protected counters!: StorageBufferAttribute
   /** Per tile slot: its range's start. */
@@ -115,10 +131,9 @@ export class CullingPool {
 
   constructor(
     readonly layout: CullingLayout,
-    uniforms: CullingUniforms,
-    planes: readonly Node<'vec4'>[],
-    protected readonly names: CullingAttributeNames,
+    protected readonly context: CullingPoolContext,
   ) {
+    const { uniforms, planes } = context
     const meshLevels = layout.levels.length - (layout.shadow ? 1 : 0)
 
     this.buckets = 2 * meshLevels - 1
@@ -150,15 +165,15 @@ export class CullingPool {
     for (const kernel of this.extraKernels) kernel.dispatchSize = this.chunkDispatch
   }
 
-  /** Puts a tile's objects in the pool. */
-  add(count: number, source: CullingSource, rebind: () => void): CullingHandle {
-    const handle = new CullingHandle(this, count, source, rebind)
+  /** Copies a tile's objects into the pool. */
+  add(count: number, source: CullingSource, rebind: (handle: CullingHandle) => void): CullingHandle {
+    const handle = new CullingHandle(this, count, rebind)
     let start = this.objects.allocate(count)
     let slot = this.slots.allocate(1)
     const grows = start < 0 || slot < 0
 
     if (start < 0) {
-      this.allocateObjects(Math.max(this.objects.capacity * 2, this.objects.used() + count))
+      this.allocateObjects(Math.max(Math.ceil(this.objects.capacity * 1.5), this.objects.used() + count))
       start = this.objects.allocate(count)
     }
 
@@ -170,9 +185,9 @@ export class CullingPool {
     handle.start = start
     handle.slot = slot
     this.handles.add(handle)
-    this.writeSource(handle)
+    this.writeSource(handle, source)
     this.writeArguments(handle)
-    if (grows) for (const each of this.handles) if (each !== handle) each.rebind()
+    if (grows) for (const each of this.handles) if (each !== handle) each.rebind(each)
 
     return handle
   }
@@ -184,9 +199,19 @@ export class CullingPool {
     this.slots.release(handle.slot, 1)
   }
 
-  /** Uploads a tile's objects again (moved by the exaggeration). */
-  update(handle: CullingHandle): void {
-    if (this.handles.has(handle)) this.writeSource(handle)
+  /** A tile's origins and ranks in the pool (4 per object): a view, replaced when the pool grows. */
+  instancesOf({ start, count }: CullingHandle): Float32Array {
+    return (this.sourceInstances.array as Float32Array).subarray(start * 4, (start + count) * 4)
+  }
+
+  /** A tile's axes in the pool (`AXES_STRIDE` per object): a view, replaced when the pool grows. */
+  axesOf({ start, count }: CullingHandle): Float32Array {
+    return (this.sourceAxes.array as Float32Array).subarray(start * AXES_STRIDE, (start + count) * AXES_STRIDE)
+  }
+
+  /** Uploads a tile's origins again, written through `instancesOf` (moved by the exaggeration). */
+  updateInstances(handle: CullingHandle): void {
+    if (this.handles.has(handle)) this.upload(this.sourceInstances, handle, 4)
   }
 
   /** The byte offset of a tile's level's draw arguments. */
@@ -331,17 +356,13 @@ export class CullingPool {
     geometry.setIndex(levelGeometry.index)
     for (const [name, value] of Object.entries(levelGeometry.attributes)) geometry.setAttribute(name, value)
 
-    geometry.setAttribute(this.names.instance, this.instances)
+    geometry.setAttribute(this.context.names.instance, this.instances)
     this.layout.attributeNames.forEach((name, index) => geometry.setAttribute(name, this.attributes[index]!))
-    if (impostor && this.up !== null) {
-      geometry.setAttribute(this.names.up, this.up)
-      geometry.setAttribute(this.names.forward, this.forward!)
-      geometry.setAttribute(this.names.right, this.right!)
-    }
+    if (impostor && this.axes !== null) geometry.setAttribute(this.context.names.axes, this.axes)
 
     if (shadow && this.grounds !== null) {
-      geometry.setAttribute(this.names.ground, this.grounds)
-      geometry.setAttribute(this.names.groundOffset, this.groundOffsets!)
+      geometry.setAttribute(this.context.names.ground, this.grounds)
+      geometry.setAttribute(this.context.names.groundOffset, this.groundOffsets!)
     }
 
     geometry.setIndirect(this.drawArguments, this.argumentsOffset(handle, levelIndex))
@@ -369,16 +390,14 @@ export class CullingPool {
   protected ownBuffers(): (FloatStorage | null)[] {
     return [
       this.sourceInstances,
-      this.sourceMatrices,
+      this.sourceAxes,
       this.sourceAttributes,
       this.sourceGrounds,
       this.sourceGroundOffsets,
       this.instances,
       this.matrices,
       ...this.attributes,
-      this.up,
-      this.forward,
-      this.right,
+      this.axes,
       this.grounds,
       this.groundOffsets,
       this.objectSlots,
@@ -399,23 +418,20 @@ export class CullingPool {
     }
 
     this.sourceInstances = copy(this.sourceInstances, 4)
-    this.sourceMatrices = copy(this.sourceMatrices, 16)
     // Flat (item size 1, read at object × count + index): three pads a storage attribute of item size 3 to 4.
+    this.sourceAxes = copy(this.sourceAxes, AXES_STRIDE, 1)
     this.sourceAttributes = attributeCount > 0 ? copy(this.sourceAttributes, attributeCount, 1) : null
     this.sourceGrounds = shadow ? copy(this.sourceGrounds, 4) : null
     this.sourceGroundOffsets = shadow ? copy(this.sourceGroundOffsets, 4) : null
-    const destination = (itemSize: number): StorageInstancedBufferAttribute =>
-      new StorageInstancedBufferAttribute(new Float32Array(capacity * itemSize), itemSize)
+    const destination = (itemSize: number): StorageInstancedBufferAttribute => gpuOnlyAttribute(this.context.renderer, capacity, itemSize)
 
     this.instances = destination(4)
     this.matrices = destination(16)
     this.attributes = attributeNames.map(() => destination(1))
-    this.up = impostor ? destination(4) : null
-    this.forward = impostor ? destination(4) : null
-    this.right = impostor ? destination(4) : null
+    this.axes = impostor ? gpuOnlyAttribute(this.context.renderer, capacity, 4, Uint32Array) : null
     this.grounds = shadow ? destination(4) : null
     this.groundOffsets = shadow ? destination(4) : null
-    this.objectSlots = new StorageBufferAttribute(new Uint32Array(capacity), 1)
+    this.objectSlots = gpuOnlyAttribute(this.context.renderer, capacity, 1, Uint32Array)
     for (const attribute of previous) attribute?.dispose()
 
     this.objects.grow(capacity)
@@ -455,21 +471,36 @@ export class CullingPool {
   }
 
   /** Writes a tile's objects into its range of the sources, to be uploaded. */
-  protected writeSource(handle: CullingHandle): void {
-    const { start, count, source } = handle
+  protected writeSource(handle: CullingHandle, source: CullingSource): void {
+    const { start, count } = handle
     const write = (attribute: StorageBufferAttribute | null, values: Float32Array | null, itemSize: number): void => {
       if (attribute === null || values === null) return
 
       ;(attribute.array as Float32Array).set(values.subarray(0, count * itemSize), start * itemSize)
-      attribute.addUpdateRange(start * itemSize, count * itemSize)
-      attribute.needsUpdate = true
+      this.upload(attribute, handle, itemSize)
+    }
+    const { matrices } = source
+    const axes = this.sourceAxes.array as Float32Array
+
+    for (let index = 0; index < count; index++) {
+      for (let value = 0; value < AXES_STRIDE; value++) {
+        // Past each column's fourth number, a zero.
+        axes[(start + index) * AXES_STRIDE + value] = matrices[index * 16 + value + Math.floor(value / 3)]!
+      }
     }
 
+    this.upload(this.sourceAxes, handle, AXES_STRIDE)
+
     write(this.sourceInstances, source.instances, 4)
-    write(this.sourceMatrices, source.matrices, 16)
     write(this.sourceAttributes, source.attributes, this.layout.attributeNames.length)
     write(this.sourceGrounds, source.grounds, 4)
     write(this.sourceGroundOffsets, source.groundOffsets, 4)
+  }
+
+  /** Marks a tile's range of a source to be uploaded. */
+  protected upload(attribute: StorageBufferAttribute, { start, count }: CullingHandle, itemSize: number): void {
+    attribute.addUpdateRange(start * itemSize, count * itemSize)
+    attribute.needsUpdate = true
   }
 
   /** Writes a tile's draw arguments: each level's count of indices (or vertices), and its range's start. */

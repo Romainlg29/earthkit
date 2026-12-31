@@ -2,9 +2,10 @@ import { compileInBackground, enableBackgroundCompilation, onBackgroundCompilati
 import { terrainElevationMeters, terrainWaterLevelMeters, terrainWaterMask } from '@earthkit/globe/nodes'
 import { type Terrain, type TerrainTilesDrawing } from '@earthkit/globe'
 import { Color, FloatType, Matrix4, OrthographicCamera, RenderTarget, RGBAFormat, Vector2, type Object3D } from 'three'
-import { float, instancedArray, ivec2, max, select, smoothstep, storageTexture, texture, uniform, vec4 } from 'three/tsl'
+import { float, ivec2, max, select, smoothstep, storageTexture, texture, uniform, vec4 } from 'three/tsl'
 import { MeshBasicNodeMaterial, NoBlending, type StorageTexture, type ComputeNode, type Node, type StorageBufferNode, type WebGPURenderer } from 'three/webgpu'
 
+import { gpuArray } from './gpuArray.js'
 import { ComputeCompilation } from './computeCompilation.js'
 import {
   createDepthCacheKernels,
@@ -147,7 +148,7 @@ export class WaveDepthCache {
     this.shore = createWrappingTexture(size, 'WaveDepthCacheShore')
     // Half floats: depths to a few metres at most (bathymetry is rarely finer than 100 m), and filterable.
     this.seafloor = createWrappingTexture(size, 'WaveDepthCacheBathymetry')
-    this.tiles = instancedArray(size * size, 'vec4')
+    this.tiles = gpuArray(size * size, 'vec4')
     this.camera.matrixAutoUpdate = false
     this.camera.matrixWorldAutoUpdate = false
     this.material.name = 'WaveDepthCache'
@@ -164,9 +165,9 @@ export class WaveDepthCache {
     this.seafloorSampler = texture(this.seafloor)
     this.sampler = texture(this.ground)
     this.shoreSampler = texture(this.shore)
-    this.seeds = [instancedArray(size * size, 'uint'), instancedArray(size * size, 'uint')]
-    this.shoreBuffers = [instancedArray(size * size, 'vec4'), instancedArray(size * size, 'vec4')]
-    this.shoreLevels = [instancedArray(size * size, 'float'), instancedArray(size * size, 'float')]
+    this.seeds = [gpuArray(size * size, 'uint'), gpuArray(size * size, 'uint')]
+    this.shoreBuffers = [gpuArray(size * size, 'vec4'), gpuArray(size * size, 'vec4')]
+    this.shoreLevels = [gpuArray(size * size, 'float'), gpuArray(size * size, 'float')]
     this.kernels = this.createKernels(size)
     this.copyTiles = this.createCopyKernel(size, (column, row, texel) => {
       this.tiles.element(row.mul(size).add(column)).assign(texel)

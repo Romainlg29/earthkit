@@ -1,3 +1,6 @@
+import { mapCommandGeoJsonData, mapStyleGeoJsonData } from './featureTransfer.js'
+import { dataIdentity, EditedTable } from './shapes/editedTable.js'
+import { ShapeTable } from './ShapeTable.js'
 import { APPLICABLE_COMMANDS, applyStyleCommand, copyStyleDocument, IGNORED_COMMANDS, type StyleDocument } from './worker/styleDocument.js'
 import type { ManagedStyleLayer, ManagedStyleSource } from './mapStyleTypes.js'
 import type { StyleCommand } from './worker/types.js'
@@ -8,11 +11,33 @@ export const clone = <Value>(value: Value): Value => {
   return value === undefined ? value : (JSON.parse(JSON.stringify(value)) as Value)
 }
 
-/** A copy of a source object, keeping its GeoJSON `data` by reference (it can be large, and is treated as immutable). */
+/**
+ * A copy of a source object, keeping its GeoJSON `data` by reference (it can be large, and is treated as immutable).
+ * An edited table changes in place, so the copy takes its own changes.
+ */
 export const cloneSource = (source: object): object => {
   const { data, ...rest } = source as { data?: unknown }
 
-  return data === undefined ? clone(rest) : { ...clone(rest), data }
+  if (data === undefined) return clone(rest)
+
+  return { ...clone(rest), data: data instanceof EditedTable ? data.fork() : data }
+}
+
+/** A copy of a source as the app reads it: an edited table is GeoJSON, built only if `data` is read. */
+export const readableSource = (source: object): object => {
+  const copy = cloneSource(source) as { data?: unknown }
+  const { data } = copy
+
+  if (data instanceof EditedTable) Object.defineProperty(copy, 'data', { get: () => data.toGeoJson(), enumerable: true, configurable: true })
+
+  return copy
+}
+
+/** `cloneDocument` with every source readable by the app. */
+export const readableDocument = (document: StyleDocument): StyleDocument => {
+  const sources = Object.fromEntries(Object.entries(document.sources).map(([sourceId, source]) => [sourceId, readableSource(source as object)]))
+
+  return { ...clone({ ...document, sources: {} }), sources } as StyleDocument
 }
 
 /**
@@ -32,6 +57,40 @@ export const sameValue = (left: unknown, right: unknown): boolean => {
 /** Root properties MapLibre's style diff sets with commands the renderer skips (`IGNORED_COMMANDS`). */
 const ROOT_PROPERTIES = ['center', 'centerAltitude', 'zoom', 'bearing', 'pitch', 'roll', 'transition', 'light', 'terrain', 'sky', 'projection'] as const
 
+/** Stands each table in a style, edited or not, for a token of its identity, and puts it back in the commands. */
+class TableTokens {
+  protected readonly tokens = new Map<unknown, number>()
+  protected readonly tables: unknown[] = []
+
+  hide(document: StyleDocument): unknown {
+    return mapStyleGeoJsonData(document, data => {
+      const identity = dataIdentity(data)
+
+      // Plain GeoJSON is compared deeply, unless it is what an edited table of the other document read as
+      if (!(data instanceof ShapeTable) && !(data instanceof EditedTable) && !this.tokens.has(identity)) return data
+
+      let token = this.tokens.get(identity)
+
+      if (token === undefined) {
+        token = this.tables.push(data) - 1
+        this.tokens.set(identity, token)
+      }
+
+      return { [TABLE_TOKEN]: token }
+    })
+  }
+
+  restore(commands: StyleCommand[]): StyleCommand[] {
+    return mapCommandGeoJsonData(commands, data => {
+      const token = (data as { [TABLE_TOKEN]?: number } | null)?.[TABLE_TOKEN]
+
+      return token === undefined ? data : this.tables[token]
+    })
+  }
+}
+
+const TABLE_TOKEN = '__earthkitShapeTableIdentity__'
+
 /**
  * The commands that turn `current` into `target` (MapLibre's `diffStyles`), or null when one of them cannot be applied
  * and the style has to be reloaded instead.
@@ -41,12 +100,14 @@ export const styleDiffCommands = (
   target: StyleDocument,
   diffStyles: (before: never, after: never) => unknown[],
 ): StyleCommand[] | null => {
-  const all = diffStyles(current as never, target as never) as Array<{ command: string; args: unknown[] }>
+  // MapLibre's diff compares deeply, every element of a table's arrays: tables are compared by identity instead.
+  const tables = new TableTokens()
+  const all = diffStyles(tables.hide(current) as never, tables.hide(target) as never) as Array<{ command: string; args: unknown[] }>
   const relevant = all.filter(command => !IGNORED_COMMANDS.has(command.command))
 
   if (!relevant.every(command => APPLICABLE_COMMANDS.has(command.command))) return null
 
-  const commands = relevant as StyleCommand[]
+  const commands = tables.restore(relevant as StyleCommand[])
   // Applied to a copy first: if one does not apply, reload instead of stopping halfway.
   const scratch = copyStyleDocument(current)
 

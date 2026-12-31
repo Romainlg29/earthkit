@@ -8,6 +8,7 @@ import type { GeoJSON } from 'geojson'
 import type { StyleFilter, StylePropertyValue } from '../styleTypes.js'
 
 import type { WorkerLayerTypeDescriptor } from '../../plugins/styleLayerTypes.js'
+import type { ShapeTable } from '../ShapeTable.js'
 import type { GeoJsonFeatureId, GeoJsonSourceDiff } from './geoJsonData.js'
 import type { MercatorRectangle } from './rectangles.js'
 // The cycle with these two modules is only used when a function runs, never while the modules load
@@ -100,7 +101,7 @@ export type StyleCommand =
   | { command: 'addSource'; args: [sourceId: string, source: object] }
   | { command: 'removeSource'; args: [sourceId: string] }
   /** Replaces a `geojson` source's data: GeoJSON, or a URL. The style specification's `diff` emits it. */
-  | { command: 'setGeoJSONSourceData'; args: [sourceId: string, data: GeoJSON | string] }
+  | { command: 'setGeoJSONSourceData'; args: [sourceId: string, data: GeoJSON | string | ShapeTable] }
   /** Changes a `geojson` source's features by id (MapLibre's `updateData`); runtime-only. */
   | { command: 'updateGeoJSONSourceData'; args: [sourceId: string, diff: GeoJsonSourceDiff] }
   /**
@@ -238,6 +239,8 @@ export interface MapStyleSummary {
   missingBackgroundImages: string[]
   /** Image ids the style's sprites provide (`sprite-id:name` for sprites other than `default`). */
   spriteImageIds: string[]
+  /** Sources whose labels are drawn into the ground (`symbols: 'draped'`): they reach into neighbouring tiles. Default: none. */
+  drapedLabelSources?: string[]
   /** Custom layer types (plugins) that drawn layers use. */
   customLayerTypes: string[]
   /** Layers whose type is neither MapLibre's nor provided by an installed plugin, as [layer id, type]. */
@@ -567,7 +570,10 @@ export interface ExtrusionMesh {
   /** The same centre in Web Mercator metres: `flatPositions` are relative to it. */
   originMercatorXMeters: number
   originMercatorYMeters: number
-  /** Three floats per vertex: east, north, up, in metres from the origin, heights evaluated at the tile's zoom. */
+  /**
+   * Three floats per vertex: east, north, up, in metres from the origin, heights evaluated at the tile's zoom. Empty, as
+   * every array per vertex and `indices`, once the main thread has made the tile's meshes (`createTileBuildings`).
+   */
   positions: Float32Array
   /** Three floats per vertex: Web Mercator x and y from the origin, and the height times the local scale factor. */
   flatPositions: Float32Array

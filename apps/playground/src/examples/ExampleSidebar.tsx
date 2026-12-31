@@ -118,7 +118,7 @@ export const ExampleSidebar = ({ title, description, panel, footer }: ExampleSid
           ref={nav}
           onScroll={event => (sidebarMemory.scrollTop = event.currentTarget.scrollTop)}
           aria-label="Examples"
-          className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3 [scrollbar-color:var(--color-muted)_transparent] [scrollbar-width:thin]"
+          className="min-h-0 flex-1 overflow-y-auto px-2 min-[601px]:overscroll-contain pb-3 [scrollbar-color:var(--color-muted)_transparent] [scrollbar-width:thin]"
         >
           <ExampleList filter={filter} detail={<ExampleDetail description={description} panel={panel} footer={footer} />} />
         </nav>

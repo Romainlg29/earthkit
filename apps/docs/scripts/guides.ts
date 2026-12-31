@@ -30,6 +30,7 @@ const SECTIONS: Section[] = [
       'cities-at-night',
       '3d-tiles',
       'map-labels',
+      'shape-tables',
       'heatmap-layers',
       'anchors',
       'query-features-and-layer-events',

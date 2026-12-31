@@ -503,6 +503,35 @@
   }
 }
 
+/*
+ * iOS only: a scroller with `pointer-events: none` ignores touches on its children (WebKit bug 183870), so the sheet
+ * would not drag. A card that scrolls sideways, by one pixel, takes the touch and hands the vertical drag to the sheet.
+ */
+@supports (-webkit-touch-callout: none) {
+  @media (max-width: 600px) {
+    .example-card {
+      overflow-x: scroll;
+      overflow-y: hidden;
+      overscroll-behavior-x: none;
+      scrollbar-width: none;
+    }
+
+    .example-card::-webkit-scrollbar {
+      display: none;
+    }
+
+    .example-card::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: calc(100% + 1px);
+      height: 1px;
+      pointer-events: none;
+    }
+  }
+}
+
 /* Where scroll-driven animations run, the scale and the credits follow the sheet's edge as it moves */
 @supports (animation-timeline: scroll()) {
   @media (max-width: 600px) {

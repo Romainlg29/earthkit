@@ -42,9 +42,16 @@ const asFeatureId = (value: unknown): string | number | undefined => {
   return typeof value === 'number' || typeof value === 'string' ? value : undefined
 }
 
+/** The property `promoteId` names, read alone where the tile can. */
+const promotedValue = (feature: VectorTileFeatureLike, name: string): unknown =>
+  feature.property === undefined ? feature.properties[name] : feature.property(name)
+
+/** Without the style they came with: it would hold the GeoJSON objects a source has turned into a table. */
+export type StyleStateOptions = Omit<MapStyleProcessorOptions, 'style'>
+
 interface StyleStateInputs {
   document: StyleDocument
-  options: MapStyleProcessorOptions
+  options: StyleStateOptions
   hooks: MapStyleProcessorHooks
   glyphs: GlyphProvider
   colorTable: FeatureColorTable
@@ -57,7 +64,7 @@ interface StyleStateInputs {
 export class StyleState {
   /** The worker's own copy of the style: commands edit it in place. */
   readonly document: StyleDocument
-  readonly options: MapStyleProcessorOptions
+  readonly options: StyleStateOptions
   readonly hooks: MapStyleProcessorHooks
   readonly glyphs: GlyphProvider
   readonly colorTable: FeatureColorTable
@@ -150,8 +157,10 @@ export class StyleState {
   /** The style feature of a vector tile feature, with its feature-state key and state; null when the layer's filter rejects it. */
   acceptFeature(layer: CompiledStyleLayer, vectorFeature: VectorTileFeatureLike, zoom: number, source: AcceptedFeatureSource): AcceptedFeature | null {
     const { sourceId, stateLayer, promotedProperty } = source
-    const id = promotedProperty === undefined ? vectorFeature.id : asFeatureId(vectorFeature.properties[promotedProperty])
-    const feature: StyleFeature = { type: vectorFeature.type, properties: vectorFeature.properties, id }
+    const id = promotedProperty === undefined ? vectorFeature.id : asFeatureId(promotedValue(vectorFeature, promotedProperty))
+    const names = layer.propertyNames
+    const properties = names === null || vectorFeature.propertiesFor === undefined ? vectorFeature.properties : vectorFeature.propertiesFor(names)
+    const feature: StyleFeature = { type: vectorFeature.type, properties, id }
 
     if (!layer.accepts(zoom, feature)) return null
 

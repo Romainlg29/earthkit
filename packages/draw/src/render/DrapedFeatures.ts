@@ -2,7 +2,7 @@ import type { DrapedLayerDrawInputs } from '@earthkit/globe/plugin'
 import type { GeographicBounds } from '@earthkit/globe'
 import { Scene, type BufferGeometry } from 'three'
 
-import { geometryBounds, geometryLines, geometryPolygons, toMercator, triangulatePolygon, type MercatorCoordinate } from '../geometry/positions.js'
+import { featureBounds, geometryLines, geometryPolygons, toMercator, triangulatePolygon, type MercatorCoordinate } from '../geometry/positions.js'
 import { linearColor } from '../style.js'
 import type { DrawFeature, DrawStyle } from '../types.js'
 import { ShapeBatch, type ShapePoint } from './ShapeBatch.js'
@@ -50,6 +50,7 @@ export class DrapedFeatures {
   protected prepared = new Map<string, PreparedFeature>()
 
   constructor() {
+    this.batch.skipsOutside = true
     this.scene.add(this.batch.mesh)
   }
 
@@ -77,7 +78,7 @@ export class DrapedFeatures {
     let bounds: GeographicBounds | null = null
 
     for (const { feature } of this.prepared.values()) {
-      const own = geometryBounds(feature.geometry)
+      const own = featureBounds(feature)
 
       bounds =
         bounds === null
@@ -104,6 +105,7 @@ export class DrapedFeatures {
     const batch = this.batch
 
     batch.clear()
+    batch.sizePixels.value.set(resolution, resolution)
     for (const prepared of this.prepared.values()) {
       const reach = (reachPixels(prepared.style) * texelsPerPixel * width) / resolution
       const [featureWest, featureSouth, featureEast, featureNorth] = prepared.mercatorBounds
@@ -126,7 +128,6 @@ export class DrapedFeatures {
 
     if (batch.empty) return
 
-    batch.sizePixels.value.set(resolution, resolution)
     const previous = batch.upload({ fresh: true })
 
     if (previous !== null) this.retired.push({ geometry: previous, frame: this.frame })

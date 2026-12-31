@@ -220,12 +220,12 @@ export function Stations({ stations, route }: { stations: FeatureCollection; rou
 }
 ```
 
-- `data` is GeoJSON or a URL (the app's; fetched through `transformRequest` and protocols). A **new object** is sent
-  with `setData`; keep it memoised and never mutate it after passing it. Only the regions where the old or the new
-  data lie are redrawn. Other prop changes (`cluster`, `filter`…) cut the tiles again.
+- `data` is GeoJSON or a URL (the app's; fetched through `transformRequest` and protocols, and kept in the worker as a
+  [`ShapeTable`](../shape-tables/SKILL.md)). A **new object** is sent with `setData`; keep it memoised and never mutate
+  it. Only the regions where old or new data lie are redrawn. Other prop changes (`cluster`, `filter`…) cut tiles again.
 - Options are MapLibre's with units: `maximumZoom` (18), `bufferPixels` (128), `tolerancePixels` (0.375),
   `cluster`, `clusterRadiusPixels` (50), `clusterMaximumZoom`, `clusterMinimumPoints` (2), `clusterProperties`,
-  `lineMetrics`, `generateId`, `promoteId`, `filter`, `attribution`.
+  `lineMetrics`, `generateId`, `promoteId`, `filter`, `attribution`; and `precision` (see `shape-tables`).
 - Clusters carry `cluster: true`, `cluster_id`, `point_count` and `point_count_abbreviated`. Only points cluster;
   lines and polygons of a clustered source are dropped, as in MapLibre: use a second source for them.
 - A `geojson` source written in the style itself works the same; a `<GeoJsonSource>` of the same id replaces it
@@ -364,7 +364,7 @@ export function LiveMap({ changes }: { changes: EventTarget }) {
 - No argument redraws everything. Bounds are `GeographicBounds` (`westDegrees`, `southDegrees`,
   `eastDegrees`, `northDegrees`); `westDegrees > eastDegrees` crosses the antimeridian.
 - Cached tiles in the bounds are fetched and processed again; textures that draw them redraw, including
-  neighbours whose labels reach in. Other tiles and textures are untouched. For tiles fetched recently
+  neighbours whose labels reach in, but not where the tiles show nothing before and after. Other tiles and textures are untouched. For tiles fetched recently
   (the last 4096), the next request uses `cache: 'no-cache'`, once, so the browser's HTTP cache revalidates them (a 304 when unchanged) instead
   of returning the old copy.
 - PMTiles: any `invalidate` also reads the archive's header and directories again, so a replaced

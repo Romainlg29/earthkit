@@ -1,3 +1,5 @@
+import { PolygonFill } from './PolygonFill.js'
+
 /** Texels along a flow map's side. */
 export const FLOW_MAP_SIZE = 512
 /** Cells along the coarser grid the flow's direction is spread on. */
@@ -12,8 +14,6 @@ export const FLOW_MAXIMUM_SPEED = 8
 const ROWS_PER_STEP = 16
 /** Vertices, likewise. */
 const POINTS_PER_STEP = 2000
-/** Scanlines a texel is sampled with; along them its share is exact. */
-const SCANLINES_PER_TEXEL = 4
 const FAR = 1e12
 /** Cells of the direction's grid a texel. */
 const GRID_SCALE = FLOW_GRID_SIZE / FLOW_MAP_SIZE
@@ -49,7 +49,7 @@ export interface FlowMapTarget {
  */
 export class FlowMapScratch {
   readonly coverage = new Float32Array(FLOW_MAP_SIZE ** 2)
-  readonly scanline = new Float32Array(FLOW_MAP_SIZE + 2)
+  readonly fill = new PolygonFill(FLOW_MAP_SIZE)
   readonly outside = new Float64Array(FLOW_MAP_SIZE ** 2)
   readonly inside = new Float64Array(FLOW_MAP_SIZE ** 2)
   readonly line = new Float64Array(FLOW_MAP_SIZE)
@@ -63,107 +63,6 @@ export class FlowMapScratch {
   /** 1 for each texel whose water a river's line runs through, however far along the water. */
   readonly running = new Uint8Array(FLOW_MAP_SIZE ** 2)
   readonly texels = new Uint32Array(FLOW_MAP_SIZE ** 2)
-}
-
-/** Raises each texel to the share of it the polygons cover. Overlapping ones (a river cut into map tiles) join without a seam. */
-const coverPolygons = function* (polygons: FlowMapWater['polygons'], scratch: FlowMapScratch): Generator<void, void, void> {
-  const crossings: number[] = []
-  let points = 0
-
-  for (const rings of polygons) {
-    const [lowest, highest] = rowsReached(rings)
-
-    const pointsPerRow = rings.reduce((sum, ring) => sum + ring.length / 2, FLOW_MAP_SIZE / 8)
-
-    for (let row = lowest; row <= highest; row++) {
-      coverRow(rings, row, crossings, scratch)
-      points += pointsPerRow
-      if (points > POINTS_PER_STEP) {
-        points = 0
-        yield
-      }
-    }
-  }
-}
-
-/** Raises a row's texels to the share the rings cover. */
-const coverRow = (rings: readonly Float64Array[], row: number, crossings: number[], scratch: FlowMapScratch): void => {
-  scratch.scanline.fill(0)
-  for (let line = 0; line < SCANLINES_PER_TEXEL; line++) {
-    ringCrossings(rings, row + (line + 0.5) / SCANLINES_PER_TEXEL, crossings)
-    for (let pair = 0; pair + 1 < crossings.length; pair += 2) addSpan(scratch.scanline, crossings[pair]!, crossings[pair + 1]!)
-  }
-
-  raiseRow(scratch, row)
-}
-
-/** The first and last rows of the map the rings reach (an empty range when none). */
-const rowsReached = (rings: readonly Float64Array[]): [number, number] => {
-  let lowest = Infinity
-  let highest = -Infinity
-
-  for (const ring of rings) {
-    for (let index = 1; index < ring.length; index += 2) {
-      lowest = Math.min(lowest, ring[index]!)
-      highest = Math.max(highest, ring[index]!)
-    }
-  }
-
-  return [Math.max(0, Math.floor(lowest)), Math.min(FLOW_MAP_SIZE - 1, Math.floor(highest))]
-}
-
-/** Where the rings cross the scanline at `y`, sorted. */
-const ringCrossings = (rings: readonly Float64Array[], y: number, crossings: number[]): void => {
-  crossings.length = 0
-  for (const ring of rings) {
-    let fromX = ring.at(-2)!
-    let fromY = ring.at(-1)!
-
-    for (let index = 0; index < ring.length; index += 2) {
-      const toX = ring[index]!
-      const toY = ring[index + 1]!
-
-      // Half-open, so a vertex on the scanline counts once.
-      if (fromY <= y !== toY <= y) crossings.push(fromX + ((y - fromY) / (toY - fromY)) * (toX - fromX))
-
-      fromX = toX
-      fromY = toY
-    }
-  }
-
-  crossings.sort((left, right) => left - right)
-}
-
-/** Adds a scanline's span to the texels it covers, the first and last by their share. */
-const addSpan = (scanline: Float32Array, from: number, to: number): void => {
-  const start = Math.max(from, 0)
-  const end = Math.min(to, FLOW_MAP_SIZE)
-
-  if (end <= start) return
-
-  const first = Math.floor(start)
-  const last = Math.min(Math.floor(end), FLOW_MAP_SIZE - 1)
-
-  if (first === last) {
-    scanline[first]! += end - start
-
-    return
-  }
-
-  scanline[first]! += first + 1 - start
-  for (let column = first + 1; column < last; column++) scanline[column]! += 1
-
-  scanline[last]! += end - last
-}
-
-const raiseRow = ({ coverage, scanline }: FlowMapScratch, row: number): void => {
-  const start = row * FLOW_MAP_SIZE
-
-  for (let column = 0; column < FLOW_MAP_SIZE; column++) {
-    const share = scanline[column]! / SCANLINES_PER_TEXEL
-
-    if (share > coverage[start + column]!) coverage[start + column] = Math.min(share, 1)
-  }
 }
 
 /** Raises the texels along each line, as wide as its river. */
@@ -580,7 +479,7 @@ const writeFlow = (data: Uint8Array, texel: number, grid: Float32Array): void =>
  */
 export const buildFlowMap = function* (water: FlowMapWater, target: FlowMapTarget, scratch: FlowMapScratch): Generator<void, void, void> {
   scratch.coverage.fill(0)
-  yield* coverPolygons(water.polygons, scratch)
+  yield* scratch.fill.cover(water.polygons, scratch.coverage)
   yield* coverLines(water.lines, scratch.coverage)
   yield* bankDistances(scratch)
   yield* markRunningWater(water.lines, scratch)

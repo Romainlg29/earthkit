@@ -20,6 +20,9 @@ interface SplitValues {
 
 const scratchPosition = new Vector3()
 
+/** The attributes upstream's split keeps: all but the overlays' layer UVs, which each child gets anew. */
+export const keepsSplitAttribute = (name: string): boolean => !/^layer_uv_\d+/.test(name)
+
 /**
  * 3DTilesRenderer's `GeometryClipper`, as `ImageOverlayPlugin` uses it to split a tile for its imagery, several times faster
  * and with the same output: each vertex's split values are taken once per geometry for all four children, a triangle wholly

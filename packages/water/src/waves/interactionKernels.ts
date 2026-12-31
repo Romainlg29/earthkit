@@ -2,6 +2,7 @@ import { ClampToEdgeWrapping, HalfFloatType, LinearFilter } from 'three'
 import { cos, exp, float, instancedArray, int, ivec2, Loop, max, min, select, sin, smoothstep, sqrt, storageTexture, vec2, vec4 } from 'three/tsl'
 import { StorageTexture, type ComputeNode, type Node, type StorageBufferNode, type UniformNode } from 'three/webgpu'
 
+import { gpuArray } from './gpuArray.js'
 import { createFourierTwiddles, fourierPass } from './fourierPass.js'
 import {
   interactionStepCoefficients,
@@ -73,10 +74,10 @@ export const createInteractionResources = (inputs: InteractionStepInputs): Inter
   // Height, potential, foam per texel; between the passes, the lanes; the foam carried to the last pass.
   const buffers: InteractionBuffers = {
     result,
-    state: instancedArray(cells, 'vec4'),
-    lanes: instancedArray(cells, 'vec4'),
-    spectrum: instancedArray(cells, 'vec4'),
-    foam: instancedArray(cells, 'float'),
+    state: gpuArray(cells, 'vec4'),
+    lanes: gpuArray(cells, 'vec4'),
+    spectrum: gpuArray(cells, 'vec4'),
+    foam: gpuArray(cells, 'float'),
     // The buffer holds `pressureData` itself: what `writePressures` wrote before it existed is this step's.
     pressures: instancedArray(pressureData, 'vec4'),
     twiddles: createFourierTwiddles(size),

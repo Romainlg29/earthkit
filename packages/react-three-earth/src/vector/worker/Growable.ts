@@ -1,5 +1,5 @@
 /** A growable typed array: pushes write in place, `toArray` copies out the filled part. */
-export class Growable<Values extends Float64Array | Float32Array | Int8Array | Uint8Array | Uint16Array | Uint32Array> {
+export class Growable<Values extends Float64Array | Float32Array | Int8Array | Uint8Array | Uint16Array | Int32Array | Uint32Array> {
   array: Values
   length = 0
   constructor(protected readonly create: (size: number) => Values) {
@@ -39,6 +39,33 @@ export class Growable<Values extends Float64Array | Float32Array | Int8Array | U
     this.array[this.length++] = second
     this.array[this.length++] = third
     this.array[this.length++] = fourth
+  }
+
+  /** The same four values, `count` times. */
+  repeat4(count: number, values: readonly [number, number, number, number]): void {
+    const [first, second, third, fourth] = values
+
+    this.reserve(count * 4)
+    const { array } = this
+    const end = this.length + count * 4
+
+    for (let index = this.length; index < end; index += 4) {
+      array[index] = first
+      array[index + 1] = second
+      array[index + 2] = third
+      array[index + 3] = fourth
+    }
+
+    this.length = end
+  }
+
+  pushAll(values: ArrayLike<number>): void {
+    this.reserve(values.length)
+    const { array, length } = this
+
+    for (let index = 0; index < values.length; index++) array[length + index] = values[index]!
+
+    this.length = length + values.length
   }
 
   toArray(): Values {
