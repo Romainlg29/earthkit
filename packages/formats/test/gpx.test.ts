@@ -220,3 +220,16 @@ it('writes numbers, longitudes and times that GPX readers take', async () => {
   await expect(written({ type: 'Point', coordinates: [1, 95] })).rejects.toThrow(/latitudes/)
   await expect(written({ type: 'Point', coordinates: [1, 1] }, { time: 1_700_000_000_000 })).rejects.toThrow(/ISO 8601/)
 })
+
+it('writes the loose times that files hold', async () => {
+  const times = ['2026-01-01T10:00:00+0000', '2026-01-01 10:00:00', '2026-01-01', '2026-01-01T12:00+02:00']
+  const text = await Promise.all(times.map(time => written({ type: 'Point', coordinates: [179.999_999_999_9, 1] }, { time })))
+
+  expect(text.map(value => /<time>(.*?)<\/time>/.exec(value)![1])).toEqual([
+    '2026-01-01T10:00:00.000Z',
+    '2026-01-01T10:00:00.000Z',
+    '2026-01-01T00:00:00.000Z',
+    '2026-01-01T10:00:00.000Z',
+  ])
+  expect(text[0]).toContain('lon="-180"')
+})

@@ -18,7 +18,9 @@ export interface WriteGpxOptions {
 const NAMESPACE = 'http://www.topografix.com/GPX/1/1'
 // In the order GPX's schema gives them
 const BEFORE_LINK = ['name', 'cmt', 'desc', 'src']
-const DATE_TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d)?$/
+const DATE_TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)?$/
+/** ISO 8601 as files write it: a date, or a date and time with a space, no seconds or `+0000`. */
+const LOOSE_DATE_TIME = /^(\d{4}-\d\d-\d\d)(?:[T ](\d\d:\d\d(?::\d\d(?:\.\d+)?)?)(Z|[+-]\d\d(?::?\d\d)?)?)?$/
 
 // Only text and numbers: an object would be written as `[object Object]`
 const element = (name: string, value: unknown): string =>
@@ -31,14 +33,29 @@ const linkElement = ({ link }: Record<string, unknown>): string => (typeof link 
 // GPX numbers are `xsd:decimal`, which has no exponent
 const decimal = (value: number, digits: number): string => value.toFixed(digits).replace(/\.?0+$/, '')
 
+// What `xsd:dateTime` takes. GPX's times are UTC, so one without a zone is read as such
+const dateTimeOf = (time: unknown): string | undefined => {
+  if (time instanceof Date) return Number.isFinite(time.getTime()) ? time.toISOString() : undefined
+
+  if (typeof time !== 'string') return undefined
+
+  if (DATE_TIME.test(time)) return time
+
+  const [, date, clock = '00:00', zone = 'Z'] = LOOSE_DATE_TIME.exec(time.trim()) ?? []
+  const offset = zone === 'Z' ? zone : `${zone.slice(0, 3)}:${zone.slice(3).replace(':', '') || '00'}`
+  const milliseconds = Date.parse(`${date}T${clock}${offset}`)
+
+  return Number.isFinite(milliseconds) ? new Date(milliseconds).toISOString() : undefined
+}
+
 const timeElement = (time: unknown): string => {
   if (time === undefined || time === null || time === '') return ''
 
-  if (time instanceof Date && Number.isFinite(time.getTime())) return element('time', time.toISOString())
+  const dateTime = dateTimeOf(time)
 
-  if (typeof time !== 'string' || !DATE_TIME.test(time)) throw new Error('Give each time as an ISO 8601 string or a Date.')
+  if (dateTime === undefined) throw new Error('Give each time as an ISO 8601 string or a Date.')
 
-  return element('time', time)
+  return element('time', dateTime)
 }
 
 interface Written {
@@ -57,8 +74,9 @@ const pointOf = (tag: string, position: Position, { time, offset, inner = '' }: 
 
   if (Math.abs(latitude!) > 90) throw new Error('Use latitudes from -90 to 90, longitude first.')
 
-  // GPX's longitudes end before 180
-  const wrapped = longitude! >= -180 && longitude! < 180 ? longitude! : ((((longitude! + 180) % 360) + 360) % 360) - 180
+  // GPX's longitudes end before 180, also once rounded to the digits written
+  const rounded = Math.round(longitude! * 1e9) / 1e9
+  const wrapped = rounded >= -180 && rounded < 180 ? rounded : ((((rounded + 180) % 360) + 360) % 360) - 180
   const elevation = height === undefined ? '' : element('ele', decimal(height - offset, 3))
 
   return `<${tag} lat="${decimal(latitude!, 9)}" lon="${decimal(wrapped, 9)}">${elevation}${timeElement(time)}${inner}</${tag}>\n`

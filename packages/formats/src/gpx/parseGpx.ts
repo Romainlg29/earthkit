@@ -35,14 +35,16 @@ interface Entry {
   segments: Point[][]
 }
 
+/** Descriptions, which a number does not make a sensor value. */
+const TEXT_FIELDS = new Set(['name', 'cmt', 'desc', 'src', 'sym', 'type'])
 // Not `Number()` alone, which takes `0x10`
 const DECIMAL = /^\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?\s*$/
 /** Each name makes an array as long as its track, so a hostile file cannot have thousands. */
 const MOST_SENSORS = 64
-/** The element a point of each kind sits in. */
+/** The element a point of each kind sits in, and how deep the point is. */
 const POINT_PARENTS = new Map([
-  ['trkpt', 'trkseg'],
-  ['rtept', 'rte'],
+  ['trkpt', { parent: 'trkseg', depth: 4 }],
+  ['rtept', { parent: 'rte', depth: 3 }],
 ])
 
 const numberOf = (text: string | undefined): number | undefined => {
@@ -122,8 +124,14 @@ class GpxHandler implements XmlHandler {
     const parent = this.path.at(-2)
 
     if (name === 'link' && this.path.length === 3) this.addLink(attributes)
-    else if (name === 'trkseg' && parent === 'trk') this.entry!.segments.push([])
-    else if (POINT_PARENTS.get(name) === parent) this.startPoint(attributes, line)
+    else if (name === 'trkseg' && parent === 'trk' && this.path.length === 3) this.entry!.segments.push([])
+    else if (this.isPoint(name, parent)) this.startPoint(attributes, line)
+  }
+
+  protected isPoint(name: string, parent: string | undefined): boolean {
+    const place = POINT_PARENTS.get(name)
+
+    return place !== undefined && place.parent === parent && place.depth === this.path.length
   }
 
   /** Fails a file whose points are all unreadable, rather than giving nothing. */
@@ -200,7 +208,7 @@ class GpxHandler implements XmlHandler {
     const number = numberOf(value)
 
     // `times` is taken
-    if (number === undefined || name === 'times') return
+    if (number === undefined || name === 'times' || TEXT_FIELDS.has(name)) return
 
     if (!this.sensors.has(name) && this.sensors.size === MOST_SENSORS) {
       this.sink.warn('sensors', () => `Only ${MOST_SENSORS} kinds of values per point are kept.`)
