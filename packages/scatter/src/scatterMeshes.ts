@@ -2,6 +2,7 @@ import { BufferGeometry, InstancedBufferAttribute, InstancedMesh } from 'three'
 
 import { scatterAttributeName } from './attributeName.js'
 import { AXES_STRIDE } from './cullingShared.js'
+import type { CullingHandle, CullingPool } from './gpuCulling.js'
 import type { PlacementResult } from './placementTask.js'
 import { packObjectAxes } from './packedAxes.js'
 import { cullingLayout, poolGeometry } from './scatterLevels.js'
@@ -45,6 +46,24 @@ const view = (array: Float32Array, size: number, { start, count }: VariantSlicin
 /** The same as arrays of its own, for what is kept or uploaded (a view would keep, and upload, the whole tile's). */
 const part = <Values extends Float32Array>(array: Values, size: number, { whole, start, count }: VariantSlicing): Values =>
   whole ? array : (array.slice(start * size, (start + count) * size) as Values)
+
+/**
+ * Points a variant's meshes at its pool's new buffers. Outside the method that builds them: it lives as long as the tile,
+ * and a closure there would keep the worker's arrays with it.
+ */
+const rebindTo =
+  (pool: CullingPool, variantMesh: VariantMesh) =>
+  (handle: CullingHandle): void => {
+    variantMesh.instances = pool.instancesOf(handle)
+    variantMesh.axes = pool.axesOf(handle)
+    for (const [levelIndex, { mesh, level }] of variantMesh.levels.entries()) {
+      // Its render objects dropped first: a pipeline that bound the old matrices at build time (three's
+      // per-object instancing, with many attributes) would keep drawing from them. They rebuild from the cache.
+      mesh.dispatchEvent({ type: 'dispose' })
+      mesh.geometry = poolGeometry(pool, handle, level, levelIndex)
+      mesh.instanceMatrix = pool.matrices
+    }
+  }
 
 /**
  * Internal: a scatter's placed tiles: the instanced meshes made from each tile's objects (drawing from the GPU culling's
@@ -132,17 +151,7 @@ export abstract class ScatterMeshes extends ScatterPlacing {
         grounds: shadow ? view(result.grounds, 4, slicing) : null,
         groundOffsets: shadow ? view(result.groundOffsets, 4, slicing) : null,
       },
-      () => {
-        variantMesh.instances = pool.instancesOf(handle)
-        variantMesh.axes = pool.axesOf(handle)
-        for (const [levelIndex, { mesh, level }] of variantMesh.levels.entries()) {
-          // Its render objects dropped first: a pipeline that bound the old matrices at build time (three's
-          // per-object instancing, with many attributes) would keep drawing from them. They rebuild from the cache.
-          mesh.dispatchEvent({ type: 'dispose' })
-          mesh.geometry = poolGeometry(pool, handle, level, levelIndex)
-          mesh.instanceMatrix = pool.matrices
-        }
-      },
+      rebindTo(pool, variantMesh),
     )
 
     variantMesh.culling = handle

@@ -210,8 +210,8 @@ turn it off when another view (a reflection, a shadow map of your own) must see 
 <Scatter name="trees" geometry={tree} gpuCulling={false} />
 ```
 
-It also takes the least memory: about 100 bytes per object on the page (one packed copy, which `objectsWithin` reads)
-and 220 on the GPU, with an impostor and contact shadows; what the pass writes is on the GPU alone.
+With an impostor and contact shadows, a placed object takes about 100 bytes on the page and 220 on the GPU with GPU
+culling, about 145 and 130 without.
 
 Changing it places every tile again. Nothing else changes: materials, `scatterAttribute`, `objectsWithin` and the tile
 events read the same objects.

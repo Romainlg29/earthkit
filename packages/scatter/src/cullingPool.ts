@@ -48,7 +48,7 @@ export class CullingHandle {
     readonly pool: CullingPool,
     readonly count: number,
     /** Called when the pool's buffers were replaced: the tile's meshes take the new ones. */
-    readonly rebind: () => void,
+    readonly rebind: (handle: CullingHandle) => void,
   ) {}
 }
 
@@ -166,7 +166,7 @@ export class CullingPool {
   }
 
   /** Copies a tile's objects into the pool. */
-  add(count: number, source: CullingSource, rebind: () => void): CullingHandle {
+  add(count: number, source: CullingSource, rebind: (handle: CullingHandle) => void): CullingHandle {
     const handle = new CullingHandle(this, count, rebind)
     let start = this.objects.allocate(count)
     let slot = this.slots.allocate(1)
@@ -187,7 +187,7 @@ export class CullingPool {
     this.handles.add(handle)
     this.writeSource(handle, source)
     this.writeArguments(handle)
-    if (grows) for (const each of this.handles) if (each !== handle) each.rebind()
+    if (grows) for (const each of this.handles) if (each !== handle) each.rebind(each)
 
     return handle
   }

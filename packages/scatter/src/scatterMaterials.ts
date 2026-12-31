@@ -227,7 +227,7 @@ export const createFadingMaterial = (
  */
 export const createImpostorMaterial = (impostor: ScatterImpostor, source: NodeMaterial | undefined, uniforms: FadeUniforms, band: LevelBand): NodeMaterial => {
   const standard = source as (NodeMaterial & { roughness?: number; metalness?: number }) | undefined
-  // Its fourteen varyings leave the atmosphere's light too few interpolants to look it up per vertex.
+  // Its varyings leave the atmosphere's light too few interpolants to look it up per vertex.
   const material = lightWithAtmospherePerPixel(
     new MeshStandardNodeMaterial({ roughness: standard?.roughness ?? 0.9, metalness: standard?.metalness ?? 0, side: DoubleSide }),
   )

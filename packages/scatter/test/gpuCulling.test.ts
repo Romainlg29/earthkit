@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { GpuCulling, RangeAllocator } from '../src/gpuCulling.js'
 import { uniform } from 'three/tsl'
 import { Scatter } from '../src/index.js'
+import type { PlacementResult } from '../src/placementMessages.js'
 import { createHarness, createTile, geometry, up } from './harness.js'
 
 vi.stubGlobal('GPUBufferUsage', { STORAGE: 128, VERTEX: 32, COPY_SRC: 4, COPY_DST: 8 })
@@ -137,6 +138,33 @@ describe('Scatter GPU culling, keeping objects', () => {
     }
 
     expect(scatter.objectsWithin(tile.center, 5_000).length).toBe(found.length)
+  })
+})
+
+describe('Scatter GPU culling, memory', () => {
+  it("lets go of the worker's arrays once a tile's objects are in the pool", async () => {
+    const { renderer } = fakeRenderer()
+    const { harness, scatter, at } = setup(renderer, { contactShadowOpacity: 0.5, attributes: { height: 2 } })
+    const arrays: WeakRef<Float32Array>[] = []
+    const internals = scatter as unknown as { receive: (result: PlacementResult, state: unknown) => void }
+    const receive = internals.receive.bind(scatter)
+
+    internals.receive = (result, state) => {
+      for (const array of [result.matrices, result.instances, result.grounds, result.groundOffsets, result.attributes]) arrays.push(new WeakRef(array))
+
+      receive(result, state)
+    }
+
+    harness.settle(at)
+    expect(arrays.length).toBeGreaterThan(0)
+    // A weak reference holds its target until the current task ends.
+    await new Promise<void>(resolve => {
+      setTimeout(resolve, 0)
+    })
+    // `vitest.config.ts` passes --expose-gc.
+    ;(globalThis as unknown as { gc: () => void }).gc()
+    expect(arrays.filter(array => array.deref() !== undefined)).toEqual([])
+    expect(harness.meshes().length).toBeGreaterThan(0)
   })
 })
 
