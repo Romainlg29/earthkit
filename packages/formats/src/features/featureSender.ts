@@ -1,16 +1,32 @@
+import type { CoordinateSystem } from '../crs/coordinateSystem.js'
+import type { Project } from '../crs/project.js'
 import { messageOf } from '../errors.js'
 import type { GeoJsonFeature } from '../validate.js'
 import { NotingSink, type FeatureNotes, type FeatureParser } from './sink.js'
 
 /** @internal */
-export interface FeatureRequest<Options> {
-  file: Blob
+export interface FeatureRequest<Options, Input = Blob> {
+  file: Input
   options: Options
+  /** The app gave a `projection`, which stays on the page. */
+  projects?: boolean
+}
+
+/** Positions for the page to convert.
+ * @internal */
+export interface ProjectRequest {
+  project: Float64Array<ArrayBuffer>
+  system: CoordinateSystem
+}
+
+/** @internal */
+export interface ProjectReply {
+  projected: Float64Array<ArrayBuffer>
 }
 
 /** One of a batch of features as a JSON array in UTF-8, the end of the file, or what went wrong.
  * @internal */
-export interface FeatureReply {
+export interface FeatureReply extends Partial<ProjectRequest> {
   batch?: Uint8Array<ArrayBuffer>
   notes?: FeatureNotes
   error?: string
@@ -22,6 +38,27 @@ const BATCH_CHARACTERS = 128 * 1024
 const MOST_IN_FLIGHT = 4
 
 type Post = (reply: FeatureReply, transfer: ArrayBuffer[]) => void
+
+/**
+ * The worker's side of the round trip to the app's projection.
+ * @internal
+ */
+export class ProjectionPort {
+  protected resolve: ((xy: Float64Array<ArrayBuffer>) => void) | undefined
+
+  constructor(protected readonly post: (request: ProjectRequest, transfer: ArrayBuffer[]) => void) {}
+
+  readonly project: Project = (xy, system) =>
+    new Promise(resolve => {
+      this.resolve = resolve
+      this.post({ project: xy, system }, [xy.buffer])
+    })
+
+  answer(reply: ProjectReply): void {
+    this.resolve?.(reply.projected)
+    this.resolve = undefined
+  }
+}
 
 class SendingSink extends NotingSink {
   protected pending: string[] = []
@@ -72,14 +109,21 @@ class SendingSink extends NotingSink {
 }
 
 /**
- * The worker's side of a read into objects. It takes the request, then null for each batch the page has read.
+ * The worker's side of a read into objects. It takes the request, then null for each batch the page has read, and the
+ * positions it asked the page to convert.
  * @internal
  */
-export const createFeatureSender = <Options>(parse: FeatureParser<Options>, post: Post): ((message: FeatureRequest<Options> | null) => void) => {
+export const createFeatureSender = <Options, Input = Blob>(
+  parse: FeatureParser<Options, Input>,
+  post: Post,
+): ((message: FeatureRequest<Options, Input> | ProjectReply | null) => void) => {
   const sink = new SendingSink(post)
+  const port = new ProjectionPort(post)
 
-  const start = async ({ file, options }: FeatureRequest<Options>): Promise<void> => {
+  const start = async ({ file, options, projects }: FeatureRequest<Options, Input>): Promise<void> => {
     try {
+      if (projects === true) sink.project = port.project
+
       await parse(file, options, sink)
       await sink.flush()
       post({ notes: sink.notes() }, [])
@@ -90,6 +134,7 @@ export const createFeatureSender = <Options>(parse: FeatureParser<Options>, post
 
   return message => {
     if (message === null) sink.acknowledge()
+    else if ('projected' in message) port.answer(message)
     else void start(message)
   }
 }

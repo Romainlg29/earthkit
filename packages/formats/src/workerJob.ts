@@ -6,7 +6,7 @@
 export const runWorker = async <Message, Result>(
   createWorker: () => Worker,
   request: unknown,
-  receive: (message: Message, worker: Worker, resolve: (result: Result) => void) => void,
+  receive: (message: Message, worker: Worker, resolve: (result: Result) => void, reject: (error: unknown) => void) => void,
   { signal, label = 'GeoJSON' }: { signal?: AbortSignal; label?: string } = {},
 ): Promise<Result> => {
   const { promise, resolve, reject } = Promise.withResolvers<Result>()
@@ -33,7 +33,7 @@ export const runWorker = async <Message, Result>(
       if (signal?.aborted === true) return
 
       try {
-        receive(data, worker, resolve)
+        receive(data, worker, resolve, reject)
       } catch (error) {
         reject(error)
       }

@@ -11,6 +11,8 @@ const workerFiles = new Map([
   ['kmlTable', 'kml-table'],
   ['flatGeobuf', 'flatgeobuf'],
   ['flatGeobufTable', 'flatgeobuf-table'],
+  ['shapefile', 'shapefile'],
+  ['shapefileTable', 'shapefile-table'],
 ])
 
 export default defineConfig({
@@ -35,6 +37,10 @@ export default defineConfig({
     'flatgeobuf-table': 'src/flatgeobuf-table.ts',
     'flatgeobuf-worker': 'src/flatGeobufWorker.ts',
     'flatgeobuf-table-worker': 'src/flatGeobufTableWorker.ts',
+    shapefile: 'src/shapefile.ts',
+    'shapefile-table': 'src/shapefile-table.ts',
+    'shapefile-worker': 'src/shapefileWorker.ts',
+    'shapefile-table-worker': 'src/shapefileTableWorker.ts',
   },
   format: 'esm',
   platform: 'browser',

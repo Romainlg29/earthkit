@@ -1,5 +1,6 @@
 import type { Geometry } from 'geojson'
 
+import { isWgs84Definition } from '../crs/coordinateSystem.js'
 import { messageOf } from '../errors.js'
 import type { FeatureParser, FeatureSink } from '../features/sink.js'
 import { readChunks } from '../features/readChunks.js'
@@ -40,16 +41,6 @@ interface Header {
   /** The columns to keep, all when undefined. */
   wanted: Set<string> | undefined
   features: number
-}
-
-// A geographic WGS 84 definition without an EPSG code: not projected or rotated, from Greenwich, on the WGS 84 datum
-const isWgs84Definition = (wkt: string): boolean => {
-  if (!/^\s*GEOG(?:CS|CRS)/i.test(wkt) || /BASEGEOGCRS|DERIVINGCONVERSION/i.test(wkt)) return false
-
-  const meridian = /PRIMEM\[\s*"[^"]*"\s*,\s*([^,\]]+)/i.exec(wkt)?.[1]
-  const datum = /(?:DATUM|ENSEMBLE)\[\s*"([^"]*)"/i.exec(wkt)?.[1] ?? ''
-
-  return Number(meridian ?? 0) === 0 && /^(?:D_)?(?:WGS[ _]?(?:19)?84|World Geodetic System 1984)/i.test(datum)
 }
 
 const checkCrs = (crs: FlatTable | undefined): void => {

@@ -191,6 +191,22 @@ export const SECTIONS: Section[] = [
         description: "Read FlatGeobuf files as the map's binary ShapeTable with @earthkit/formats/flatgeobuf-table.",
         requireDocumentation: true,
       },
+      {
+        importPath: '@earthkit/formats/shapefile',
+        file: 'packages/formats/src/shapefile.ts',
+        slug: 'shapefile',
+        title: 'Shapefile',
+        description: 'Read zipped shapefiles with @earthkit/formats/shapefile.',
+        requireDocumentation: true,
+      },
+      {
+        importPath: '@earthkit/formats/shapefile-table',
+        file: 'packages/formats/src/shapefile-table.ts',
+        slug: 'shapefile-table',
+        title: 'Shapefile as a table',
+        description: "Read shapefiles as the map's binary ShapeTable with @earthkit/formats/shapefile-table.",
+        requireDocumentation: true,
+      },
     ],
   },
   ...[

@@ -1,13 +1,11 @@
 import type { Geometry, Polygon, Position } from 'geojson'
 
+import { positionOf } from '../features/position.js'
 import type { FlatTable } from './flatBuffer.js'
 
 const TYPE_NAMES = [undefined, 'Point', 'LineString', 'Polygon', 'MultiPoint', 'MultiLineString', 'MultiPolygon', 'GeometryCollection'] as const
 /** Deeper than any real collection. */
 const DEEPEST = 8
-
-/** A latitude a hair past a pole, from a converter's rounding. */
-const POLE_TOLERANCE = 1e-7
 
 /**
  * What one feature may still make. Offsets can point many parts at the same bytes, so a few hundred of them could ask for
@@ -41,14 +39,7 @@ const positionsOf = ({ geometry, budget }: Reading, from: number, to: number): P
     const longitude = view.getFloat64(xy.start + 16 * index, true)
     const latitude = view.getFloat64(xy.start + 16 * index + 8, true)
 
-    if (!(Math.abs(longitude) <= 360 && Math.abs(latitude) <= 90 + POLE_TOLERANCE)) {
-      throw new Error('Coordinates outside longitude and latitude ranges. Reproject to WGS 84 (EPSG:4326).')
-    }
-
-    const height = index < z.length ? view.getFloat64(z.start + 8 * index, true) : Number.NaN
-    const clamped = Math.min(Math.max(latitude, -90), 90)
-
-    positions.push(Number.isFinite(height) ? [longitude, clamped, height] : [longitude, clamped])
+    positions.push(positionOf(longitude, latitude, index < z.length ? view.getFloat64(z.start + 8 * index, true) : Number.NaN))
   }
 
   return positions
