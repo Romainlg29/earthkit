@@ -1,3 +1,4 @@
+import type { Feature } from 'geojson'
 import { describe, expect, it } from 'vitest'
 
 import { GeoJSONProvider, normalizeText } from '../src/index.js'
@@ -86,5 +87,46 @@ describe('GeoJSONProvider', () => {
 
     expect(onTrail.map(each => each.name)).toEqual(['Tour du Lac'])
     expect(await local().reverse([0, 0], { limit: 5 })).toEqual([])
+  })
+})
+
+describe('GeoJSONProvider over many lines', () => {
+  it('reverse geocodes lines within the tolerance only, across the antimeridian too', async () => {
+    const line = (name: string, coordinates: number[][]): Feature => ({
+      type: 'Feature',
+      id: name,
+      properties: { name },
+      geometry: { type: 'LineString', coordinates },
+    })
+    const features = [
+      // At 60° north a degree of longitude is about 55.6 km
+      line('passes', [
+        [9.9, 60],
+        [10.1, 60],
+      ]),
+      line('400 m east', [
+        [10.0072, 59.9],
+        [10.0072, 60.1],
+      ]),
+      line('600 m east', [
+        [10.0108, 59.9],
+        [10.0108, 60.1],
+      ]),
+      line('600 m north', [
+        [9.9, 60.0054],
+        [10.1, 60.0054],
+      ]),
+      line('past 180', [
+        [179.99, 10],
+        [180.01, 10],
+      ]),
+    ]
+    const provider = new GeoJSONProvider({ features })
+    const namesAt = async (position: [number, number]) => (await provider.reverse(position, { limit: 9 })).map(({ name }) => name)
+
+    expect(await namesAt([10, 60])).toEqual(['passes', '400 m east'])
+    expect(await namesAt([370, 60])).toEqual(['passes', '400 m east'])
+    expect(await namesAt([179.995, 10])).toEqual(['past 180'])
+    expect(await namesAt([-179.995, 10])).toEqual(['past 180'])
   })
 })
