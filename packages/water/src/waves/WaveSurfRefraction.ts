@@ -1,7 +1,8 @@
 import { ClampToEdgeWrapping, FloatType, LinearFilter, Vector2, Vector3, Vector4 } from 'three'
-import { float, Fn, If, instancedArray, instanceIndex, max, min, select, smoothstep, texture, uniform, vec2, vec4 } from 'three/tsl'
+import { float, Fn, If, instanceIndex, max, min, select, smoothstep, texture, uniform, vec2, vec4 } from 'three/tsl'
 import { StorageTexture, type ComputeNode, type Node, type StorageBufferNode, type WebGPURenderer } from 'three/webgpu'
 
+import { gpuArray } from './gpuArray.js'
 import { ComputeCompilation } from './computeCompilation.js'
 import { createEdgeGhostKernel, createFinishKernels, nodeArithmetic, type SampleIndices, type SurfRefractionSolveNodes } from './surfRefractionKernels.js'
 import type { WaveDepthCache } from './WaveDepthCache.js'
@@ -157,10 +158,10 @@ export class WaveSurfRefraction {
     this.field.generateMipmaps = false
     this.field.name = 'WaveSurfRefraction'
     this.sampler = texture(this.field)
-    this.statics = instancedArray(count, 'vec4')
-    this.state = instancedArray(count, 'vec2')
-    this.results = [instancedArray(count, 'vec4'), instancedArray(count, 'vec4')]
-    this.ghosts = instancedArray(4 * samples, 'vec2')
+    this.statics = gpuArray(count, 'vec4')
+    this.state = gpuArray(count, 'vec2')
+    this.results = [gpuArray(count, 'vec4'), gpuArray(count, 'vec4')]
+    this.ghosts = gpuArray(4 * samples, 'vec2')
     this.solveNodes = {
       samples,
       field: this.field,

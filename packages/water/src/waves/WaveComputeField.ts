@@ -2,6 +2,7 @@ import { HalfFloatType, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, 
 import { cos, float, floor, fract, Fn, instancedArray, instanceIndex, int, ivec2, max, sin, smoothstep, storageTexture, uniform, vec2, vec4 } from 'three/tsl'
 import { StorageArrayTexture, type ComputeNode, type Node, type StorageBufferNode, type WebGPURenderer } from 'three/webgpu'
 
+import { gpuArray } from './gpuArray.js'
 import { createFourierTwiddles, fourierPass } from './fourierPass.js'
 import { waveMipLevelCount, waveMipLevelSize } from './slopeFiltering.js'
 import {
@@ -111,12 +112,12 @@ export class WaveComputeField {
       'float',
     )
     this.cascadeDiffusionWeights = instancedArray(layers, 'vec4')
-    this.foam = instancedArray(count * 2, 'vec2')
+    this.foam = gpuArray(count * 2, 'vec2')
     this.cellCount = count
 
     this.spectrum = instancedArray(count, 'vec4')
     this.waves = instancedArray(count, 'vec4')
-    const intermediate: RowPassOutput = { surface: instancedArray(count, 'vec4'), fold: instancedArray(count, 'vec4'), twiddles: createFourierTwiddles(size) }
+    const intermediate: RowPassOutput = { surface: gpuArray(count, 'vec4'), fold: gpuArray(count, 'vec4'), twiddles: createFourierTwiddles(size) }
     const mipKernels = Array.from({ length: waveMipLevelCount(size) - 1 }, (_value, index) => this.createDownsample(index + 1))
 
     this.kernels = [this.createTransform(true, intermediate), this.createTransform(false, intermediate), ...mipKernels]

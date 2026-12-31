@@ -2,7 +2,8 @@ import { BufferAttribute, BufferGeometry, Group, Mesh, type InterleavedBufferAtt
 import { MeshStandardNodeMaterial } from 'three/webgpu'
 import { describe, expect, it } from 'vitest'
 
-import { ImageOverlayPlugin, padLayerAttributes, unpackLayerAttributes } from '../src/tiles/ImageOverlayPlugin.js'
+import { ImageOverlayPlugin } from '../src/tiles/ImageOverlayPlugin.js'
+import { padLayerAttributes, unpackLayerAttributes } from '../src/tiles/packedLayerAttributes.js'
 import { wrapOverlaysNodeMaterial } from '../src/tiles/wrapOverlaysNodeMaterial.js'
 
 const tileMesh = (plugin: ImageOverlayPlugin): Mesh<BufferGeometry, MeshStandardNodeMaterial> => {
@@ -110,5 +111,60 @@ describe('ImageOverlayPlugin shader layer count, packed layer UVs', () => {
 
     expect(repacked.data).not.toBe(packed)
     expect(repacked.getX(2)).toBe(1)
+  })
+})
+
+describe('ImageOverlayPlugin shader layer count, layer UVs held once', () => {
+  it('holds the layer UVs once, and finds them again when a layer moves, leaves and comes back', () => {
+    const geometry = new BufferGeometry()
+    const layerUV = (value: number) => new BufferAttribute(new Float32Array(9).fill(value), 3)
+    const [low, high] = [layerUV(1), layerUV(2)]
+    const valuesAt = (index: number) => {
+      const attribute = geometry.getAttribute(`layer_uv_${index}`)
+
+      return [attribute.getX(2), attribute.getY(2), attribute.getZ(2)]
+    }
+
+    /** As upstream sets the layers, bottom first. */
+    const setLayers = (...layers: BufferAttribute[]) => {
+      unpackLayerAttributes(geometry)
+      layers.forEach((layer, index) => geometry.setAttribute(`layer_uv_${index}`, layer))
+      for (let index = layers.length; index < 2; index++) geometry.deleteAttribute(`layer_uv_${index}`)
+
+      padLayerAttributes(geometry, 2)
+    }
+
+    geometry.setAttribute('position', new BufferAttribute(new Float32Array(9), 3))
+    setLayers(low, high)
+    expect([low.array.length, high.array.length, low.count]).toEqual([0, 0, 3])
+    setLayers(high)
+    expect([valuesAt(0), valuesAt(1)]).toEqual([
+      [2, 2, 2],
+      [0, 0, 0],
+    ])
+    setLayers(high, low)
+    expect([valuesAt(0), valuesAt(1)]).toEqual([
+      [2, 2, 2],
+      [1, 1, 1],
+    ])
+  })
+
+  it('gives a layer its values back while it waits for the shaders to take one more', () => {
+    const geometry = new BufferGeometry()
+    const draped = new BufferAttribute(new Float32Array(9).fill(2), 3)
+    const inserted = new BufferAttribute(new Float32Array(9).fill(1), 3)
+
+    geometry.setAttribute('position', new BufferAttribute(new Float32Array(9), 3))
+    geometry.setAttribute('layer_uv_0', draped)
+    padLayerAttributes(geometry, 1)
+    unpackLayerAttributes(geometry)
+    geometry.setAttribute('layer_uv_0', inserted)
+    geometry.setAttribute('layer_uv_1', draped)
+    padLayerAttributes(geometry, 1)
+    expect([...draped.array]).toEqual([2, 2, 2, 2, 2, 2, 2, 2, 2])
+    padLayerAttributes(geometry, 2)
+    expect(geometry.getAttribute('layer_uv_0').getX(2)).toBe(1)
+    expect(geometry.getAttribute('layer_uv_1').getX(2)).toBe(2)
+    expect(draped.array.length).toBe(0)
   })
 })
