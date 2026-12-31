@@ -23,15 +23,24 @@ export const toLines = async (file: File) => {
 }
 ```
 
-Use the reader when you need the features to edit, measure or convert. For display alone, give
-`GeoJsonSource` an object URL for a plain WGS 84 GeoJSON file. Revoke it after removing the source.
+To show a file on an earthkit map, read it as a `ShapeTable`, the map's binary format. A worker builds it, so the page
+stays free even with a large file:
+
+```ts
+import { readGeoJsonTable } from '@earthkit/formats/geojson-table'
+import { GeoJsonSource } from '@earthkit/globe/vector'
+
+export const toSource = async (file: File) => new GeoJsonSource({ id: 'survey', data: (await readGeoJsonTable(file)).data })
+```
+
+`@earthkit/formats/geojson` works without a map. `/geojson-table` needs `@earthkit/globe`.
 Coordinates are longitude first. Heights are unchanged.
 
 ## Agent skill
 
 | Skill | Covers |
 | --- | --- |
-| [`read-write-geojson`](skills/read-write-geojson/SKILL.md) | Importing, displaying and exporting local files, workers and cancellation |
+| [`read-write-geojson`](skills/read-write-geojson/SKILL.md) | Importing, displaying and exporting local files, binary tables, workers and cancellation |
 
 ## License
 

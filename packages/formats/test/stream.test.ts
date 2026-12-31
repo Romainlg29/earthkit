@@ -3,31 +3,29 @@ import type { FeatureCollection } from 'geojson'
 import { expect, it, vi } from 'vitest'
 
 import { readGeoJson, writeGeoJson } from '../src/geojson.js'
-import { createReader, type WorkerReply } from '../src/readMessages.js'
+import { createBatchSender, type SplitReply } from '../src/batchSender.js'
+import { ITEM_FIELDS } from '../src/splitRecords.js'
 
 const point = { type: 'Feature' as const, geometry: { type: 'Point' as const, coordinates: [14, 50] }, properties: {} }
 const many = (): FeatureCollection => ({ type: 'FeatureCollection', features: Array.from({ length: 4000 }, (_value, id) => ({ ...point, id })) })
 
-// Exercise both ends of the wire with real structured clones, including the acknowledgement in the other direction.
+// Exercise both ends of the wire with real transfers, including the acknowledgement in the other direction.
 class ReaderWorker {
-  onmessage: ((event: MessageEvent<WorkerReply>) => void) | null = null
+  onmessage: ((event: MessageEvent<SplitReply>) => void) | null = null
   onmessageerror: (() => void) | null = null
   onerror: ((event: ErrorEvent) => void) | null = null
   readonly terminate = vi.fn()
-  pieces = 0
-  fragments = 0
-  afterReply?: (reply: WorkerReply) => void
+  batches = 0
+  afterReply?: (reply: SplitReply) => void
   readonly createWorker = () => this as unknown as Worker
-  readonly postMessage = createReader(reply => {
-    const data = structuredClone(reply)
+  readonly postMessage = createBatchSender((reply, transfer) => {
+    const data = structuredClone(reply, { transfer })
 
-    if (reply.kind === 'features') this.pieces++
-
-    if (reply.kind === 'fragment') this.fragments++
+    if (data.batch !== undefined) this.batches++
 
     queueMicrotask(() => {
-      this.onmessage?.({ data } as MessageEvent<WorkerReply>)
-      this.afterReply?.(reply)
+      this.onmessage?.({ data } as MessageEvent<SplitReply>)
+      this.afterReply?.(data)
     })
   })
 }
@@ -69,20 +67,20 @@ it('assembles pieces in order, then detaches the worker and abort listener', asy
   const input = many()
   const result = await readGeoJson(new Blob([JSON.stringify(input)]), { createWorker: worker.createWorker, signal: controller.signal })
 
-  expect(worker.pieces).toBeGreaterThan(1)
+  expect(worker.batches).toBeGreaterThan(1)
   expect(result.data).toEqual(input)
   expect(worker.onmessage).toBeNull()
   controller.abort()
   expect(worker.terminate).toHaveBeenCalledTimes(1)
 })
 
-it('sends the first features before EOF and waits for an acknowledgement before sending more', async () => {
-  const first = Promise.withResolvers<void>()
+it('sends the first features before EOF and never leaves more than four batches unread', async () => {
   const finished = Promise.withResolvers<void>()
-  let pieces = 0
-  let release: ReadableStreamDefaultController<Uint8Array<ArrayBuffer>>
+  const input = new TextEncoder().encode(JSON.stringify({ ...many(), features: Array.from({ length: 12 }, () => many().features).flat() }))
   const file = new Blob()
-  const input = new TextEncoder().encode(JSON.stringify(many()))
+  let release: ReadableStreamDefaultController<Uint8Array<ArrayBuffer>>
+  let batches = 0
+  let isReading = false
 
   vi.spyOn(file, 'stream').mockReturnValue(
     new ReadableStream({
@@ -92,40 +90,40 @@ it('sends the first features before EOF and waits for an acknowledgement before 
       },
     }),
   )
-  const receive = createReader(message => {
-    if (message.kind === 'features') {
-      pieces++
-      if (pieces === 1) first.resolve()
-      else queueMicrotask(() => receive(null))
-    } else if (message.kind === 'done') finished.resolve()
-    else if (message.kind === 'error') finished.reject(new Error(message.message))
+  const receive = createBatchSender(({ batch, error }) => {
+    if (error !== undefined) finished.reject(new Error(error))
+    else if (batch === undefined) finished.resolve()
+    else {
+      batches++
+      if (isReading) queueMicrotask(() => receive(null))
+    }
   })
 
   receive(file)
-  await first.promise
-  await setImmediate()
-  expect(pieces).toBe(1)
+  for (let turn = 0; turn < 20; turn++) await setImmediate()
+
+  expect(batches).toBe(4)
+  isReading = true
+  for (let unread = 0; unread < 4; unread++) receive(null)
+
   release!.enqueue(input.subarray(-1))
   release!.close()
-  receive(null)
   await finished.promise
-  expect(pieces).toBeGreaterThan(1)
+  expect(batches).toBeGreaterThan(20)
 })
 
-it('splits a single large record, including its positions, long strings, special keys and collection metadata', async () => {
+it('carries a single large record with long strings, special keys and collection metadata', async () => {
   const text = `${'x'.repeat(8191)}🌍${'Č'.repeat(50_000)}`
-  const properties = { ['__proto__']: { label: 'own data' }, text, nested: [[], {}, null] }
+  const properties = { ['__proto__']: { label: 'own data' }, [text]: text, '': 'empty', nested: [[], {}, null] }
   const coordinates = Array.from({ length: 12_000 }, (_value, index) => [14, index / 1000, 40])
   const input = {
     type: 'FeatureCollection' as const,
     description: text,
     features: [{ type: 'Feature' as const, properties, geometry: { type: 'LineString' as const, coordinates } }],
   }
-  const file = await writeGeoJson(input)
   const worker = new ReaderWorker()
-  const result = await readGeoJson(file, { createWorker: worker.createWorker })
+  const result = await readGeoJson(await writeGeoJson(input), { createWorker: worker.createWorker })
 
-  expect(worker.fragments).toBeGreaterThan(2)
   expect(result.data).toEqual(input)
   expect(Object.hasOwn(result.data.features[0]!.properties!, '__proto__')).toBe(true)
   expect(worker.terminate).toHaveBeenCalledTimes(1)
@@ -258,83 +256,48 @@ it('handles feature separators and a closing bracket each in their own chunk', a
   expect(result.data.features).toEqual([point, point])
 })
 
-it('counts the whole feature against the batch limit when it crosses a decode cut', async () => {
-  const first = { ...point, properties: { note: 'x'.repeat(30_000) } }
-  const input = { type: 'FeatureCollection', features: [first, ...many().features.slice(0, 350)] }
+it('cuts batches between features, so each parses alone', async () => {
   const worker = new ReaderWorker()
-  const sizes: number[] = []
-  let largestCount = 0
+  let features = 0
 
-  worker.afterReply = reply => {
-    if (reply.kind !== 'features') return
-
-    largestCount = Math.max(largestCount, reply.features.length)
-    sizes.push(reply.features.reduce((sum, feature) => sum + JSON.stringify(feature).length, 0))
+  worker.afterReply = ({ batch }) => {
+    if (batch !== undefined) features += batch.items.length / ITEM_FIELDS
   }
 
+  const input = { type: 'FeatureCollection', features: [...many().features, ...many().features] }
   const result = await readGeoJson(chunks(' '.repeat(16_384) + JSON.stringify(input)), { createWorker: worker.createWorker })
 
   expect(result.data).toEqual(input)
-  expect(largestCount).toBeLessThanOrEqual(256)
-  expect(Math.max(...sizes)).toBeLessThanOrEqual(32 * 1024)
-  expect(sizes.length).toBeGreaterThan(1)
+  expect(worker.batches).toBeGreaterThan(2)
+  // The collection itself is the last item
+  expect(features).toBe(8001)
 })
 
-it('sends a long Unicode name only once across the slices of a long value', async () => {
-  const key = `${'č'.repeat(16_383)}🌍${'ž'.repeat(48_000)}`
-  const value = '🌍a'.repeat(32_000)
-  const properties = { [key]: value, '': 'empty', ['__proto__']: { note: 'own data' } }
-  const input = { type: 'FeatureCollection' as const, features: [{ ...point, properties }] }
-  const worker = new ReaderWorker()
-  const sizes: number[] = []
-
-  worker.afterReply = reply => {
-    if (reply.kind === 'fragment') sizes.push(JSON.stringify(reply).length)
-  }
-
-  const { data } = await readGeoJson(await writeGeoJson(input), { createWorker: worker.createWorker })
-
-  expect(data).toEqual(input)
-  expect(Object.hasOwn(data.features[0]!.properties!, '__proto__')).toBe(true)
-  expect(sizes.length).toBeGreaterThan(5)
-  // Include a little headroom for the protocol and JSON punctuation.
-  expect(Math.max(...sizes)).toBeLessThan(17_000)
-  expect(sizes.reduce((sum, size) => sum + size, 0)).toBeLessThan(key.length + value.length + 4096)
-})
-
-it.each(['name', 'link'])('keeps a large unsupported CRS %s out of worker errors', async type => {
+it.each(['name', 'link'])('keeps a large unsupported CRS %s out of the error', async type => {
   const label = `EPSG:3857-${'ö'.repeat(90_000)}`
   const crs = { type, properties: type === 'name' ? { name: label } : { href: label } }
-  const worker = new ReaderWorker()
-  let length = 0
+  const pending = readGeoJson(chunks(JSON.stringify({ ...point, crs })), { createWorker: new ReaderWorker().createWorker })
 
-  worker.afterReply = reply => {
-    if (reply.kind === 'error') length = reply.message.length
-  }
-
-  await expect(readGeoJson(chunks(JSON.stringify({ ...point, crs })), { createWorker: worker.createWorker })).rejects.toThrow(/EPSG:3857.*Reproject.*4326/)
-  expect(length).toBeGreaterThan(0)
-  expect(length).toBeLessThan(640)
-  expect(worker.terminate).toHaveBeenCalledTimes(1)
+  await expect(pending).rejects.toThrow(/EPSG:3857.*Reproject.*4326/)
+  expect(((await pending.catch((error: unknown) => error)) as Error).message.length).toBeLessThan(640)
 })
 
-it.each(['features', 'fragment'])('stops after acknowledging the first %s with a custom abort reason', async kind => {
+it('stops after the first batch with a custom abort reason', async () => {
   const controller = new AbortController()
   const reason = new Error('Opened a different file')
   const worker = new ReaderWorker()
-  const sent = vi.spyOn(worker, 'postMessage')
-  const input = kind === 'features' ? many() : { ...point, properties: { note: 'x'.repeat(100_000) } }
 
-  worker.afterReply = reply => {
-    if (reply.kind === kind) controller.abort(reason)
-  }
-
-  const pending = readGeoJson(new Blob([JSON.stringify(input)]), { createWorker: worker.createWorker, signal: controller.signal })
-
-  await expect(pending).rejects.toBe(reason)
+  worker.afterReply = () => controller.abort(reason)
+  await expect(readGeoJson(new Blob([JSON.stringify(many())]), { createWorker: worker.createWorker, signal: controller.signal })).rejects.toBe(reason)
   await setImmediate()
-  expect(sent).toHaveBeenCalledTimes(2)
-  expect(sent).toHaveBeenLastCalledWith(null)
   expect(worker.onmessage).toBeNull()
   expect(worker.terminate).toHaveBeenCalledTimes(1)
+})
+
+it('says that a worker did not load when its error has no message', async () => {
+  const worker = new ReaderWorker()
+  const pending = readGeoJson(new Blob(['{}']), { createWorker: worker.createWorker })
+
+  worker.onerror?.({ preventDefault: vi.fn() } as unknown as ErrorEvent)
+  await expect(pending).rejects.toThrow(/did not load/)
 })

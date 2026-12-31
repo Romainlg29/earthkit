@@ -3,9 +3,10 @@ title: Overview
 description: 'Read and write local GeoJSON and newline-delimited GeoJSON files.'
 ---
 
-Import a file to edit, measure or convert its features. The browser returns a WGS 84 feature collection. By default it reads files up to 2 KiB on the page and larger files in a worker. Nothing is uploaded. You can also export the collection from `draw.getFeatures()`.
+Two readers, one per use. Nothing is uploaded.
 
-For display alone, pass `URL.createObjectURL(file)` to `GeoJsonSource` as its `data` for a plain WGS 84 GeoJSON file. Its vector tile worker loads the file directly. Revoke the URL when the map no longer uses the source.
+- **Edit, measure or convert:** `readGeoJson` gives a WGS 84 feature collection. It reads in small steps, so the page stays responsive. `writeGeoJson` exports one, such as `draw.getFeatures()`.
+- **Show on the map:** `readGeoJsonTable` gives a `ShapeTable`, the map's binary format, built in a worker. Pass it to `GeoJsonSource` as `data`.
 
 ## Installation
 
@@ -13,10 +14,10 @@ For display alone, pass `URL.createObjectURL(file)` to `GeoJsonSource` as its `d
 pnpm add -E @earthkit/formats
 ```
 
-The file tools work without a map. Import `readGeoJson` and `writeGeoJson` from `@earthkit/formats/geojson`.
+`readGeoJson` and `writeGeoJson` come from `@earthkit/formats/geojson` and work without a map. `readGeoJsonTable` comes from `@earthkit/formats/geojson-table` and needs `@earthkit/globe`.
 
 ## Next
 
 - [Read and write GeoJSON](./guides/read-write-geojson.md) covers coordinates, heights, cancellation and display.
 - [Convert a file](./examples/geojson-files.mdx) runs entirely in the browser.
-- [GeoJSON reference](./reference/geojson.md) lists functions and options.
+- [GeoJSON reference](./reference/geojson.md) and [table reference](./reference/geojson-table.md) list functions and options.

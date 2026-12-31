@@ -1,19 +1,20 @@
-import type { Earth } from '@earthkit/globe'
+import type { Earth, GeographicBounds } from '@earthkit/globe'
 import { GeoJsonSource, Imagery, MapStyleSource, StyleLayer } from '@earthkit/globe/react'
+import type { ShapeTable } from '@earthkit/globe/vector'
 import { readGeoJson, writeGeoJson } from '@earthkit/formats/geojson'
-import type { FeatureCollection } from 'geojson'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { readGeoJsonTable } from '@earthkit/formats/geojson-table'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import sample from '../../../../packages/formats/test/fixtures/survey.geojson?raw'
 import { ActionButton, ActionButtons, ControlStatus } from './controls'
 import { rasterBasemapStyle } from './data'
 import { ExampleShell } from './ExampleShell'
-import { frameFile, prepareFileView } from './geoJsonView'
+import { frameFile } from './geoJsonView'
 
 const style = rasterBasemapStyle({ 'raster-saturation': -0.5 }, 'map')
 
-const FileLayer = ({ visible }: { visible: FeatureCollection }) => (
-  <GeoJsonSource id="file" data={visible}>
+const FileLayer = ({ table }: { table: ShapeTable }) => (
+  <GeoJsonSource id="file" data={table}>
     <StyleLayer id="file-areas" type="fill" filter={['==', ['geometry-type'], 'Polygon']} paint={{ 'fill-color': '#0ea5e9', 'fill-opacity': 0.4 }} />
     <StyleLayer id="file-lines" type="line" filter={['!=', ['geometry-type'], 'Point']} paint={{ 'line-color': '#075985', 'line-width': 3 }} />
     <StyleLayer
@@ -67,20 +68,34 @@ const useOperation = () => {
   return { busy, cancel, run, setStatus, status }
 }
 
+interface OpenFile {
+  file: File
+  table: ShapeTable
+}
+
+const boundsOf = (table: ShapeTable | undefined): GeographicBounds | null => {
+  const limits = table?.bounds
+
+  if (limits == null) return null
+
+  const [westDegrees, southDegrees, eastDegrees, northDegrees] = limits
+
+  return { westDegrees, southDegrees, eastDegrees, northDegrees }
+}
+
 const useFile = () => {
-  const [result, setResult] = useState<Awaited<ReturnType<typeof prepareFileView>> | null>(null)
+  const [result, setResult] = useState<OpenFile | null>(null)
   const { busy, cancel, run, status, setStatus } = useOperation()
   const open = useCallback(
     (file: File) => {
       setStatus(`Reading ${file.name}…`)
       void run(async signal => {
-        const next = await readGeoJson(file, { signal })
-        const ready = await prepareFileView(next, signal)
+        const { data: table, warnings } = await readGeoJsonTable(file, { signal })
 
         signal.throwIfAborted()
-        setResult(ready)
+        setResult({ file, table })
 
-        return `${file.name} · ${next.data.features.length} features. ${next.warnings.join(' ')}`
+        return `${file.name} · ${table.length} features. ${warnings.join(' ')}`
       })
     },
     [run, setStatus],
@@ -109,12 +124,14 @@ const useFile = () => {
 
     setStatus('Writing…')
     void run(async signal => {
-      const file = await writeGeoJson(result.data, { newlineDelimited, signal })
+      // The table leaves out bbox and other extra members, so the export starts from the file again
+      const { data } = await readGeoJson(result.file, { signal })
+      const blob = await writeGeoJson(data, { newlineDelimited, signal })
 
       signal.throwIfAborted()
-      download(file, newlineDelimited ? 'features.ndjson' : 'features.geojson')
+      download(blob, newlineDelimited ? 'features.ndjson' : 'features.geojson')
 
-      return `Exported ${result.data.features.length} features.`
+      return `Exported ${data.features.length} features.`
     })
   }
 
@@ -127,12 +144,13 @@ export const GeoJsonFilesExample = () => {
   const { busy, cancel, open, result, save, status } = useFile()
   const input = useRef<HTMLInputElement>(null)
 
-  const bounds = result?.bounds
+  const table = result?.table
+  const bounds = useMemo(() => boundsOf(table), [table])
 
   useEffect(() => earth?.setView('2d', { durationSeconds: 0 }), [earth])
 
   useEffect(() => {
-    if (earth !== null && bounds != null) return frameFile(earth, bounds)
+    if (earth !== null && bounds !== null) return frameFile(earth, bounds)
   }, [earth, bounds])
 
   return (
@@ -177,7 +195,7 @@ export const GeoJsonFilesExample = () => {
       }
     >
       <Imagery>
-        <MapStyleSource style={style}>{result?.bounds ? <FileLayer visible={result.visible} /> : null}</MapStyleSource>
+        <MapStyleSource style={style}>{table === undefined ? null : <FileLayer table={table} />}</MapStyleSource>
       </Imagery>
     </ExampleShell>
   )

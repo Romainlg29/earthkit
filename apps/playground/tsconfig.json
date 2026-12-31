@@ -23,6 +23,7 @@
       "@earthkit/draw/geometry": ["../../packages/draw/src/geometry/index.ts"],
       "@earthkit/draw/react": ["../../packages/draw/src/react/index.ts"],
       "@earthkit/formats/geojson": ["../../packages/formats/src/geojson.ts"],
+      "@earthkit/formats/geojson-table": ["../../packages/formats/src/geojson-table.ts"],
       "@earthkit/geocoder": ["../../packages/geocoder/src/index.ts"],
       "@earthkit/geocoder/react": ["../../packages/geocoder/src/react/index.ts"],
       "@earthkit/measure": ["../../packages/measure/src/index.ts"],

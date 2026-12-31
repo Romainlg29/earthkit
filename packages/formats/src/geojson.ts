@@ -1,16 +1,15 @@
 import type { FeatureCollection, Geometry } from 'geojson'
 
-import { AssembleMessage } from './largeMessage.js'
-import { parseGeoJson, type ReadSummary } from './parseGeoJson.js'
-import type { Reply, WorkerReply } from './readMessages.js'
-import type { GeoJsonFeature } from './validate.js'
-import { yieldToPage } from './yieldToPage.js'
+import type { SplitReply } from './batchSender.js'
+import { readOnPage } from './readOnPage.js'
+import { RecordReader } from './RecordReader.js'
+import { runWorker } from './workerJob.js'
 
 export { writeGeoJson, type WriteGeoJsonOptions } from './writeGeoJson.js'
 
 /** How to run or stop one GeoJSON import. */
 export interface ReadGeoJsonOptions {
-  /** A fresh worker for a different bundler, or null to parse on the page. By default, files up to 2 KiB stay on the page. */
+  /** A fresh worker for a different bundler, or null to do all the work on the page. By default, files up to 2 KiB stay on the page. */
   createWorker?: (() => Worker) | null
   /** Aborting stops the read and rejects the promise with the signal's reason. */
   signal?: AbortSignal
@@ -30,84 +29,34 @@ export interface GeoJsonResult {
 const PAGE_READ_BYTES = 2 * 1024
 const createGeoJsonWorker = (): Worker => new Worker(new URL('./geoJsonWorker.ts', import.meta.url), { type: 'module', name: 'earthkit geojson' })
 
-const workerError = (reason: string): Error =>
-  new Error(`GeoJSON worker failed (${reason}). Pass createWorker for your bundler, or createWorker: null to read on the page.`)
+const readInWorker = (file: Blob, createWorker: () => Worker, signal?: AbortSignal): Promise<RecordReader> => {
+  const reader = new RecordReader()
 
-const append = (output: GeoJsonFeature[], values: GeoJsonFeature[]): void => {
-  for (let index = 0; index < values.length; index++) output.push(values[index]!)
-}
-
-const readInWorker = async (file: Blob, createWorker: () => Worker, features: GeoJsonFeature[], signal?: AbortSignal): Promise<ReadSummary> => {
-  const { promise, resolve, reject } = Promise.withResolvers<ReadSummary>()
-  const cancel = () => reject(signal?.reason)
-  const assembler = new AssembleMessage()
-  let worker: Worker
-
-  try {
-    worker = createWorker()
-  } catch (error) {
-    throw workerError((error as Error).message)
-  }
-
-  try {
-    signal?.throwIfAborted()
-    signal?.addEventListener('abort', cancel, { once: true })
-    worker.onerror = event => {
-      event.preventDefault()
-      reject(workerError(event.message))
-    }
-    worker.onmessageerror = () => reject(workerError('unreadable message'))
-    worker.onmessage = ({ data }: MessageEvent<WorkerReply>) => {
-      if (signal?.aborted === true) return
-
-      try {
-        const message = data.kind === 'fragment' ? (assembler.receive(data) as Reply | undefined) : data
-
-        if (message?.kind === 'error') reject(new Error(message.message))
-        else if (message?.kind === 'done') resolve(message.summary)
-        else {
-          if (message !== undefined) append(features, message.features)
-
-          worker.postMessage(null)
-        }
-      } catch (error) {
-        reject(error)
-      }
-    }
-    worker.postMessage(file)
-
-    return await promise
-  } finally {
-    signal?.removeEventListener('abort', cancel)
-    worker.onmessage = null
-    worker.onmessageerror = null
-    worker.onerror = null
-    worker.terminate()
-  }
-}
-
-const readOnPage = (file: Blob, features: GeoJsonFeature[], signal?: AbortSignal): Promise<ReadSummary> => {
-  let start = performance.now()
-
-  return parseGeoJson(
+  // Each message is a task of its own, so the browser can paint between two batches
+  return runWorker<SplitReply, RecordReader>(
+    createWorker,
     file,
-    ({ features: piece }) => {
-      append(features, piece)
-      if (performance.now() - start < 3) return
+    ({ batch, error }, worker, resolve) => {
+      if (error !== undefined) throw new Error(error)
 
-      return yieldToPage().then(() => {
-        start = performance.now()
-      })
+      if (batch === undefined) {
+        resolve(reader)
+
+        return
+      }
+
+      reader.read(batch)
+      worker.postMessage(null)
     },
     signal,
   )
 }
 
 /**
- * Read a UTF-8 Blob or File as GeoJSON or newline-delimited GeoJSON. A geometry or feature becomes a collection.
- * By default, files over 2 KiB stream in a dedicated worker that stops when the read ends.
- * Use strings for ids outside the safe integer range.
- * For display alone, give GeoJsonSource an object URL for a plain GeoJSON file instead.
+ * Read a UTF-8 Blob or File as GeoJSON objects to edit, measure or convert. A geometry or feature becomes a collection.
+ * It also takes newline-delimited GeoJSON. Files over 2 KiB stream through a worker, and the page parses small pieces with
+ * pauses between them. Use strings for ids outside the safe integer range.
+ * To show a file on the map, `readGeoJsonTable` takes less time and memory.
  *
  * @example
  * ```ts
@@ -123,18 +72,7 @@ export const readGeoJson = async (
   { createWorker = file.size <= PAGE_READ_BYTES ? null : createGeoJsonWorker, signal }: ReadGeoJsonOptions = {},
 ): Promise<GeoJsonResult> => {
   signal?.throwIfAborted()
-  const features: GeoJsonFeature[] = []
-  const summary = await (createWorker === null ? readOnPage(file, features, signal) : readInWorker(file, createWorker, features, signal))
-  const { collection, missingGeometry, multipleCollections } = summary
-  const warnings: string[] = []
+  const reader = await (createWorker === null ? readOnPage(file, signal) : readInWorker(file, createWorker, signal))
 
-  if (missingGeometry > 0) {
-    warnings.push(`${missingGeometry} ${missingGeometry === 1 ? 'feature has' : 'features have'} no geometry. Add a geometry to show each one on the map.`)
-  }
-
-  if (multipleCollections) warnings.push('Combined records into one collection. Read collections separately to keep their individual metadata.')
-
-  collection.features = features
-
-  return { data: collection, layers: [], warnings }
+  return { ...reader.finish(), layers: [] }
 }

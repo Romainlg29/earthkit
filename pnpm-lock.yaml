@@ -600,6 +600,9 @@ importers:
         specifier: ^7946.0.16
         version: 7946.0.16
     devDependencies:
+      '@earthkit/globe':
+        specifier: workspace:*
+        version: link:../react-three-earth
       '@types/node':
         specifier: ^26.6.6
         version: 26.6.6

@@ -17,7 +17,12 @@
       "types": "./dist/geojson.d.ts",
       "default": "./dist/geojson.js"
     },
+    "./geojson-table": {
+      "types": "./dist/geojson-table.d.ts",
+      "default": "./dist/geojson-table.js"
+    },
     "./geojson-worker.js": "./dist/geojson-worker.js",
+    "./geojson-table-worker.js": "./dist/geojson-table-worker.js",
     "./package.json": "./package.json"
   },
   "publishConfig": {
@@ -32,7 +37,16 @@
   "dependencies": {
     "@types/geojson": "^7946.0.16"
   },
+  "peerDependencies": {
+    "@earthkit/globe": ">=0.1.0-alpha.0 <1.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@earthkit/globe": {
+      "optional": true
+    }
+  },
   "devDependencies": {
+    "@earthkit/globe": "workspace:*",
     "@types/node": "^26.6.6",
     "tsdown": "^0.23.7",
     "vitest": "^5.1.1"

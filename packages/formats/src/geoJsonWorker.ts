@@ -1,9 +1,9 @@
-import { createReader, type WorkerReply } from './readMessages.js'
+import { createBatchSender, type SplitReply } from './batchSender.js'
 
 const scope = self as unknown as {
   onmessage: (event: MessageEvent<Blob | null>) => void
-  postMessage(message: WorkerReply): void
+  postMessage(message: SplitReply, transfer: ArrayBuffer[]): void
 }
-const receive = createReader(message => scope.postMessage(message))
+const receive = createBatchSender((reply, transfer) => scope.postMessage(reply, transfer))
 
 scope.onmessage = event => receive(event.data)

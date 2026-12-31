@@ -40,6 +40,7 @@
       "@earthkit/measure": ["../../packages/measure/src/index.ts"],
       "@earthkit/measure/react": ["../../packages/measure/src/react/index.ts"],
       "@earthkit/formats/geojson": ["../../packages/formats/src/geojson.ts"],
+      "@earthkit/formats/geojson-table": ["../../packages/formats/src/geojson-table.ts"],
       "@earthkit/geocoder": ["../../packages/geocoder/src/index.ts"],
       "@earthkit/geocoder/react": ["../../packages/geocoder/src/react/index.ts"],
       "@earthkit/compare": ["../../packages/compare/src/index.ts"],

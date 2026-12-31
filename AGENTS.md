@@ -38,7 +38,8 @@ instead.
   `src/GridAnalysis.ts`: heights read and worked on over frames, painted as a draped layer), `LineOfSight`, `Contours` in the terrain's
   shader, and the same as plain functions (`src/compute*.ts`). Ships its skill in `packages/analysis/skills/`.
 - `packages/formats`: `@earthkit/formats`, file readers and writers by subpath. `/geojson` reads GeoJSON and newline-delimited
-  GeoJSON in a worker and writes either as a Blob. Ships its skill in `packages/formats/skills/`.
+  GeoJSON (a worker cuts the bytes into features, `src/splitRecords.ts`, and the page parses them in small batches) and writes
+  either as a Blob; `/geojson-table` reads them as a `ShapeTable`, built in a worker (`@earthkit/globe` an optional peer). Ships its skill in `packages/formats/skills/`.
 - `packages/geotiff`: `@earthkit/geotiff`, GeoTIFF imagery as an `ImagerySource` on the public API, over geotiff.js: a worker
   (`src/geoTiffWorker.ts`) reads the parts in view (`src/GeoTiffReader.ts`) and reprojects them (`src/tilePlan.ts`). Ships its skill in
   `packages/geotiff/skills/`.

@@ -191,3 +191,34 @@ it.each([false, true])('refuses a non-finite height after a large first member (
 
   await expect(writeGeoJson(input, { newlineDelimited })).rejects.toThrow(/finite/)
 })
+
+it('keeps an empty point and counts it with the features without a geometry', async () => {
+  const empty = '{"type":"Feature","properties":null,"geometry":{"type":"Point","coordinates":[]}}'
+  const { data, warnings } = await parse(`${empty}\n{"type":"Feature","properties":null,"geometry":null}\n${point}`)
+
+  expect(data.features[0]).toEqual(JSON.parse(empty))
+  expect(warnings).toEqual([expect.stringMatching(/^2 features/)])
+})
+
+it('reads a null id as no id', async () => {
+  const { data } = await parse('{"type":"Feature","id":null,"properties":null,"geometry":null}')
+
+  expect(data.features).toEqual([{ type: 'Feature', properties: null, geometry: null }])
+})
+
+it.each([
+  ['broken JSON', 'oops', /line 6 \(feature 2\)[\s\S]*Check the JSON/],
+  ['a missing latitude', '', /line 6 \(feature 2\): Give each position at least a longitude and latitude\.$/],
+])('says which feature of a formatted collection has %s', async (_problem, latitude, message) => {
+  const feature = '{"type":"Feature","properties":null,"geometry":null}'
+  const bad = `{"type":"Feature","properties":null,"geometry":{"type":"Point","coordinates":[1${latitude === '' ? '' : `,${latitude}`}]}}`
+
+  await expect(parse(`{\n"type":"FeatureCollection",\n"features":[\n${feature},\n${feature},\n${bad}\n]}`)).rejects.toThrow(message)
+})
+
+it.each(['{"type":"FeatureCollection","features":[{"type":"Feature"}}', '{"type":"FeatureCollection","features":[{"type":"Feature","a":[}]}]}', '{"a":1]'])(
+  'rejects mismatched brackets %s',
+  async input => {
+    await expect(parse(input)).rejects.toThrow(/GeoJSON at line 1/)
+  },
+)

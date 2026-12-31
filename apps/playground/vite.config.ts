@@ -8,7 +8,7 @@ import { fixtureTiles } from './fixtures/vitePlugin.ts'
 
 const library = (path: string) => fileURLToPath(new URL(`../../packages/react-three-earth/src/${path}`, import.meta.url))
 const drawLibrary = (path: string) => fileURLToPath(new URL(`../../packages/draw/src/${path}`, import.meta.url))
-const geoJsonFiles = fileURLToPath(new URL('../../packages/formats/src/geojson.ts', import.meta.url))
+const formatsLibrary = (path: string) => fileURLToPath(new URL(`../../packages/formats/src/${path}`, import.meta.url))
 const geocoderLibrary = (path: string) => fileURLToPath(new URL(`../../packages/geocoder/src/${path}`, import.meta.url))
 const measureLibrary = (path: string) => fileURLToPath(new URL(`../../packages/measure/src/${path}`, import.meta.url))
 const compareLibrary = (path: string) => fileURLToPath(new URL(`../../packages/compare/src/${path}`, import.meta.url))
@@ -54,7 +54,8 @@ export default defineConfig({
       { find: /^@earthkit\/draw$/, replacement: drawLibrary('index.ts') },
       { find: /^@earthkit\/draw\/geometry$/, replacement: drawLibrary('geometry/index.ts') },
       { find: /^@earthkit\/geocoder\/react$/, replacement: geocoderLibrary('react/index.ts') },
-      { find: /^@earthkit\/formats\/geojson$/, replacement: geoJsonFiles },
+      { find: /^@earthkit\/formats\/geojson$/, replacement: formatsLibrary('geojson.ts') },
+      { find: /^@earthkit\/formats\/geojson-table$/, replacement: formatsLibrary('geojson-table.ts') },
       { find: /^@earthkit\/geocoder$/, replacement: geocoderLibrary('index.ts') },
       { find: /^@earthkit\/measure\/react$/, replacement: measureLibrary('react/index.ts') },
       { find: /^@earthkit\/measure$/, replacement: measureLibrary('index.ts') },

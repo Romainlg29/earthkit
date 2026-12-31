@@ -119,6 +119,14 @@ export const SECTIONS: Section[] = [
         description: 'Read and write GeoJSON and newline-delimited GeoJSON with @earthkit/formats/geojson.',
         requireDocumentation: true,
       },
+      {
+        importPath: '@earthkit/formats/geojson-table',
+        file: 'packages/formats/src/geojson-table.ts',
+        slug: 'geojson-table',
+        title: 'GeoJSON as a table',
+        description: "Read GeoJSON files as the map's binary ShapeTable with @earthkit/formats/geojson-table.",
+        requireDocumentation: true,
+      },
     ],
   },
   ...[

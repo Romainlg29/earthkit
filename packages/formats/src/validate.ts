@@ -86,6 +86,14 @@ const levelsOf = (type: unknown): number => {
   }
 }
 
+const isEmpty = (value: unknown): boolean => Array.isArray(value) && value.length === 0
+
+/**
+ * False for a geometry with empty coordinates, such as PostGIS's `POINT EMPTY`: RFC 7946 lets a reader take it for null.
+ * @internal
+ */
+export const hasPositions = (geometry: Geometry): boolean => !isEmpty(geometry.type === 'GeometryCollection' ? geometry.geometries : geometry.coordinates)
+
 /** @internal */
 export const checkGeometry = (value: unknown): Geometry => {
   if (!isObject(value)) throw new Error('Use a GeoJSON geometry or null for a feature without one.')
@@ -95,7 +103,7 @@ export const checkGeometry = (value: unknown): Geometry => {
     if (!Array.isArray(value.geometries)) throw new Error('Give a GeometryCollection a geometries array.')
 
     for (const child of value.geometries) checkGeometry(child)
-  } else checkCoordinates(value.coordinates, levelsOf(value.type))
+  } else if (value.type !== 'Point' || !isEmpty(value.coordinates)) checkCoordinates(value.coordinates, levelsOf(value.type))
 
   return value as unknown as Geometry
 }
@@ -114,6 +122,9 @@ export const readFeature = (value: unknown): GeoJsonFeature => {
   if (!isObject(value) || value.type !== 'Feature') throw new Error('Use a GeoJSON Feature for each item in features.')
 
   checkCrs(value)
+  // Some exporters write a missing id as null, which GeoJSON does not allow
+  if (value.id === null) delete value.id
+
   checkId(value.id)
 
   if (value.properties != null && !isObject(value.properties)) throw new Error('Use an object or null for feature properties.')
