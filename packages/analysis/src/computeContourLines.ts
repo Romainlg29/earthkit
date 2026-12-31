@@ -50,22 +50,158 @@ const CASES: ReadonlyArray<ReadonlyArray<readonly [number, number]>> = [
   [],
 ]
 
-/** Every side of the grid has a number: the ones along the rows first, then the ones along the columns. */
-const sideKey = ({ columns, rows }: ElevationGrid, column: number, row: number, side: number): number => {
-  const acrossRows = columns * rows
+/** The heights to draw: whole multiples of an interval, from `first` to `last`. */
+interface Levels {
+  first: number
+  last: number
+  intervalMeters: number
+}
 
-  if (side === TOP) return row * columns + column
+/**
+ * The cells each height passes, in the grid's order: those of level `first + i` are in `cells` from `starts[i]` to
+ * `starts[i + 1]`.
+ */
+interface CellsByLevel {
+  starts: Uint32Array
+  cells: Uint32Array
+}
 
-  if (side === BOTTOM) return (row + 1) * columns + column
+/** Calls back with each cell and the levels passing it, `from` to `to` (none when `from` is more than `to`). */
+const visitCells = ({ columns, rows, heights }: ElevationGrid, levels: Levels, visit: (cell: number, from: number, to: number) => void): void => {
+  const { first, last, intervalMeters } = levels
 
-  return acrossRows + row * columns + (side === LEFT ? column : column + 1)
+  for (let row = 0; row < rows - 1; row++) {
+    for (let cell = row * columns; cell < (row + 1) * columns - 1; cell++) {
+      const topLeft = heights[cell]!
+      const topRight = heights[cell + 1]!
+      const bottomLeft = heights[cell + columns]!
+      const bottomRight = heights[cell + columns + 1]!
+      const lowest = Math.min(topLeft, topRight, bottomLeft, bottomRight)
+      const highest = Math.max(topLeft, topRight, bottomLeft, bottomRight)
+
+      // One corner is unknown
+      if (Number.isNaN(lowest)) continue
+
+      let from = Math.max(first, Math.floor(lowest / intervalMeters))
+      let to = Math.min(last, Math.ceil(highest / intervalMeters))
+
+      // A corner at the very height counts as above it: a level passes from just over the lowest corner to the highest
+      while (from <= to && from * intervalMeters <= lowest) from++
+
+      while (to >= from && to * intervalMeters > highest) to--
+
+      visit(cell, from, to)
+    }
+  }
+}
+
+/** Sorts the cells by level once, rather than looking through the whole grid for each. */
+const sortCells = (grid: ElevationGrid, levels: Levels): CellsByLevel => {
+  const starts = new Uint32Array(levels.last - levels.first + 2)
+
+  visitCells(grid, levels, (_cell, from, to) => {
+    for (let level = from; level <= to; level++) starts[level - levels.first + 1]!++
+  })
+  for (let index = 1; index < starts.length; index++) starts[index]! += starts[index - 1]!
+
+  const cells = new Uint32Array(starts.at(-1)!)
+  const next = starts.slice()
+
+  visitCells(grid, levels, (cell, from, to) => {
+    for (let level = from; level <= to; level++) cells[next[level - levels.first]!++] = cell
+  })
+
+  return { starts, cells }
+}
+
+/** Which corners of a cell stand above a height, as `CASES` counts them. */
+const cornersAbove = (heights: Float32Array, cell: number, columns: number, level: number): number =>
+  (heights[cell]! >= level ? 1 : 0) +
+  (heights[cell + 1]! >= level ? 2 : 0) +
+  (heights[cell + columns + 1]! >= level ? 4 : 0) +
+  (heights[cell + columns]! >= level ? 8 : 0)
+
+/**
+ * The pieces of one height's lines: each side of the grid joined to the one or two it leads to. Every side has a number,
+ * the ones along the rows first, then the ones along the columns.
+ */
+class SideLinks {
+  /** The sides joined, in the order they came. */
+  readonly sides: Uint32Array
+  count = 0
+  protected readonly links: Uint32Array
+  /** How many of a side's two links are left. */
+  protected readonly left: Uint8Array
+  protected readonly grid: ElevationGrid
+
+  constructor(grid: ElevationGrid) {
+    const sides = grid.columns * grid.rows * 2
+
+    this.grid = grid
+    this.sides = new Uint32Array(sides)
+    this.links = new Uint32Array(sides * 2)
+    this.left = new Uint8Array(sides)
+  }
+
+  /** Joins the sides of the cells one height passes. The links of the height before must all be taken. */
+  read(cells: Uint32Array, level: number): void {
+    const { columns, heights } = this.grid
+
+    this.count = 0
+    for (const cell of cells) {
+      for (const [from, to] of CASES[cornersAbove(heights, cell, columns, level)]!) {
+        const fromSide = this.sideOf(cell, from)
+        const toSide = this.sideOf(cell, to)
+
+        this.join(fromSide, toSide)
+        this.join(toSide, fromSide)
+      }
+    }
+  }
+
+  linksLeft(side: number): number {
+    return this.left[side]!
+  }
+
+  /** Takes a side's last link out, at both ends. Returns the side it leads to, or -1 without one. */
+  take(side: number): number {
+    const { left, links } = this
+
+    if (left[side] === 0) return -1
+
+    const next = links[side * 2 + --left[side]!]!
+
+    // The link back: the one kept moves to the first place
+    if (links[next * 2] === side) links[next * 2] = links[next * 2 + 1]!
+
+    left[next]!--
+
+    return next
+  }
+
+  protected join(side: number, to: number): void {
+    // A side met for the first time at this height: those of the height before have no link left
+    if (this.left[side] === 0) this.sides[this.count++] = side
+
+    this.links[side * 2 + this.left[side]!++] = to
+  }
+
+  protected sideOf(cell: number, side: number): number {
+    const { columns, rows } = this.grid
+
+    if (side === TOP) return cell
+
+    if (side === BOTTOM) return cell + columns
+
+    return columns * rows + (side === LEFT ? cell : cell + 1)
+  }
 }
 
 /** The place on a side where the ground passes a height. */
-const crossing = (grid: ElevationGrid, key: number, level: number): [number, number] => {
+const crossing = (grid: ElevationGrid, side: number, level: number): [number, number] => {
   const { columns, rows, heights } = grid
-  const alongRow = key < columns * rows
-  const index = alongRow ? key : key - columns * rows
+  const alongRow = side < columns * rows
+  const index = alongRow ? side : side - columns * rows
   const column = index % columns
   const row = Math.floor(index / columns)
   const first = heights[index]!
@@ -75,81 +211,38 @@ const crossing = (grid: ElevationGrid, key: number, level: number): [number, num
   return alongRow ? [grid.longitudeAt(column + share), grid.latitudeAt(row)] : [grid.longitudeAt(column), grid.latitudeAt(row + share)]
 }
 
-/** Which corners of a cell stand above a height, as `CASES` counts them; none when one is unknown. */
-const cornersAbove = (heights: Float32Array, index: number, columns: number, level: number): number => {
-  const topLeft = heights[index]!
-  const topRight = heights[index + 1]!
-  const bottomLeft = heights[index + columns]!
-  const bottomRight = heights[index + columns + 1]!
-
-  if (Number.isNaN(topLeft + topRight + bottomLeft + bottomRight)) return 0
-
-  return (topLeft >= level ? 1 : 0) + (topRight >= level ? 2 : 0) + (bottomRight >= level ? 4 : 0) + (bottomLeft >= level ? 8 : 0)
-}
-
-/** The pieces of one height's lines: each side of the grid joined to the one or two it leads to. */
-const linkSides = (grid: ElevationGrid, level: number): Map<number, number[]> => {
-  const { columns, rows, heights } = grid
-  const links = new Map<number, number[]>()
-  const link = (from: number, to: number): void => {
-    const held = links.get(from)
-
-    if (held === undefined) links.set(from, [to])
-    else held.push(to)
-  }
-
-  for (let row = 0; row < rows - 1; row++) {
-    for (let column = 0; column < columns - 1; column++) {
-      const index = row * columns + column
-
-      for (const [from, to] of CASES[cornersAbove(heights, index, columns, level)]!) {
-        const fromKey = sideKey(grid, column, row, from)
-        const toKey = sideKey(grid, column, row, to)
-
-        link(fromKey, toKey)
-        link(toKey, fromKey)
-      }
-    }
-  }
-
-  return links
-}
-
 /** Follows the pieces from a side to the line's end, taking them out as it goes. */
-const follow = (links: Map<number, number[]>, start: number): number[] => {
-  const line = [start]
-  let current = start
+const follow = (grid: ElevationGrid, links: SideLinks, start: number, level: number): Array<[number, number]> => {
+  let last = crossing(grid, start, level)
+  const line = [last]
 
-  for (;;) {
-    const next = links.get(current)?.pop()
+  for (let side = links.take(start); side !== -1; side = links.take(side)) {
+    const place = crossing(grid, side, level)
 
-    if (next === undefined) return line
+    // Through a point of the grid at the very height of the line, several sides are crossed at one place
+    if (place[0] === last[0] && place[1] === last[1]) continue
 
-    const back = links.get(next)!
-
-    back.splice(back.indexOf(current), 1)
-    line.push(next)
-    current = next
+    line.push(place)
+    last = place
   }
-}
 
-/** Through a point of the grid at the very height of the line, several sides are crossed at one place. */
-const withoutRepeats = (places: ReadonlyArray<[number, number]>): Array<[number, number]> =>
-  places.filter(([x, y], index) => index === 0 || x !== places[index - 1]![0] || y !== places[index - 1]![1])
+  return line
+}
 
 /** The whole lines at one height. */
-const linesAt = (grid: ElevationGrid, heightMeters: number): Array<Array<[number, number]>> => {
-  const links = linkSides(grid, heightMeters)
-  // From their ends first, so an open line comes out whole; what is left closes on itself.
-  const ends = [...links].filter(([, held]) => held.length === 1).map(([key]) => key)
+const linesAt = (grid: ElevationGrid, links: SideLinks, level: number): Array<Array<[number, number]>> => {
   const lines: Array<Array<[number, number]>> = []
+  // From their ends first, so an open line comes out whole; what is left closes on itself
+  const ends = links.sides.slice(0, links.count).filter(side => links.linksLeft(side) === 1)
 
-  for (const start of [...ends, ...links.keys()]) {
-    if (links.get(start)!.length === 0) continue
+  for (const starts of [ends, links.sides.subarray(0, links.count)]) {
+    for (const start of starts) {
+      if (links.linksLeft(start) === 0) continue
 
-    const coordinates = withoutRepeats(follow(links, start).map(key => crossing(grid, key, heightMeters)))
+      const line = follow(grid, links, start, level)
 
-    if (coordinates.length > 1) lines.push(coordinates)
+      if (line.length > 1) lines.push(line)
+    }
   }
 
   return lines
@@ -197,10 +290,16 @@ export const computeContourLines = (
     throw new Error(`computeContourLines: ${lastLevel - firstLevel} lines from ${Math.round(lowest)} m to ${Math.round(highest)} m; raise intervalMeters.`)
   }
 
+  if (lastLevel < firstLevel) return collection
+
+  const { starts, cells } = sortCells(grid, { first: firstLevel, last: lastLevel, intervalMeters })
+  const links = new SideLinks(grid)
+
   for (let level = firstLevel; level <= lastLevel; level++) {
     const heightMeters = level * intervalMeters
 
-    for (const coordinates of linesAt(grid, heightMeters)) {
+    links.read(cells.subarray(starts[level - firstLevel]!, starts[level - firstLevel + 1]!), heightMeters)
+    for (const coordinates of linesAt(grid, links, heightMeters)) {
       collection.features.push({
         type: 'Feature',
         geometry: { type: 'LineString', coordinates },
