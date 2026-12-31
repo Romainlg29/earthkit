@@ -1,5 +1,12 @@
 # @earthkit/formats
 
+## 0.1.0-beta.10
+
+### Minor Changes
+
+- GeoParquet: `@earthkit/formats/geoparquet` reads files with `readGeoParquet`, only the columns asked for and, with `bounds`, only the row groups near them. `@earthkit/formats/geoparquet-table` reads the same with `readGeoParquetTable` as a `ShapeTable`, built in a worker. ZSTD, Snappy and gzip files are read. ([#550](https://github.com/Romainlg29/earthkit/pull/550))
+- Shapefile: `@earthkit/formats/shapefile` reads a zipped shapefile, or its files chosen together, with `readShapefile`. `@earthkit/formats/shapefile-table` reads the same with `readShapefileTable` as a `ShapeTable`, built in a worker. Map grids are converted with a proj4 converter the app passes as `projection`. ([21f1dd1](https://github.com/Romainlg29/earthkit/commit/21f1dd196b5579fa2728e0a4c7bcb0e3205953ae))
+
 ## 0.1.0-beta.9
 
 ### Minor Changes
