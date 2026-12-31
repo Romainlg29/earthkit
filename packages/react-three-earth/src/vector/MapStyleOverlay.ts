@@ -188,12 +188,10 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
 
     this.screenSymbols =
       symbols === 'screen' ? new ScreenSymbols(this, symbolFadeDurationSeconds === undefined ? {} : { fadeDurationSeconds: symbolFadeDurationSeconds }) : null
-    this.extrusions = (options.extrusions ?? '3d') === '3d' ? new Extrusions(this) : null
+    this.extrusions = (options.extrusions ?? '3d') === '3d' ? new Extrusions(this, () => this.sync.rebuildTiles(request => request.extrusions === true)) : null
     this.buckets = new RefCountedCache<LoadedBucket>({
       load: (key, signal) => this.loadBucket(key, signal),
-      dispose: loaded => {
-        this.disposeBucket(loaded)
-      },
+      dispose: loaded => this.disposeBucket(loaded),
       getByteLength: loaded => loaded.bucket.byteLength,
       retainedBytes: retainedTileBytes,
     })
@@ -595,6 +593,7 @@ export class MapStyleOverlay extends XYZTilesOverlay implements GpuComposedOverl
   protected disposeBucket(loaded: LoadedBucket): void {
     this.featureStates.index(loaded, false)
     loaded.meshes?.dispose()
+    this.extrusions?.disposeBuildings(loaded.bucket.extrusions ?? null)
     this.rasterLayers.releaseTile(loaded.bucket.raster)
   }
 

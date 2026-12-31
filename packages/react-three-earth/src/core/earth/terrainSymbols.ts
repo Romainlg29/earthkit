@@ -1,4 +1,5 @@
 import { PerspectiveCamera, type Camera, type Vector2, type Vector3 } from 'three'
+import type { WebGPURenderer } from 'three/webgpu'
 
 import type { ExtrusionFrame } from '../../vector/extrusions/Extrusions.js'
 import type { ViewMorph } from '../../view/ViewMorph.js'
@@ -55,11 +56,13 @@ export class TerrainSymbolsFrame {
       requestFrame,
       terrainVersion: 0,
       sunDirection: null,
+      renderer: null,
     }
   }
 
-  /** This frame's camera and its view on the ellipsoid (no terrain raycast), before `update`. @hot */
-  setCamera(camera: Camera, view: MapView): void {
+  /** This frame's camera, its view on the ellipsoid (no terrain raycast) and what draws it, before `update`. @hot */
+  setCamera(camera: Camera, view: MapView, renderer: WebGPURenderer): void {
+    this.frame.renderer = renderer
     this.camera = camera
     this.view = view
   }

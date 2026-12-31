@@ -570,7 +570,10 @@ export interface ExtrusionMesh {
   /** The same centre in Web Mercator metres: `flatPositions` are relative to it. */
   originMercatorXMeters: number
   originMercatorYMeters: number
-  /** Three floats per vertex: east, north, up, in metres from the origin, heights evaluated at the tile's zoom. */
+  /**
+   * Three floats per vertex: east, north, up, in metres from the origin, heights evaluated at the tile's zoom. Empty, as
+   * every array per vertex and `indices`, once the main thread has made the tile's meshes (`createTileBuildings`).
+   */
   positions: Float32Array
   /** Three floats per vertex: Web Mercator x and y from the origin, and the height times the local scale factor. */
   flatPositions: Float32Array
