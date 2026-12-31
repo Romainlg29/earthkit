@@ -118,7 +118,12 @@ it('refuses a system in grads unless the app states a converter', () => {
   const system = systemOfProjJson({ type: 'GeographicCRS', name: 'NTF (Paris)', coordinate_system: { axis: [{ unit: 'grad' }] } })
 
   const degree = { type: 'AngularUnit', name: 'Degree', conversion_factor: 0.0174532925199433 }
-  const esri = systemOfProjJson({ type: 'GeographicCRS', name: 'GCS_WGS_1984', coordinate_system: { axis: [{ unit: degree }] } })
+  const esri = systemOfProjJson({
+    type: 'GeographicCRS',
+    name: 'GCS_WGS_1984',
+    datum: { name: 'World Geodetic System 1984' },
+    coordinate_system: { axis: [{ unit: degree }] },
+  })
 
   expect(isProjected(esri, 'foreign')).toBe(false)
   expect(() => isProjected(systemOfProjJson({ type: 'CompoundCRS', components: [system.definition as ProjJson] }), 'foreign')).toThrow(/grads/)
