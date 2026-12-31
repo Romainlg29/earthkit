@@ -1,6 +1,6 @@
 {
   "name": "@earthkit/moon",
-  "version": "0.1.0-beta.8",
+  "version": "0.1.0-beta.9",
   "description": "The real Moon for @earthkit/globe: its place to a few arcseconds, its libration, its surface map and earthshine",
   "keywords": [
     "earthkit",

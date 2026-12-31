@@ -1,5 +1,12 @@
 # @earthkit/scatter
 
+## 0.1.0-beta.9
+
+### Patch Changes
+
+- The far-object impostors take the atmosphere's light per pixel: their own varyings leave too few interpolants for the per-vertex light, whose pipelines failed to compile on WebGPU. ([#517](https://github.com/Romainlg29/earthkit/pull/517))
+- Scattered objects take several times less memory on the page with GPU culling, and about a quarter less on the GPU: the page keeps one packed copy of each object, what the culling writes is on the GPU alone, and impostors read their axes from 16 bytes instead of 48. ([#540](https://github.com/Romainlg29/earthkit/pull/540))
+
 ## 0.1.0-beta.8
 
 ### Patch Changes

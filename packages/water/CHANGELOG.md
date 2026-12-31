@@ -1,5 +1,12 @@
 # @earthkit/water
 
+## 0.1.0-beta.9
+
+### Patch Changes
+
+- `computeContourLines` is several times faster on hilly ground, and so are the flow maps of lakes and wide rivers with detailed shores. The lines and the water drawn are the same. ([#537](https://github.com/Romainlg29/earthkit/pull/537))
+- The sea's waves take less memory on the page: the buffers only the GPU writes share one array of zeros instead of keeping one each. ([#542](https://github.com/Romainlg29/earthkit/pull/542))
+
 ## 0.1.0-beta.8
 
 ### Patch Changes

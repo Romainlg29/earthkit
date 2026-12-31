@@ -1,5 +1,11 @@
 # @earthkit/weather
 
+## 0.1.0-beta.9
+
+### Patch Changes
+
+- Lightning bolts keep their least width in screen pixels at any render scale (`resolutionScale` on the render pipeline). ([#517](https://github.com/Romainlg29/earthkit/pull/517))
+
 ## 0.1.0-beta.8
 
 ### Minor Changes
