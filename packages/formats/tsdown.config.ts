@@ -9,6 +9,8 @@ const workerFiles = new Map([
   ['gpxTable', 'gpx-table'],
   ['kml', 'kml'],
   ['kmlTable', 'kml-table'],
+  ['flatGeobuf', 'flatgeobuf'],
+  ['flatGeobufTable', 'flatgeobuf-table'],
 ])
 
 export default defineConfig({
@@ -29,6 +31,10 @@ export default defineConfig({
     'kml-table': 'src/kml-table.ts',
     'kml-worker': 'src/kmlWorker.ts',
     'kml-table-worker': 'src/kmlTableWorker.ts',
+    flatgeobuf: 'src/flatgeobuf.ts',
+    'flatgeobuf-table': 'src/flatgeobuf-table.ts',
+    'flatgeobuf-worker': 'src/flatGeobufWorker.ts',
+    'flatgeobuf-table-worker': 'src/flatGeobufTableWorker.ts',
   },
   format: 'esm',
   platform: 'browser',

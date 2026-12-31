@@ -1,0 +1,175 @@
+import type { Geometry } from 'geojson'
+
+import { messageOf } from '../errors.js'
+import type { FeatureParser, FeatureSink } from '../features/sink.js'
+import { readChunks } from '../features/readChunks.js'
+import type { GeoJsonFeature } from '../validate.js'
+import { FlatTable } from './flatBuffer.js'
+import { Frames } from './frames.js'
+import { geometriesOf } from './geometry.js'
+import { columnsOf, readProperties, type Column } from './properties.js'
+
+/** Which columns become properties. */
+export interface FlatGeobufColumns {
+  /** The columns to keep, to save memory on wide files. All by default. */
+  columns?: string[]
+  /** A column that gives each feature its `id`. */
+  idColumn?: string
+}
+
+/** Each node of the spatial index is a box of four doubles and an offset. */
+const NODE_BYTES = 40
+
+const indexBytes = (features: number, nodeSize: number): number => {
+  if (features === 0 || nodeSize === 0) return 0
+
+  let count = features
+  let nodes = features
+
+  do {
+    count = Math.ceil(count / Math.max(nodeSize, 2))
+    nodes += count
+  } while (count !== 1)
+
+  return nodes * NODE_BYTES
+}
+
+interface Header {
+  geometryType: number
+  columns: Column[]
+  features: number
+}
+
+const checkCrs = (crs: FlatTable | undefined): void => {
+  if (crs === undefined) return
+
+  const code = crs.int32(1)
+  const organisation = crs.string(0).toUpperCase()
+  const wkt = crs.string(4)
+  // Without a code, only a geographic WGS 84 definition is taken
+  const known = code === 4326 && (organisation === '' || organisation === 'EPSG')
+  const unnamed = code === 0 && (wkt === '' || (/^\s*GEOG(?:CS|CRS)/i.test(wkt) && /WGS[ _]?(?:19)?84/i.test(wkt)))
+
+  if (!known && !unnamed) {
+    throw new Error(`Unsupported CRS ${organisation}:${code}. Reproject to WGS 84 (EPSG:4326), for example with ogr2ogr -t_srs EPSG:4326.`)
+  }
+}
+
+const readHeader = (bytes: Uint8Array, wanted: string[] | undefined): { header: Header; indexSize: number } => {
+  const table = FlatTable.root(bytes)
+
+  checkCrs(table.table(10))
+  const columns = columnsOf(table.tables(7), wanted === undefined ? undefined : new Set(wanted))
+  const missing = wanted?.find(name => !columns.some(column => column.name === name))
+
+  if (missing !== undefined) {
+    const names = columns.map(column => column.name).join(', ')
+
+    throw new Error(`No column "${missing}". The file's are: ${names.slice(0, 256)}.`)
+  }
+
+  const features = table.uint64(8)
+
+  return { header: { geometryType: table.uint8(2), columns, features }, indexSize: indexBytes(features, table.uint16(9, 16)) }
+}
+
+const featuresOf = (bytes: Uint8Array, header: Header, idColumn: string | undefined, sink: FeatureSink): GeoJsonFeature[] => {
+  const table = FlatTable.root(bytes)
+  const geometry = table.table(0)
+  const own = table.tables(2)
+  const properties: Record<string, unknown> = {}
+  const geometries = geometry === undefined ? [] : geometriesOf(geometry, header.geometryType)
+
+  readProperties(table.bytes(1), own.length === 0 ? header.columns : columnsOf(own), properties, () =>
+    sink.warn('binary', count => `${count} binary values are left out.`),
+  )
+
+  const known = geometries.filter(value => value !== undefined)
+
+  if (known.length < geometries.length) sink.warn('curve', count => `${count} curved or unknown geometries are left out.`)
+
+  if (known.length > 1) sink.warn('collection', count => `${count} features of a geometry collection became one feature for each member.`)
+
+  return (known.length === 0 ? [null] : (known as Geometry[])).map(value => {
+    const feature: GeoJsonFeature = { type: 'Feature', properties, geometry: value }
+    const id = idColumn === undefined ? undefined : properties[idColumn]
+
+    if (typeof id === 'string' || typeof id === 'number') feature.id = id
+
+    return feature
+  })
+}
+
+/** @internal */
+export const parseFlatGeobuf: FeatureParser<FlatGeobufColumns> = async (file, { columns, idColumn }, sink, signal) => {
+  const frames = new Frames()
+  let header: Header | undefined
+  let checked = false
+  let read = 0
+
+  const next = (): GeoJsonFeature[] | undefined => {
+    if (!checked) {
+      const magic = frames.take(8)
+
+      if (magic === undefined) return undefined
+
+      // `fgb`, the major version, `fgb`, the patch version
+      if (String.fromCharCode(...magic.subarray(0, 3)) !== 'fgb' || magic[3] !== 3) throw new Error('not a FlatGeobuf 3 file.')
+
+      checked = true
+    }
+
+    const bytes = frames.takePrefixed()
+
+    if (bytes === undefined) return undefined
+
+    if (header === undefined) {
+      const found = readHeader(bytes, idColumn === undefined || columns === undefined ? columns : [...columns, idColumn])
+
+      header = found.header
+      frames.skip(found.indexSize)
+
+      return []
+    }
+
+    read++
+
+    return featuresOf(bytes, header, idColumn, sink)
+  }
+
+  const drain = async (): Promise<void> => {
+    for (;;) {
+      let features: GeoJsonFeature[] | undefined
+
+      try {
+        features = next()
+      } catch (error) {
+        const place = header === undefined ? '' : ` at feature ${read}`
+
+        throw new Error(`FlatGeobuf${place}: ${messageOf(error)}`, { cause: error })
+      }
+
+      if (features === undefined) return
+
+      for (const feature of features) {
+        const wait = sink.add(feature)
+
+        if (wait !== undefined) await wait
+      }
+    }
+  }
+
+  await readChunks(
+    file,
+    chunk => {
+      frames.push(chunk)
+
+      return drain()
+    },
+    signal,
+  )
+
+  if (header === undefined || frames.length > 0 || read < header.features) {
+    throw new Error('FlatGeobuf: the file ends too early. Check that it is complete.')
+  }
+}
