@@ -159,6 +159,22 @@ export const SECTIONS: Section[] = [
         description: "Read GPX files as the map's binary ShapeTable with @earthkit/formats/gpx-table.",
         requireDocumentation: true,
       },
+      {
+        importPath: '@earthkit/formats/kml',
+        file: 'packages/formats/src/kml.ts',
+        slug: 'kml',
+        title: 'KML',
+        description: 'Read and write KML and KMZ with @earthkit/formats/kml.',
+        requireDocumentation: true,
+      },
+      {
+        importPath: '@earthkit/formats/kml-table',
+        file: 'packages/formats/src/kml-table.ts',
+        slug: 'kml-table',
+        title: 'KML as a table',
+        description: "Read KML files as the map's binary ShapeTable with @earthkit/formats/kml-table.",
+        requireDocumentation: true,
+      },
     ],
   },
   ...[

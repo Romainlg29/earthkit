@@ -55,6 +55,8 @@ const PLUGIN_SUBPATHS: Record<string, Record<string, string>> = {
     'csv-table': 'csv-table.ts',
     gpx: 'gpx.ts',
     'gpx-table': 'gpx-table.ts',
+    kml: 'kml.ts',
+    'kml-table': 'kml-table.ts',
   },
   draw: { geometry: 'geometry/index.ts' },
   boats: { hull: 'hull/index.ts' },
