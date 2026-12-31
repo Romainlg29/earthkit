@@ -28,6 +28,9 @@ const normalise = (ordinate: string): string => {
   return String(Number(ordinate))
 }
 
+/** @internal */
+export const looksLikeWkt = (text: string): boolean => HEADER.test(text)
+
 /**
  * A WKT or EWKT geometry in WGS 84. Null for an EMPTY one.
  * @internal
@@ -35,7 +38,9 @@ const normalise = (ordinate: string): string => {
 export const parseWkt = (text: string): Geometry | null => {
   const header = HEADER.exec(text)
 
-  if (header === null) throw new Error('Give a WKT geometry such as "POINT (2.35 48.85)".')
+  if (header === null) {
+    throw new Error('Give a WKT geometry such as "POINT (2.35 48.85)", or pass longitudeColumn and latitudeColumn to read coordinate columns.')
+  }
 
   const [start, srid, name, dimension, empty] = header
 

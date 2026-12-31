@@ -5,7 +5,7 @@ import type { FeatureParser, FeatureSink } from '../features/sink.js'
 import { readText } from '../features/readText.js'
 import type { GeoJsonFeature } from '../validate.js'
 import { CsvTokenizer, type CsvRow } from './tokenizer.js'
-import { parseWkt } from './wkt.js'
+import { looksLikeWkt, parseWkt } from './wkt.js'
 
 /** What a CSV file's columns hold. Names match the header row, whatever their case. */
 export interface CsvColumns {
@@ -40,73 +40,111 @@ const numberOrText = (text: string): number | string => {
   return Number.isFinite(value) && (!Number.isInteger(value) || Number.isSafeInteger(value)) ? value : text
 }
 
+/** The columns' indexes, -1 for those there are none of. */
+interface Columns {
+  longitude: number
+  latitude: number
+  height: number
+  geometry: number
+  id: number
+  /** The geometry column was found by its name, not given. */
+  guessed: boolean
+}
+
+const listed = (header: string[]): string => header.join(', ').slice(0, 256)
+
+const findColumns = (header: string[], options: CsvColumns): Columns => {
+  const lower = header.map(name => name.trim().toLowerCase())
+  const named = (name: string | undefined, role: string): number => {
+    if (name === undefined) return -1
+
+    const index = lower.indexOf(name.trim().toLowerCase())
+
+    if (index === -1) throw new Error(`CSV has no column "${name}" for ${role}. Its columns are: ${listed(header)}.`)
+
+    return index
+  }
+  const first = (names: string[]): number => names.map(name => lower.indexOf(name)).find(index => index !== -1) ?? -1
+  let longitude = named(options.longitudeColumn, 'longitudeColumn')
+  let latitude = named(options.latitudeColumn, 'latitudeColumn')
+  let geometry = named(options.geometryColumn, 'geometryColumn')
+  const height = named(options.heightColumn, 'heightColumn')
+  const hasPointColumns = longitude !== -1 || latitude !== -1 || height !== -1
+
+  if (geometry !== -1 && hasPointColumns) {
+    throw new Error('Pass either geometryColumn or longitudeColumn, latitudeColumn and heightColumn: a WKT geometry holds its own.')
+  }
+
+  // A file with a WKT column often has centroid or unrelated x and y columns beside it, so WKT wins
+  if (geometry === -1 && !hasPointColumns) geometry = first(GEOMETRY_NAMES)
+
+  // A guessed WKT column may turn out to hold something else: then the coordinate columns are read
+  const guessed = geometry !== -1 && options.geometryColumn === undefined
+
+  if (geometry === -1 || guessed) {
+    if (longitude === -1) longitude = first(LONGITUDE_NAMES)
+
+    if (latitude === -1) latitude = first(LATITUDE_NAMES)
+  }
+
+  if (geometry === -1 && (longitude === -1 || latitude === -1)) {
+    throw new Error(`CSV has no coordinate columns. Pass longitudeColumn and latitudeColumn, or geometryColumn. Its columns are: ${listed(header)}.`)
+  }
+
+  return { longitude, latitude, height, geometry, guessed, id: named(options.idColumn, 'idColumn') }
+}
+
+const uniqueNames = (header: string[]): string[] => {
+  const used = new Set<string>()
+
+  return header.map((name, index) => {
+    // Assigning `__proto__` would set the prototype instead of a property
+    const trimmed = name.trim()
+    const base = trimmed === '__proto__' ? '_proto_' : trimmed || `column_${index + 1}`
+    let unique = base
+
+    for (let copy = 2; used.has(unique); copy++) unique = `${base}_${copy}`
+
+    used.add(unique)
+
+    return unique
+  })
+}
+
 /** The columns by their part in a feature, from the header row. */
 class CsvSchema {
   readonly names: string[]
-  readonly longitude: number
-  readonly latitude: number
+  longitude: number
+  latitude: number
   readonly height: number
-  readonly geometry: number
+  geometry: number
   readonly id: number
+  protected readonly guessed: boolean
 
   constructor(header: string[], options: CsvColumns) {
-    const lower = header.map(name => name.trim().toLowerCase())
-    const named = (name: string | undefined, role: string): number => {
-      if (name === undefined) return -1
+    const found = findColumns(header, options)
 
-      const index = lower.indexOf(name.trim().toLowerCase())
+    this.longitude = found.longitude
+    this.latitude = found.latitude
+    this.geometry = found.geometry
+    this.height = found.height
+    this.guessed = found.guessed
+    this.id = found.id
+    this.names = uniqueNames(header)
+  }
 
-      if (index === -1) throw new Error(`CSV has no column "${name}" for ${role}. Its columns are: ${header.join(', ').slice(0, 256)}.`)
+  /** Chooses between a guessed WKT column and coordinate columns, from the first row. */
+  settle(fields: string[]): void {
+    const { geometry, longitude, latitude } = this
 
-      return index
-    }
-    const first = (names: string[]): number => names.map(name => lower.indexOf(name)).find(index => index !== -1) ?? -1
-    let longitude = named(options.longitudeColumn, 'longitudeColumn')
-    let latitude = named(options.latitudeColumn, 'latitudeColumn')
-    let geometry = named(options.geometryColumn, 'geometryColumn')
-    const height = named(options.heightColumn, 'heightColumn')
+    if (geometry === -1 || longitude === -1 || latitude === -1) return
 
-    if (geometry !== -1 && (longitude !== -1 || latitude !== -1 || height !== -1)) {
-      throw new Error('Pass either geometryColumn or longitudeColumn, latitudeColumn and heightColumn: a WKT geometry holds its own.')
-    }
+    const cell = this.guessed ? (fields[geometry] ?? '').trim() : ''
 
-    // A file with a WKT column often has centroid or unrelated x and y columns beside it, so WKT wins
-    if (geometry === -1 && longitude === -1 && latitude === -1 && height === -1) geometry = first(GEOMETRY_NAMES)
-
-    if (geometry === -1) {
-      if (longitude === -1) longitude = first(LONGITUDE_NAMES)
-
-      if (latitude === -1) latitude = first(LATITUDE_NAMES)
-
-      if (longitude === -1 || latitude === -1) {
-        throw new Error(
-          `CSV has no coordinate columns. Pass longitudeColumn and latitudeColumn, or geometryColumn. Its columns are: ${header.join(', ').slice(0, 256)}.`,
-        )
-      }
-    } else {
-      longitude = -1
-      latitude = -1
-    }
-
-    this.longitude = longitude
-    this.latitude = latitude
-    this.geometry = geometry
-    this.height = height
-    this.id = named(options.idColumn, 'idColumn')
-    const used = new Set<string>()
-
-    this.names = header.map((name, index) => {
-      // Assigning `__proto__` would set the prototype instead of a property
-      const trimmed = name.trim()
-      const base = trimmed === '__proto__' ? '_proto_' : trimmed || `column_${index + 1}`
-      let unique = base
-
-      for (let copy = 2; used.has(unique); copy++) unique = `${base}_${copy}`
-
-      used.add(unique)
-
-      return unique
-    })
+    if (cell === '' || looksLikeWkt(cell)) {
+      this.longitude = -1
+      this.latitude = -1
+    } else this.geometry = -1
   }
 
   isProperty(index: number): boolean {
@@ -191,10 +229,18 @@ interface RowReader {
   schema: CsvSchema
   delimiter: string
   parseNumbers: boolean
+  settled: boolean
 }
 
-const addRows = async (rows: CsvRow[], { schema, delimiter, parseNumbers }: RowReader, sink: FeatureSink): Promise<void> => {
+const addRows = async (rows: CsvRow[], reader: RowReader, sink: FeatureSink): Promise<void> => {
+  const { schema, delimiter, parseNumbers } = reader
+
   for (const row of rows) {
+    if (!reader.settled) {
+      schema.settle(row.fields)
+      reader.settled = true
+    }
+
     if (row.fields.length > schema.names.length) {
       sink.warn('extra-fields', count => `${count} ${count === 1 ? 'row has' : 'rows have'} more cells than the header; the extra ones are left out.`)
     }
@@ -223,6 +269,7 @@ export const parseCsv: FeatureParser<CsvColumns> = async (file, options, sink, s
 
   const tokenizer = new CsvTokenizer(delimiter)
   let schema: CsvSchema | undefined
+  let reader: RowReader | undefined
   const read = async (rows: CsvRow[]): Promise<void> => {
     if (schema === undefined) {
       const header = rows.shift()
@@ -230,9 +277,10 @@ export const parseCsv: FeatureParser<CsvColumns> = async (file, options, sink, s
       if (header === undefined) return
 
       schema = new CsvSchema(header.fields, options)
+      reader = { schema, delimiter: tokenizer.delimiter!, parseNumbers, settled: false }
     }
 
-    await addRows(rows, { schema, delimiter: tokenizer.delimiter!, parseNumbers }, sink)
+    await addRows(rows, reader!, sink)
   }
 
   await readText(file, text => read(tokenizer.push(text)), signal, encoding)

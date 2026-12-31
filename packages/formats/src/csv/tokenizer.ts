@@ -70,7 +70,12 @@ export class CsvTokenizer {
 
   /** Waits for the header, reads Excel's `sep=;` line and picks the delimiter. */
   protected start(last: boolean): boolean {
-    if (!last && !/[^\r\n][^\r\n]*[\r\n]/.test(this.buffer)) return false
+    if (!last && !this.hasHeaderLine()) {
+      // A file without line breaks must not be searched again for every piece of it
+      this.waitFor = this.buffer.length * 2
+
+      return false
+    }
 
     const separator = /^sep=(.)(?:\r\n|\r|\n|$)/i.exec(this.buffer)
 
@@ -112,6 +117,18 @@ export class CsvTokenizer {
     this.waitFor = this.buffer.length > RESCAN_CHARACTERS ? this.buffer.length * 2 : 0
 
     return rows
+  }
+
+  /** Whether a first line that is not blank has ended, with the `\n` of a final `\r\n` in. */
+  protected hasHeaderLine(): boolean {
+    const { buffer } = this
+    let index = 0
+
+    while (index < buffer.length && isLineBreak(buffer.charCodeAt(index))) index++
+
+    while (index < buffer.length && !isLineBreak(buffer.charCodeAt(index))) index++
+
+    return index < buffer.length && !(index === buffer.length - 1 && buffer.charCodeAt(index) === RETURN)
   }
 
   /** Fills `fields` and `position`, or returns false when the row has not all arrived. */

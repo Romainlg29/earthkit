@@ -245,3 +245,16 @@ it.each([
 ])('rejects %s', async (_kind, text, message) => {
   await expect(read(text, text.includes('alt') ? { heightColumn: 'alt' } : {})).rejects.toThrow(message)
 })
+
+it('gives up quickly on a large file without line breaks', async () => {
+  const started = performance.now()
+
+  await expect(read('{"a":1}'.repeat(300_000))).rejects.toThrow(/coordinate columns/)
+  expect(performance.now() - started).toBeLessThan(2000)
+})
+
+it('reads the coordinates when a geometry column holds something else', async () => {
+  const { data } = await read('lat,lon,geom\n48,2,0101000020E6100000')
+
+  expect(data.features[0]).toMatchObject({ geometry: { type: 'Point', coordinates: [2, 48] }, properties: { geom: '0101000020E6100000' } })
+})
