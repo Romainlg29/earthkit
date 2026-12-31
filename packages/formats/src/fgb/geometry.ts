@@ -62,6 +62,9 @@ const runsOf = (reading: Reading): Position[][] => {
 
   if (ends.length === 0) return [positionsOf(reading, 0, count)]
 
+  // Parts can share one `ends`, and each entry makes a run.
+  spend(reading.budget, ends.length * 4)
+
   const runs: Position[][] = []
   let from = 0
 

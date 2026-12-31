@@ -175,6 +175,10 @@ it('stops parts that repeat the same data', () => {
   )
 
   expect(() => geometries(bytes)).toThrow(/repeats/)
+  // Empty runs cost no coordinates, so the ends are counted too
+  const emptyRuns = geometryBytes(5, [...Array.from({ length: 40 }, () => 0), 1], [1, 1])
+
+  expect(() => geometries(emptyRuns, 100)).toThrow(/repeats/)
 })
 
 it('gives nothing for an unknown type or an empty point, and refuses coordinates outside every part', () => {
