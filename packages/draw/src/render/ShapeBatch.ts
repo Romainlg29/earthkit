@@ -47,6 +47,8 @@ export class ShapeBatch {
   readonly mesh: Mesh<BufferGeometry, MeshBasicNodeMaterial>
   /** Size of the pixel space the shapes are built in: the target or the viewport. */
   readonly sizePixels = uniform(new Vector2(1, 1))
+  /** Leaves out the shapes wholly outside the pixel space (`sizePixels`), which the GPU would clip after being sent them. */
+  skipsOutside = false
   protected capacity = 0
   protected red = 1
   protected green = 1
@@ -145,11 +147,41 @@ export class ShapeBatch {
   }
 
   /**
+   * Whether a segment, `reach` pixels around it included, is all on one outer side of the pixel space.
+   *
+   * @hot
+   */
+  protected isOutside(from: ShapePoint, to: ShapePoint, reach: number): boolean {
+    const size = this.sizePixels.value
+
+    return (
+      (from.x < -reach && to.x < -reach) ||
+      (from.y < -reach && to.y < -reach) ||
+      (from.x > size.x + reach && to.x > size.x + reach) ||
+      (from.y > size.y + reach && to.y > size.y + reach)
+    )
+  }
+
+  /** @hot */
+  protected isTriangleOutside(first: ShapePoint, second: ShapePoint, third: ShapePoint): boolean {
+    const size = this.sizePixels.value
+
+    return (
+      (first.x < 0 && second.x < 0 && third.x < 0) ||
+      (first.y < 0 && second.y < 0 && third.y < 0) ||
+      (first.x > size.x && second.x > size.x && third.x > size.x) ||
+      (first.y > size.y && second.y > size.y && third.y > size.y)
+    )
+  }
+
+  /**
    * A filled triangle in the current pen.
    *
    * @hot
    */
   triangle(first: ShapePoint, second: ShapePoint, third: ShapePoint): void {
+    if (this.skipsOutside && this.isTriangleOutside(first, second, third)) return
+
     this.vertex(first, 0, 0, SOLID_RADIUS)
     this.vertex(second, 0, 0, SOLID_RADIUS)
     this.vertex(third, 0, 0, SOLID_RADIUS)
@@ -161,7 +193,7 @@ export class ShapeBatch {
    * @hot
    */
   circle(center: ShapePoint, radius: number): void {
-    if (radius <= 0 || this.alpha <= 0) return
+    if (radius <= 0 || this.alpha <= 0 || (this.skipsOutside && this.isOutside(center, center, radius + 1))) return
 
     const x = center.x
     const y = center.y
@@ -192,6 +224,9 @@ export class ShapeBatch {
     if (length === 0 || width <= 0 || this.alpha <= 0) return
 
     const half = width / 2
+
+    if (this.skipsOutside && this.isOutside(from, to, half + 1)) return
+
     const reach = half + 1
     const nx = (-dy / length) * reach
     const ny = (dx / length) * reach

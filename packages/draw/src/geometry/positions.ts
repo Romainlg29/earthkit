@@ -3,7 +3,7 @@ import type { Position } from 'geojson'
 import { EARTH_MEAN_RADIUS_METERS, greatCircleDistanceMeters } from '@earthkit/globe/geodesy'
 import { type GeographicBounds, type GeographicTuple } from '@earthkit/globe'
 
-import type { DrawGeometry, LongitudeLatitude } from '../types.js'
+import type { DrawFeature, DrawGeometry, LongitudeLatitude } from '../types.js'
 
 /**
  * Mean Earth radius, for distances along the ground, in metres: the globe's `EARTH_MEAN_RADIUS_METERS`.
@@ -341,6 +341,21 @@ export const geometryBounds = (geometry: DrawGeometry): GeographicBounds => {
   }
 
   return { westDegrees, southDegrees, eastDegrees, northDegrees }
+}
+
+const boundsByGeometry = new WeakMap<DrawGeometry, GeographicBounds>()
+
+/**
+ * The bounds of a stored feature, measured once: a `FeatureStore` replaces features, never changes them in place.
+ *
+ * @internal
+ */
+export const featureBounds = ({ geometry }: DrawFeature): GeographicBounds => {
+  let bounds = boundsByGeometry.get(geometry)
+
+  if (bounds === undefined) boundsByGeometry.set(geometry, (bounds = geometryBounds(geometry)))
+
+  return bounds
 }
 
 /**
