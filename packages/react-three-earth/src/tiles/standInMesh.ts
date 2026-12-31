@@ -10,7 +10,7 @@ import {
   type Material,
 } from 'three'
 
-import { padLayerAttributes } from './ImageOverlayPlugin.js'
+import { padLayerAttributes } from './packedLayerAttributes.js'
 
 /** Collapses a stand-in to a point: it compiles and binds like a tile, and covers no pixel. */
 const ZERO_SCALE = new Matrix4().makeScale(0, 0, 0)
