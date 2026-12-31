@@ -43,15 +43,67 @@ const spend = (work: Work, tests: number): void => {
   if (work.tests > MOST_TESTS) throw new RangeError('a polygon has too many rings to tell which holds which.')
 }
 
+/** Rings with more edges than this get them sorted into bands of y. */
+const PLAIN_EDGES = 64
+const EDGES_PER_BAND = 16
+/** An edge crossing more bands than this is kept aside and tested every time. */
+const MOST_BANDS = 8
+
+/** A large ring's edges, by the y they cross, so that a test reads only those near its point. */
+class Edges {
+  protected readonly bands: number[][]
+  protected readonly long: number[] = []
+  protected readonly size: number
+
+  protected readonly south: number
+
+  constructor({ positions, south, north }: Ring) {
+    this.south = south
+    this.bands = Array.from({ length: Math.ceil(positions.length / EDGES_PER_BAND) }, () => [])
+    this.size = (north - south) / this.bands.length || 1
+    for (let index = 0, last = positions.length - 1; index < positions.length; last = index++) {
+      const from = this.bandOf(Math.min(positions[index]![1]!, positions[last]![1]!))
+      const to = this.bandOf(Math.max(positions[index]![1]!, positions[last]![1]!))
+
+      if (to - from >= MOST_BANDS) this.long.push(index)
+      else for (let band = from; band <= to; band++) this.bands[band]!.push(index)
+    }
+  }
+
+  near(y: number): [number[], number[]] {
+    return [this.bands[this.bandOf(y)]!, this.long]
+  }
+
+  protected bandOf(y: number): number {
+    return Math.min(Math.max(Math.floor((y - this.south) / this.size), 0), this.bands.length - 1)
+  }
+}
+
+const edgesOf = new WeakMap<Ring, [number[], number[]] | Edges>()
+
+const edgesNear = (ring: Ring, y: number): [number[], number[]] => {
+  let edges = edgesOf.get(ring)
+
+  if (edges === undefined) {
+    edges = ring.positions.length > PLAIN_EDGES ? new Edges(ring) : [[...ring.positions.keys()], []]
+    edgesOf.set(ring, edges)
+  }
+
+  return edges instanceof Edges ? edges.near(y) : edges
+}
+
 /** 1 inside, -1 outside, 0 on the ring itself. */
-const sideOf = ({ positions, west, south, east, north }: Ring, x: number, y: number, work: Work): number => {
+const sideOf = (ring: Ring, x: number, y: number, work: Work): number => {
+  const { positions, west, south, east, north } = ring
   const tolerance = Math.max(east - west, north - south) * 1e-10
   let inside = false
+  const near = edgesNear(ring, y)
 
-  spend(work, positions.length)
-  for (let index = 0, last = positions.length - 1; index < positions.length; last = index++) {
+  spend(work, near[0].length + near[1].length)
+  for (let at = 0; at < near[0].length + near[1].length; at++) {
+    const index = at < near[0].length ? near[0][at]! : near[1][at - near[0].length]!
     const [ax, ay] = positions[index]! as [number, number]
-    const [bx, by] = positions[last]! as [number, number]
+    const [bx, by] = positions[index === 0 ? positions.length - 1 : index - 1]! as [number, number]
     const cross = (bx - ax) * (y - ay) - (by - ay) * (x - ax)
     const within = x >= Math.min(ax, bx) - tolerance && x <= Math.max(ax, bx) + tolerance
 

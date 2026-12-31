@@ -281,7 +281,13 @@ const featureOf = async (
   return feature
 }
 
-const readLayer = async (parts: ShapefileParts, options: ShapefileOptions, sink: FeatureSink, signal?: AbortSignal): Promise<void> => {
+/** What the layers of one read share. */
+interface Run {
+  signal: AbortSignal | undefined
+  shapes: number
+}
+
+const readLayer = async (parts: ShapefileParts, options: ShapefileOptions, sink: FeatureSink, run: Run): Promise<void> => {
   const shp = new BlobReader(await parts.shp())
   const header = viewOf((await shp.read(0, HEADER_BYTES)).slice())
 
@@ -296,13 +302,15 @@ const readLayer = async (parts: ShapefileParts, options: ShapefileOptions, sink:
   const records = new Records(shp, shx, declared >= HEADER_BYTES ? Math.min(declared, shp.size) : shp.size)
 
   for (let index = 0; ; index++) {
-    signal?.throwIfAborted()
-    if (index === MOST_FEATURES) throw new Error(`more than ${MOST_FEATURES} shapes, too many to read in a browser. Cut the file down first.`)
+    run.signal?.throwIfAborted()
 
     try {
       const content = await records.next()
 
       if (content === undefined) break
+
+      run.shapes++
+      if (run.shapes > MOST_FEATURES) throw new Error(`more than ${MOST_FEATURES} shapes, too many to read in a browser. Cut the file down first.`)
 
       const feature = await featureOf(content, index, attributes, sink)
 
@@ -331,9 +339,11 @@ export const parseShapefile: FeatureParser<ShapefileOptions, Blob | readonly Fil
       )
     }
 
+    const run = { signal, shapes: 0 }
+
     for (const parts of layers) {
       sink.layer(parts.name)
-      await readLayer(parts, options, sink, signal)
+      await readLayer(parts, options, sink, run)
     }
   } catch (error) {
     signal?.throwIfAborted()

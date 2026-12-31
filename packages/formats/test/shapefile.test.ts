@@ -242,3 +242,21 @@ it('reads a character field that has decimals, and leaves out a number that is n
 
   expect((await readShapefile(files, { createWorker: null })).data.features[1]!.properties).toEqual({ name: 'b' })
 })
+
+it('matches many holes of a ring with many points', () => {
+  // A comb: 50,000 points along the top edge
+  const outer = [[0, 0], [0, 1000], ...Array.from({ length: 50_000 }, (_value, index) => [(index + 1) / 50, 1000 - (index % 2)]), [1000, 0], [0, 0]]
+  const holes = Array.from({ length: 1500 }, (_value, index) => {
+    const [x, y] = [(index % 50) * 10 + 1, Math.floor(index / 50) * 10 + 1]
+
+    return [
+      [x, y],
+      [x + 1, y],
+      [x + 1, y + 1],
+      [x, y],
+    ]
+  })
+  const polygons = polygonsOf([outer, ...holes])
+
+  expect(polygons.map(polygon => polygon.length)).toEqual([1501])
+})
