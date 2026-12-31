@@ -275,8 +275,14 @@ describe('computeContourLines', () => {
     }
 
     const lines = computeContourLines(grid, { intervalMeters: 10 }).features.filter(({ properties }) => properties.heightMeters === 10)
-    const crossed = lines.flatMap(({ geometry }) => geometry.coordinates.map(String))
+    // A closed line comes back to its first point
+    const crossed = lines.flatMap(({ geometry }) => {
+      const places = geometry.coordinates.map(String)
 
+      return places[0] === places.at(-1) ? places.slice(1) : places
+    })
+
+    expect(crossed).toHaveLength(sides)
     expect(new Set(crossed).size).toBe(sides)
   })
 })

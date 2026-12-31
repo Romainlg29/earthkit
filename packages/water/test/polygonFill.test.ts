@@ -56,4 +56,13 @@ describe('PolygonFill', () => {
     expect(area(cover([[circle]], fill))).toBeCloseTo(49 * Math.PI, 0)
     expect(area(cover([[box(3, 3, 5, 5)]], fill))).toBe(4)
   })
+
+  it('leaves nothing of a fill given up part-way', () => {
+    const fill = new PolygonFill(SIZE)
+    const circle = Float64Array.from({ length: 10000 }, (_value, index) => 8 + 7 * (index % 2 ? Math.sin(index / 1591.5) : Math.cos(index / 1591.5)))
+
+    fill.cover([[circle]], new Float32Array(SIZE * SIZE)).next()
+
+    expect(cover([[box(3, 3, 5, 5)]], fill)).toEqual(cover([[box(3, 3, 5, 5)]]))
+  })
 })

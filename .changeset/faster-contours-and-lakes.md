@@ -3,4 +3,4 @@
 '@earthkit/water': patch
 ---
 
-`computeContourLines` is three to four times faster, and the flow maps of large lakes and wide rivers with detailed shores up to four times. The lines and the water drawn are the same.
+`computeContourLines` is several times faster on hilly ground, and so are the flow maps of lakes and wide rivers with detailed shores. The lines and the water drawn are the same.

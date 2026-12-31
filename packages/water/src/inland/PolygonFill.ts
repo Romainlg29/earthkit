@@ -10,7 +10,6 @@ const INSERTION_SORT_LIMIT = 24
  * tens of thousands of them. The buffers are kept, and grow to the largest polygon.
  *
  * @internal
- * @example
  */
 export class PolygonFill {
   /** The crossings of scanline `line` are in `columns` from `starts[line]` to `starts[line + 1]`. */
@@ -50,7 +49,7 @@ export class PolygonFill {
 
       for (let row = lowest; row <= highest; row++) {
         this.coverRow(row, coverage)
-        if (this.isStepOver(this.size / 8)) yield
+        if (this.isStepOver(this.size / 8 + this.crossingsIn(row) / 8)) yield
       }
     }
   }
@@ -154,6 +153,10 @@ export class PolygonFill {
 
       if (share > coverage[row * size + column]!) coverage[row * size + column] = Math.min(share, 1)
     }
+  }
+
+  protected crossingsIn(row: number): number {
+    return this.starts[(row + 1) * SCANLINES_PER_TEXEL]! - this.starts[row * SCANLINES_PER_TEXEL]!
   }
 
   protected sortCrossings(start: number, end: number): void {
