@@ -10,7 +10,7 @@ import { readWkb } from '../src/wkb/readWkb.js'
 import { fakeWorker } from './workerStandIn.js'
 import type { RowGroup } from 'hyparquet'
 
-import { systemOfProjJson } from '../src/crs/coordinateSystem.js'
+import { systemOfProjJson, type ProjJson } from '../src/crs/coordinateSystem.js'
 import { isProjected } from '../src/crs/project.js'
 import { mayMeet } from '../src/parquet/bounds.js'
 
@@ -97,6 +97,19 @@ it('keeps a row group whose statistics cannot rule it out', () => {
     [0, 1],
   ] satisfies [number, number][]
 
+  // One box from 50 east round to 120 west
+  expect(
+    mayMeet(
+      groupOf([
+        [50, 50],
+        [0, 0],
+        [-120, -120],
+        [0, 0],
+      ]),
+      covering,
+      [100, -1, 110, 1],
+    ),
+  ).toBe(true)
   expect(mayMeet(groupOf(plain), covering, [5, 0, 6, 1])).toBe(false)
   expect(mayMeet(groupOf(plain, 1), covering, [5, 0, 6, 1])).toBe(true)
 })
@@ -104,6 +117,11 @@ it('keeps a row group whose statistics cannot rule it out', () => {
 it('refuses a system in grads unless the app states a converter', () => {
   const system = systemOfProjJson({ type: 'GeographicCRS', name: 'NTF (Paris)', coordinate_system: { axis: [{ unit: 'grad' }] } })
 
+  const degree = { type: 'AngularUnit', name: 'Degree', conversion_factor: 0.0174532925199433 }
+  const esri = systemOfProjJson({ type: 'GeographicCRS', name: 'GCS_WGS_1984', coordinate_system: { axis: [{ unit: degree }] } })
+
+  expect(isProjected(esri, 'foreign')).toBe(false)
+  expect(() => isProjected(systemOfProjJson({ type: 'CompoundCRS', components: [system.definition as ProjJson] }), 'foreign')).toThrow(/grads/)
   expect(() => isProjected(system, 'foreign')).toThrow(/grads/)
   expect(isProjected(system, 'every')).toBe(true)
 })

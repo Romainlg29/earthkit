@@ -58,9 +58,10 @@ export const mayMeet = (group: RowGroup, covering: Covering, bounds: Bounds): bo
 
   if (west === null || south === null || east === null || north === null) return true
 
-  // Extremes hide a box across the antimeridian (west past east). One narrower than half the globe needs a west and an
-  // east this far apart, and only then is longitude left out
-  const [from, to] = west.most - east.least > 180 ? [-Infinity, Infinity] : [west.least, east.most]
+  // Extremes hide a box across the antimeridian (west past east). Longitude is left out when the group surely has one,
+  // or could hide one narrower than half the globe, which needs a west and an east this far apart
+  const crosses = west.least > east.most || west.most - east.least > 180
+  const [from, to] = crosses ? [-Infinity, Infinity] : [west.least, east.most]
 
   return overlaps([from, south.least, to, north.most], bounds)
 }

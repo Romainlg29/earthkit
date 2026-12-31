@@ -30,6 +30,10 @@ export interface ProjJson {
   datum?: { name?: string; prime_meridian?: { longitude?: number } }
   datum_ensemble?: { name?: string }
   coordinate_system?: { axis?: { unit?: unknown; direction?: string }[] }
+  /** The parts of a compound system, horizontal first. */
+  components?: ProjJson[]
+  /** What a bound system transforms from. */
+  source_crs?: ProjJson
 }
 
 /** WGS 84, as Esri and OGC name it once `D_` and underscores are gone. */
@@ -66,19 +70,35 @@ const isWebMercator = (definition: string): boolean => {
   return /UNIT\[\s*"met(?:er|re)"/i.test(wkt) && WGS84.test(datumOf(wkt))
 }
 
+// PROJ writes a degree as an object when the system came from Esri WKT
+const isDegree = (unit: unknown): boolean => {
+  if (unit === undefined || unit === 'degree') return true
+
+  const { conversion_factor: factor } = unit as { conversion_factor?: number }
+
+  return factor !== undefined && Math.abs(factor - Math.PI / 180) < 1e-9
+}
+
+const isInDegrees = ({ coordinate_system: axes }: ProjJson): boolean => (axes?.axis ?? []).every(axis => axis.direction === 'up' || isDegree(axis.unit))
+
 // A geographic system from Greenwich, in degrees, on a datum near WGS 84
-const isGeographicProjJson = ({ type, datum, datum_ensemble: ensemble, coordinate_system: axes }: ProjJson): boolean => {
+const isGeographicProjJson = (crs: ProjJson): boolean => {
+  const { type, datum, datum_ensemble: ensemble } = crs
   const name = (datum ?? ensemble)?.name ?? ''
   // A meridian is written only when it is not Greenwich
   const meridian = datum?.prime_meridian?.longitude ?? 0
-  const inDegrees = (axes?.axis ?? []).every(axis => axis.unit === undefined || axis.unit === 'degree' || axis.direction === 'up')
 
-  return type?.startsWith('Geographic') === true && meridian === 0 && inDegrees && NEAR_WGS84.test(name.replaceAll('_', ' '))
+  return type?.startsWith('Geographic') === true && meridian === 0 && isInDegrees(crs) && NEAR_WGS84.test(name.replaceAll('_', ' '))
 }
 
 // An angle unit other than degrees, which a converter would not be told about
-const isAngular = ({ type, coordinate_system: axes }: ProjJson): boolean =>
-  type?.startsWith('Geographic') === true && (axes?.axis ?? []).some(axis => axis.direction !== 'up' && axis.unit !== undefined && axis.unit !== 'degree')
+const isAngular = (crs: ProjJson): boolean => {
+  const horizontal = crs.components?.[0] ?? crs.source_crs
+
+  if (horizontal !== undefined) return isAngular(horizontal)
+
+  return crs.type?.startsWith('Geographic') === true && !isInDegrees(crs)
+}
 
 const kindOfProjJson = (crs: ProjJson, code: string | null): SystemKind => {
   if (isAngular(crs)) return 'angular'
