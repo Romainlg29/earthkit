@@ -7,27 +7,37 @@ const ENTITIES = new Map([
   ['quot', '"'],
   ['apos', "'"],
   ['nbsp', ' '],
+  ['deg', '°'],
+  ['agrave', 'à'],
+  ['eacute', 'é'],
+  ['egrave', 'è'],
+  ['ndash', '–'],
+  ['mdash', '—'],
+  ['hellip', '…'],
+  ['euro', '€'],
+  ['copy', '©'],
 ])
 
-// By position rather than by a lazy regular expression, which is quadratic on tags that never close
+// Block by block rather than by a lazy regular expression, which is quadratic on tags that never close. The positions come
+// from the text itself: lowercasing it first can change its length.
 const withoutBlocks = (html: string, tag: string): string => {
-  const lower = html.toLowerCase()
+  const open = new RegExp(`<${tag}`, 'gi')
+  const close = new RegExp(`</${tag}[^<>]*>?`, 'gi')
   let text = ''
   let from = 0
 
   for (;;) {
-    const start = lower.indexOf(`<${tag}`, from)
+    open.lastIndex = from
+    const start = open.exec(html)
 
-    if (start === -1) return text + html.slice(from)
+    if (start === null) return text + html.slice(from)
 
-    text += html.slice(from, start)
-    const end = lower.indexOf(`</${tag}`, start)
+    text += html.slice(from, start.index)
+    close.lastIndex = start.index
 
-    if (end === -1) return text
+    if (close.exec(html) === null) return text
 
-    const close = lower.indexOf('>', end)
-
-    from = close === -1 ? html.length : close + 1
+    from = close.lastIndex
   }
 }
 

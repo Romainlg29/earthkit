@@ -4,7 +4,7 @@ const END_RECORD = 0x06054b50
 /** The end record and the longest comment after it. */
 const END_BYTES = 22 + 0xffff
 /** Far past any real document; an archive claiming more is refused. */
-const LARGEST_DOCUMENT_BYTES = 1024 ** 3
+const LARGEST_DOCUMENT_BYTES = 512 * 1024 ** 2
 
 const viewOf = async (blob: Blob): Promise<DataView> => new DataView(await blob.arrayBuffer())
 
@@ -54,13 +54,30 @@ const centralDirectory = async (file: Blob): Promise<Entry[]> => {
   return entries
 }
 
+// The declared size is only a claim, so the bytes are counted as they come: a zip bomb stops there
+const inflate = (data: Blob, size: number): Promise<Blob> => {
+  let inflated = 0
+  const counter = new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({
+    transform: (chunk, controller) => {
+      inflated += chunk.length
+      if (inflated > size) controller.error(new Error('larger than declared'))
+      else controller.enqueue(chunk)
+    },
+  })
+
+  return new Response(data.stream().pipeThrough(new DecompressionStream('deflate-raw')).pipeThrough(counter)).blob()
+}
+
 /**
  * The KML document of a KMZ archive: `doc.kml`, or else the first `.kml` file.
  * @internal
  */
 export const unzipKml = async (file: Blob): Promise<Blob> => {
   const entries = await centralDirectory(file)
-  const documents = entries.filter(entry => /\.kml$/i.test(entry.name))
+  // macOS zips add a `__MACOSX` folder of metadata under the same names; a document at the root comes first
+  const documents = entries
+    .filter(entry => /\.kml$/i.test(entry.name) && !entry.name.startsWith('__MACOSX/'))
+    .sort((left, right) => Number(left.name.includes('/')) - Number(right.name.includes('/')))
   const entry = documents.find(candidate => candidate.name.toLowerCase() === 'doc.kml') ?? documents[0]
 
   if (entry === undefined) throw new Error('The archive holds no .kml file. Choose a KMZ file.')
@@ -79,9 +96,9 @@ export const unzipKml = async (file: Blob): Promise<Blob> => {
   if (entry.method !== 8) throw broken()
 
   try {
-    return await new Response(data.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob()
+    return await inflate(data, entry.size)
   } catch (error) {
-    throw new Error('The KMZ archive is damaged: its document does not decompress.', { cause: error })
+    throw new Error('The KMZ archive is damaged: its document does not decompress to the size it declares.', { cause: error })
   }
 }
 
@@ -121,11 +138,12 @@ export const zipKml = async (kml: Blob): Promise<Blob> => {
   const central = new DataView(new ArrayBuffer(46))
   const end = new DataView(new ArrayBuffer(22))
   // Version, flags, method, time, date (1 January 1980), checksum, sizes and name length, as both headers hold them
+  const checksum = crc32(bytes)
   const describe = (view: DataView, at: number): void => {
     view.setUint16(at, 20, true)
     view.setUint16(at + 4, 8, true)
     view.setUint16(at + 8, 0x21, true)
-    view.setUint32(at + 10, crc32(bytes), true)
+    view.setUint32(at + 10, checksum, true)
     view.setUint32(at + 14, packed.size, true)
     view.setUint32(at + 18, bytes.length, true)
     view.setUint16(at + 22, name.length, true)

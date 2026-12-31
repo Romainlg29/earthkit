@@ -17,6 +17,7 @@ sources:
   - 'Romainlg29/earthkit:packages/formats/src/kml/placemark.ts'
   - 'Romainlg29/earthkit:packages/formats/src/kml/geometry.ts'
   - 'Romainlg29/earthkit:packages/formats/src/kml/styles.ts'
+  - 'Romainlg29/earthkit:packages/formats/src/kml/kmz.ts'
   - 'Romainlg29/earthkit:packages/formats/src/kml/writeKml.ts'
 requires:
   - '@earthkit/globe#map-styles'
@@ -65,7 +66,8 @@ export const showFile = async (file: File, signal: AbortSignal) => {
 
 ### Heights
 
-Only `absolute` altitudes are kept; clamped and relative ones are left out, so the shape lies on the ground. KML's are
+Only `absolute` altitudes are kept; clamped and relative ones are left out (with a warning when they are not zero), so
+the shape lies on the ground. KML's are
 metres above sea level: pass `heightOffsetMeters` (the geoid's height there) when reading, and the same to `writeKml`.
 
 ### Export
@@ -77,7 +79,8 @@ import type { FeatureCollection, Geometry } from 'geojson'
 export const toGoogleEarth = (data: FeatureCollection<Geometry>) => writeKml(data, { compressed: true })
 ```
 
-`compressed` writes a `.kmz`; without it, a `.kml`. The properties a KML file was read with are written back.
+`compressed` writes a `.kmz`; without it, a `.kml`. Names, descriptions, times and colours go back to their elements and
+other properties, `folder` among them, to data. A `description` is written as text; pass `descriptionHtml: true` for HTML.
 
 ### Cancel or change the worker
 

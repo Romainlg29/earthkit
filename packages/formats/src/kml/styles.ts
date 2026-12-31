@@ -49,7 +49,12 @@ export class StyleSheet {
     if (id === undefined) return
 
     if (node.name === 'Style') this.styles.set(id, styleOf(node))
-    else {
+    else if (node.name === 'CascadingStyle') {
+      // Google Earth on the web gives the id to this wrapper rather than to the style in it
+      const inner = node.child('Style')
+
+      if (inner !== undefined) this.styles.set(id, styleOf(inner))
+    } else {
       const normal = node.children.find(pair => pair.name === 'Pair' && pair.value('key') === 'normal')
 
       if (normal === undefined) return
@@ -63,9 +68,23 @@ export class StyleSheet {
 
   /** The style a `styleUrl` names, or undefined when it is not known (yet). Only styles of this file count. */
   styleAt(url: string): Simplestyle | undefined {
-    const id = url.slice(url.indexOf('#') + 1)
+    if (!url.startsWith('#')) return undefined
+
+    const id = url.slice(1)
     const mapped = this.maps.get(id)
 
     return this.styles.get(mapped === undefined ? id : mapped.slice(mapped.indexOf('#') + 1))
   }
+}
+
+/** A placemark's own `StyleMap`, for its normal state.
+ * @internal */
+export const normalStyleOf = (map: KmlNode | undefined, sheet: StyleSheet): Simplestyle | undefined => {
+  const pair = map?.children.find(child => child.name === 'Pair' && child.value('key') === 'normal')
+
+  if (pair === undefined) return undefined
+
+  const inline = pair.child('Style')
+
+  return inline === undefined ? sheet.styleAt(pair.value('styleUrl')) : styleOf(inline)
 }

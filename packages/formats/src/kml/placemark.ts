@@ -5,7 +5,7 @@ import type { GeoJsonFeature } from '../validate.js'
 import { plainText } from './description.js'
 import { readGeometry, type Part } from './geometry.js'
 import type { KmlNode } from './node.js'
-import { styleOf, type Simplestyle, type StyleSheet } from './styles.js'
+import { normalStyleOf, styleOf, type Simplestyle, type StyleSheet } from './styles.js'
 
 /** A placemark that is read, and the folder it is in.
  * @internal */
@@ -19,7 +19,7 @@ export interface Placemark {
 export interface PlacemarkReading {
   sink: FeatureSink
   styles: StyleSheet
-  /** The types a Schema declares for its fields. */
+  /** The types a Schema declares for its fields, by `schema id` and field name. */
   types: Map<string, string>
   heightOffsetMeters: number
   keepDescriptionHtml: boolean
@@ -28,46 +28,72 @@ export interface PlacemarkReading {
 const NUMERIC_TYPES = new Set(['int', 'uint', 'short', 'ushort', 'float', 'double'])
 
 const typed = (text: string, type: string | undefined): boolean | number | string => {
-  if (type === 'bool') return text === '1' || text === 'true'
+  if (type === 'bool') {
+    const lower = text.toLowerCase()
+
+    if (lower === '1' || lower === 'true') return true
+
+    return lower === '0' || lower === 'false' ? false : text
+  }
 
   const value = type !== undefined && NUMERIC_TYPES.has(type) && text !== '' ? Number(text) : Number.NaN
 
-  return Number.isFinite(value) ? value : text
+  // A long integer stays text, to keep every digit
+  return Number.isFinite(value) && (!Number.isInteger(value) || Number.isSafeInteger(value)) ? value : text
 }
 
-const addData = (node: KmlNode, properties: Map<string, unknown>, types: Map<string, string>): void => {
+interface Data {
+  properties: Map<string, unknown>
+  reading: PlacemarkReading
+}
+
+const addData = (node: KmlNode, data: Data, schema = ''): void => {
+  const { properties, reading } = data
+
   for (const child of node.children) {
     const name = child.attributes.get('name')
 
-    if (child.name === 'SchemaData') addData(child, properties, types)
+    if (child.name === 'SchemaData') addData(child, data, (child.attributes.get('schemaUrl') ?? '').replace(/^.*#/, ''))
+    else if (child.name === 'SimpleArrayData') reading.sink.warn('arrays', count => `${count} per-point data arrays are left out.`)
     else if (name !== undefined && child.name === 'Data') properties.set(name, child.value('value'))
-    else if (name !== undefined && child.name === 'SimpleData') properties.set(name, typed(child.text.trim(), types.get(name)))
+    else if (name !== undefined && child.name === 'SimpleData') properties.set(name, typed(child.text.trim(), reading.types.get(`${schema}\n${name}`)))
   }
+}
+
+/** Elements of a placemark that become a property of the same name. */
+const TEXTS = new Map([
+  ['address', 'address'],
+  ['phoneNumber', 'phoneNumber'],
+  ['Snippet', 'snippet'],
+])
+
+/** Sets the properties that have a value. */
+const setAll = (properties: Map<string, unknown>, values: [string, string][]): void => {
+  for (const [name, value] of values) if (value !== '') properties.set(name, value)
 }
 
 const propertiesOf = ({ node, folder }: Placemark, reading: PlacemarkReading, style: Simplestyle): Map<string, unknown> => {
   const properties = new Map<string, unknown>(style)
   const data = node.child('ExtendedData')
 
-  if (data !== undefined) addData(data, properties, reading.types)
+  if (data !== undefined) addData(data, { properties, reading })
 
-  const name = node.value('name')
+  for (const [element, property] of TEXTS) {
+    const value = node.value(element)
+
+    if (value !== '') properties.set(property, value)
+  }
+
   const description = node.value('description')
   const span = node.child('TimeSpan')
 
-  if (name !== '') properties.set('name', name)
-
-  if (description !== '') properties.set('description', reading.keepDescriptionHtml ? description : plainText(description))
-
-  const time = node.child('TimeStamp')?.value('when') ?? ''
-
-  if (time !== '') properties.set('time', time)
-
-  for (const end of ['begin', 'end']) {
-    const value = span?.value(end) ?? ''
-
-    if (value !== '') properties.set(end, value)
-  }
+  setAll(properties, [
+    ['name', node.value('name')],
+    ['description', reading.keepDescriptionHtml ? description : plainText(description)],
+    ['time', node.child('TimeStamp')?.value('when') ?? ''],
+    ['begin', span?.value('begin') ?? ''],
+    ['end', span?.value('end') ?? ''],
+  ])
 
   if (node.value('visibility') === '0') properties.set('visibility', false)
 
@@ -91,7 +117,8 @@ export const featuresOf = (placemark: Placemark, reading: PlacemarkReading): Geo
   const { node } = placemark
   const inline = node.child('Style')
   // The placemark's own style overrides the shared one
-  const style = new Map([...(reading.styles.styleAt(node.value('styleUrl')) ?? []), ...(inline === undefined ? [] : styleOf(inline))])
+  const shared = reading.styles.styleAt(node.value('styleUrl')) ?? normalStyleOf(node.child('StyleMap'), reading.styles)
+  const style = new Map([...(shared ?? []), ...(inline === undefined ? [] : styleOf(inline))])
   const properties = propertiesOf(placemark, reading, style)
   const parts: Part[] = []
   const id = node.attributes.get('id')

@@ -21,7 +21,9 @@ export interface KmlReading {
 
 const ROOTS = new Set(['kml', 'Document', 'Folder', 'Placemark'])
 /** Elements read whole. */
-const TREES = new Set(['Placemark', 'Schema', 'Style', 'StyleMap'])
+const TREES = new Set(['CascadingStyle', 'Placemark', 'Schema', 'Style', 'StyleMap'])
+/** A folder path longer than this is cut: it is repeated on every placemark. */
+const LONGEST_FOLDER = 1024
 const SKIPPED = new Map([
   ['NetworkLink', 'network links, which are never followed'],
   ['GroundOverlay', 'ground overlays'],
@@ -35,8 +37,10 @@ class KmlHandler implements XmlHandler {
   /** Those from the first whose shared style has not been read yet, so that their order stays. */
   protected waiting: Placemark[] = []
   protected readonly path: string[] = []
-  /** The name of each open folder. */
+  /** The path of each open folder, the outermost first. */
   protected readonly folders: string[] = []
+  /** How deep inside an `Update`, whose placemarks only change other ones. */
+  protected updating = 0
   protected readonly nodes: KmlNode[] = []
   protected characters = ''
 
@@ -52,6 +56,12 @@ class KmlHandler implements XmlHandler {
     this.characters = ''
     const parent = this.nodes.at(-1)
 
+    if (name === 'Update' || this.updating > 0) {
+      this.updating++
+
+      return
+    }
+
     if (parent !== undefined || TREES.has(name)) {
       const node = new KmlNode(name, attributes)
 
@@ -61,7 +71,7 @@ class KmlHandler implements XmlHandler {
       return
     }
 
-    if (name === 'Folder') this.folders.push('')
+    if (this.isFolder(name)) this.folders.push(this.folders.at(-1) ?? '')
 
     const skipped = SKIPPED.get(name)
 
@@ -75,8 +85,23 @@ class KmlHandler implements XmlHandler {
     else node.text += text
   }
 
+  /** A folder, or a Document inside one or inside the file's: GDAL writes each layer as one. */
+  protected isFolder(name: string): boolean {
+    const parent = this.path.at(-2)
+
+    return name === 'Folder' || (name === 'Document' && (parent === 'Document' || parent === 'Folder'))
+  }
+
   close(name: string): void {
+    const folder = this.updating === 0 && this.nodes.length === 0 && this.isFolder(name)
+
     this.path.pop()
+    if (this.updating > 0) {
+      this.updating--
+
+      return
+    }
+
     const node = this.nodes.pop()
 
     if (node !== undefined) {
@@ -85,8 +110,8 @@ class KmlHandler implements XmlHandler {
       return
     }
 
-    if (name === 'name' && this.path.at(-1) === 'Folder') this.nameFolder(this.characters.trim())
-    else if (name === 'Folder') this.folders.pop()
+    if (folder) this.folders.pop()
+    else if (name === 'name') this.nameFolder(this.characters.trim())
 
     this.characters = ''
   }
@@ -98,8 +123,16 @@ class KmlHandler implements XmlHandler {
     this.waiting = []
   }
 
+  /** Names the folder the closed `name` belongs to. */
   protected nameFolder(name: string): void {
-    this.folders[this.folders.length - 1] = name
+    const element = this.path.at(-1)
+    const parent = this.path.at(-2)
+
+    if (name === '' || !(element === 'Folder' || (element === 'Document' && (parent === 'Document' || parent === 'Folder')))) return
+
+    const above = this.folders.at(-2) ?? ''
+
+    this.folders[this.folders.length - 1] = (above === '' ? name : `${above}/${name}`).slice(0, LONGEST_FOLDER)
   }
 
   protected finishTree(node: KmlNode): void {
@@ -110,16 +143,18 @@ class KmlHandler implements XmlHandler {
     }
 
     if (node.name === 'Schema') {
+      const schema = node.attributes.get('id') ?? ''
+
       for (const field of node.children) {
         const name = field.attributes.get('name')
 
-        if (field.name === 'SimpleField' && name !== undefined) this.reading.types.set(name, field.attributes.get('type') ?? '')
+        if (field.name === 'SimpleField' && name !== undefined) this.reading.types.set(`${schema}\n${name}`, field.attributes.get('type') ?? '')
       }
     } else this.reading.styles.add(node)
   }
 
   protected addPlacemark(node: KmlNode): void {
-    const folder = this.folders.filter(name => name !== '').join('/')
+    const folder = this.folders.at(-1) ?? ''
     const url = node.value('styleUrl')
 
     if (folder !== '') this.sink.layer(folder)

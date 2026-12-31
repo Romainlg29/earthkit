@@ -20,54 +20,95 @@ export interface GeometryReading {
 
 const DECIMAL = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/
 
-/** Undefined for a height that does not count: KML ignores it when clamping, and offers no terrain to add it to. */
-const heightsOf = (node: KmlNode, { heightOffsetMeters, sink }: GeometryReading): number | undefined => {
-  const mode = node.value('altitudeMode')
+/** What each height gets added, or undefined when KML ignores it: there is no terrain here to add it to. */
+const offsetOf = (node: KmlNode, { heightOffsetMeters }: GeometryReading): number | undefined =>
+  node.value('altitudeMode') === 'absolute' ? heightOffsetMeters : undefined
 
-  if (mode === 'absolute') return heightOffsetMeters
-
-  if (mode !== '' && mode !== 'clampToGround') {
-    sink.warn('relative-height', count => `${count} geometries give heights relative to the ground or sea floor, which are left out.`)
-  }
-
-  return undefined
+/** Reads one geometry's positions, and notes the heights it leaves out. */
+interface Heights {
+  offset: number | undefined
+  dropped: boolean
 }
 
-const positionOf = (tuple: string[], offset: number | undefined): Position => {
+const positionOf = (tuple: string[], heights: Heights): Position => {
   const longitude = DECIMAL.test(tuple[0] ?? '') ? Number(tuple[0]) : Number.NaN
   const latitude = DECIMAL.test(tuple[1] ?? '') ? Number(tuple[1]) : Number.NaN
 
-  if (!(Math.abs(longitude) <= 360 && Math.abs(latitude) <= 90)) {
-    throw new Error(`"${tuple.join(',').slice(0, 64)}" is not a longitude and latitude.`)
+  if (tuple.length > 3 || !(Math.abs(longitude) <= 360 && Math.abs(latitude) <= 90)) {
+    throw new Error(`"${tuple.join(',').slice(0, 64)}" is not a longitude, latitude and altitude.`)
   }
 
   const height = tuple[2] === undefined || tuple[2] === '' ? Number.NaN : Number(tuple[2])
 
-  return offset === undefined || !Number.isFinite(height) ? [longitude, latitude] : [longitude, latitude, height + offset]
+  if (!Number.isFinite(height)) return [longitude, latitude]
+
+  if (heights.offset !== undefined) return [longitude, latitude, height + heights.offset]
+
+  heights.dropped ||= height !== 0
+
+  return [longitude, latitude]
 }
 
-const positionsOf = (node: KmlNode, offset: number | undefined): Position[] => {
-  // Some writers put spaces after the commas
-  const text = node.value('coordinates').replaceAll(/,\s+/g, ',')
+/** Whether whitespace after `token` is inside a tuple: some writers put spaces around the commas. */
+const continues = (token: string, next: string): boolean => {
+  if (next.startsWith(',')) return true
 
-  return text === '' ? [] : text.split(/\s+/).map(tuple => positionOf(tuple.split(','), offset))
+  // `1,2,` before `3,4` is a whole tuple with a separator; `2.35,` or `2.35,48.85,` before `0` is not
+  return token.endsWith(',') && (!next.includes(',') || token.indexOf(',') === token.length - 1)
 }
 
-const ringsOf = (polygon: KmlNode, offset: number | undefined): Position[][] => {
-  const rings = (boundary: string): Position[][] =>
+const tuplesOf = (text: string): string[][] => {
+  const tokens = text.split(/\s+/)
+  const tuples: string[][] = []
+  let tuple = ''
+
+  for (let index = 0; index < tokens.length; index++) {
+    const token = tokens[index]!
+    const next = tokens[index + 1]
+
+    tuple += token
+    if (next !== undefined && continues(token, next)) continue
+
+    tuples.push((tuple.endsWith(',') ? tuple.slice(0, -1) : tuple).split(','))
+    tuple = ''
+  }
+
+  return tuples
+}
+
+const positionsOf = (node: KmlNode, heights: Heights): Position[] => {
+  const text = node.value('coordinates')
+
+  return text === '' ? [] : tuplesOf(text).map(tuple => positionOf(tuple, heights))
+}
+
+/** Closes a ring that is not, and drops one that encloses nothing. */
+const closed = (ring: Position[]): Position[] | undefined => {
+  const first = ring[0]
+  const last = ring.at(-1)
+
+  if (first === undefined || last === undefined) return undefined
+
+  if (first[0] !== last[0] || first[1] !== last[1]) ring.push([...first])
+
+  return ring.length < 4 ? undefined : ring
+}
+
+const ringsOf = (polygon: KmlNode, heights: Heights): Position[][] => {
+  const rings = (boundary: string): (Position[] | undefined)[] =>
     polygon.children
       .filter(child => child.name === boundary)
       .flatMap(child => child.children.filter(ring => ring.name === 'LinearRing'))
-      .map(ring => positionsOf(ring, offset))
-  const outer = rings('outerBoundaryIs')
+      .map(ring => closed(positionsOf(ring, heights)))
+  const [outer] = rings('outerBoundaryIs')
 
-  if (outer.length === 0 || outer[0]!.length === 0) return []
+  if (outer === undefined) return []
 
-  return [outer[0]!, ...rings('innerBoundaryIs').filter(ring => ring.length > 0)]
+  return [outer, ...rings('innerBoundaryIs').filter(ring => ring !== undefined)]
 }
 
 /** A `gx:Track`: a `when` per `coord`, which holds `longitude latitude height`. */
-const trackOf = (track: KmlNode, offset: number | undefined): Part => {
+const trackOf = (track: KmlNode, heights: Heights): Part => {
   const whens = track.children.filter(child => child.name === 'when')
   const coordinates: Position[] = []
   const times: (string | null)[] = []
@@ -80,7 +121,7 @@ const trackOf = (track: KmlNode, offset: number | undefined): Part => {
 
     // An empty coordinate is a moment without a fix: its time goes with it
     if (text !== '') {
-      coordinates.push(positionOf(text.split(/\s+/), offset))
+      coordinates.push(positionOf(text.split(/\s+/), heights))
       times.push(textOrNull(whens[index]))
     }
 
@@ -96,23 +137,32 @@ const textOrNull = (node: KmlNode | undefined): string | null => {
   return text === '' ? null : text
 }
 
-const addPart = (node: KmlNode, reading: GeometryReading): void => {
-  const offset = heightsOf(node, reading)
+const addShape = (node: KmlNode, heights: Heights, { parts, sink }: GeometryReading): void => {
   const { name } = node
 
   if (name === 'Point') {
-    const [position] = positionsOf(node, offset)
+    const [position] = positionsOf(node, heights)
 
-    if (position !== undefined) reading.parts.push({ type: 'Point', coordinates: position })
+    if (position !== undefined) parts.push({ type: 'Point', coordinates: position })
   } else if (name === 'Polygon') {
-    const rings = ringsOf(node, offset)
+    const rings = ringsOf(node, heights)
 
-    if (rings.length > 0) reading.parts.push({ type: 'Polygon', coordinates: rings })
+    if (rings.length > 0) parts.push({ type: 'Polygon', coordinates: rings })
+    else sink.warn('empty-polygon', count => `${count} polygons without three corners are left out.`)
   } else {
-    const part: Part = name === 'Track' ? trackOf(node, offset) : { type: 'LineString', coordinates: positionsOf(node, offset) }
+    const part: Part = name === 'Track' ? trackOf(node, heights) : { type: 'LineString', coordinates: positionsOf(node, heights) }
 
-    if (part.coordinates.length > 1) reading.parts.push(part)
-    else reading.sink.warn('short-line', count => `${count} lines with fewer than two points are left out.`)
+    if (part.coordinates.length > 1) parts.push(part)
+    else sink.warn('short-line', count => `${count} lines with fewer than two points are left out.`)
+  }
+}
+
+const addPart = (node: KmlNode, reading: GeometryReading): void => {
+  const heights: Heights = { offset: offsetOf(node, reading), dropped: false }
+
+  addShape(node, heights, reading)
+  if (heights.dropped) {
+    reading.sink.warn('relative-height', count => `${count} geometries have heights that are not absolute altitudes, which are left out.`)
   }
 }
 
