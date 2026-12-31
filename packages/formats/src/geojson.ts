@@ -48,7 +48,7 @@ const readInWorker = (file: Blob, createWorker: () => Worker, signal?: AbortSign
       reader.read(batch)
       worker.postMessage(null)
     },
-    signal,
+    { signal },
   )
 }
 

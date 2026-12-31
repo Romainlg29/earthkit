@@ -53,7 +53,7 @@ const SECTIONS: Section[] = [
   { packageFolder: 'tracks', section: 'tracks', packageName: '@earthkit/tracks', order: ['show-moving-objects'] },
   { packageFolder: 'data-layers', section: 'data-layers', packageName: '@earthkit/data-layers', order: ['draw-data-layers', 'show-wind-and-currents'] },
   { packageFolder: 'analysis', section: 'analysis', packageName: '@earthkit/analysis', order: ['analyse-terrain'] },
-  { packageFolder: 'formats', section: 'formats', packageName: '@earthkit/formats', order: ['read-write-geojson'] },
+  { packageFolder: 'formats', section: 'formats', packageName: '@earthkit/formats', order: ['read-write-geojson', 'read-write-csv'] },
   { packageFolder: 'geotiff', section: 'geotiff', packageName: '@earthkit/geotiff', order: ['show-geotiff-imagery'] },
   { packageFolder: 'terrain-style', section: 'terrain-style', packageName: '@earthkit/terrain-style', order: ['style-terrain'] },
   { packageFolder: 'water', section: 'water', packageName: '@earthkit/water', order: ['water', 'rivers-and-lakes'] },

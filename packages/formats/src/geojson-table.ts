@@ -65,6 +65,6 @@ export const readGeoJsonTable = async (
 
       resolve({ data: ShapeTable.fromTransferable(table), layers: [], warnings })
     },
-    signal,
+    { signal },
   )
 }
