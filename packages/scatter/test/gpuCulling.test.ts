@@ -1,22 +1,39 @@
 import { InstancedBufferAttribute } from 'three'
-import { StorageInstancedBufferAttribute, type ComputeNode } from 'three/webgpu'
-import { describe, expect, it } from 'vitest'
+import { StorageInstancedBufferAttribute, type ComputeNode, type WebGPURenderer } from 'three/webgpu'
+import { describe, expect, it, vi } from 'vitest'
 
 import { GpuCulling, RangeAllocator } from '../src/gpuCulling.js'
 import { uniform } from 'three/tsl'
 import { Scatter } from '../src/index.js'
 import { createHarness, createTile, geometry, up } from './harness.js'
 
-/** A WebGPU renderer as the culling sees it: initialised, with indirect draws from an offset, recording compute calls. */
+vi.stubGlobal('GPUBufferUsage', { STORAGE: 128, VERTEX: 32, COPY_SRC: 4, COPY_DST: 8 })
+
+/** A WebGPU renderer as the culling sees it: initialised, with indirect draws from an offset, recording compute calls and buffers. */
 const fakeRenderer = (features = true) => {
   const calls: ComputeNode[][] = []
+  const buffers: { size: number; destroyed: boolean }[] = []
+  const data = new WeakMap<object, object>()
+  const createBuffer = ({ size }: { size: number }) => {
+    const buffer = { size, destroyed: false, destroy: () => void (buffer.destroyed = true) }
+
+    buffers.push(buffer)
+
+    return buffer
+  }
+  const get = (attribute: object) => {
+    if (!data.has(attribute)) data.set(attribute, {})
+
+    return data.get(attribute)!
+  }
 
   return {
     calls,
+    buffers,
     renderer: {
       hasInitialized: () => true,
       hasFeature: (name: string) => features && name === 'indirect-first-instance',
-      backend: { isWebGPUBackend: true },
+      backend: { isWebGPUBackend: true, device: { createBuffer }, get },
       compute: (nodes: ComputeNode[]) => calls.push([...nodes]),
     },
   }
@@ -149,29 +166,30 @@ describe('Scatter GPU culling, offsets and removal', () => {
   })
 })
 
-describe('CullingPool', () => {
-  const names = { instance: 'i', up: 'u', forward: 'f', right: 'r', ground: 'g', groundOffset: 'o' }
-  const culling = () =>
-    new GpuCulling(
-      {
-        fullDensityDistance: uniform(400),
-        maximumDistance: uniform(6000),
-        thinningCompensation: uniform(0.5),
-        radius: uniform(1),
-        shadowReach: uniform(0),
-        crossfade: uniform(0.2),
-        crossfadesOverlap: uniform(0),
-      },
-      names,
-    )
-  const source = (count: number, attributeCount: number, first: number) => ({
-    instances: new Float32Array(count * 4).fill(first),
-    matrices: new Float32Array(count * 16).fill(first),
-    attributes: Float32Array.from({ length: count * attributeCount }, (_value, index) => first + index),
-    grounds: null,
-    groundOffsets: null,
-  })
+const names = { instance: 'i', axes: 'a', ground: 'g', groundOffset: 'o' }
+const culling = ({ renderer } = fakeRenderer()) =>
+  new GpuCulling(
+    renderer as unknown as WebGPURenderer,
+    {
+      fullDensityDistance: uniform(400),
+      maximumDistance: uniform(6000),
+      thinningCompensation: uniform(0.5),
+      radius: uniform(1),
+      shadowReach: uniform(0),
+      crossfade: uniform(0.2),
+      crossfadesOverlap: uniform(0),
+    },
+    names,
+  )
+const source = (count: number, attributeCount: number, first: number) => ({
+  instances: new Float32Array(count * 4).fill(first),
+  matrices: new Float32Array(count * 16).fill(first),
+  attributes: Float32Array.from({ length: count * attributeCount }, (_value, index) => first + index),
+  grounds: null,
+  groundOffsets: null,
+})
 
+describe('CullingPool', () => {
   it('rebinds the tiles placed before it grows to the new buffers', () => {
     const pool = culling().pool(0, { levels: [{ count: 6, indexed: true }], attributeNames: [], impostor: false, shadow: false, switches: [] })
     let rebound = 0
@@ -183,11 +201,36 @@ describe('CullingPool', () => {
     expect(pool.matrices).not.toBe(before)
     expect(second.start).toBe(1000)
     // The first tile's objects were carried over into the grown sources.
-    const sources = (pool as unknown as { sourceMatrices: { array: Float32Array } }).sourceMatrices.array
-
-    expect(sources[first.start * 16]).toBe(1)
-    expect(sources[second.start * 16]).toBe(2)
+    expect(pool.axesOf(first)).toEqual(new Float32Array(9000).fill(1))
+    expect(pool.axesOf(second)).toEqual(new Float32Array(9000).fill(2))
+    expect(pool.instancesOf(second)).toEqual(new Float32Array(4000).fill(2))
     expect(pool.createGeometry(first, 0, { geometry, impostor: false, shadow: false }).getAttribute('i')).toBe(pool.instances)
+  })
+
+  it('keeps what only the GPU writes on the GPU, and frees it when it grows and when disposed', () => {
+    const gpu = fakeRenderer()
+    const layout = {
+      levels: [
+        { count: 6, indexed: true },
+        { count: 6, indexed: true },
+      ],
+      attributeNames: ['scatterA'],
+      impostor: true,
+      shadow: true,
+      switches: [],
+    }
+    const pool = culling(gpu).pool(0, layout)
+    const drawn = [pool.instances, pool.matrices, pool.axes!, pool.grounds!, pool.groundOffsets!, ...pool.attributes]
+
+    expect(drawn.map(({ count }) => count)).toEqual(drawn.map(() => 1024))
+    // One object's worth each: three reads the type and never the values.
+    expect(drawn.map(({ array, itemSize }) => array.length / itemSize)).toEqual(drawn.map(() => 1))
+    // Instance, matrix, attribute, axes, ground, ground offset and slot, per object.
+    expect(gpu.buffers.map(({ size }) => size / 1024)).toEqual([16, 64, 4, 16, 16, 16, 4])
+    pool.add(2000, { ...source(2000, 1, 1), grounds: new Float32Array(8000), groundOffsets: new Float32Array(8000) }, () => {})
+    expect(gpu.buffers.map(({ destroyed }) => destroyed)).toEqual([...drawn, 0].map(() => true).concat([...drawn, 0].map(() => false)))
+    pool.dispose()
+    expect(gpu.buffers.every(({ destroyed }) => destroyed)).toBe(true)
   })
 
   it('keeps three numbers per object flat, so that three does not pad them', () => {

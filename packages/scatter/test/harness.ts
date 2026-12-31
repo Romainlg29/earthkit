@@ -120,3 +120,15 @@ export const createHarness = (tiles: ReturnType<typeof createTile>[], options: {
 
   return { context, terrain, listeners, run, settle, meshes, camera, dispose: () => disposals.forEach(dispose => dispose()) }
 }
+
+const unpackSnorm = (bits: number): number => Math.max(-1, ((bits << 16) >> 16) / 32767)
+
+/** A direction out of `packedAxes.ts`' octahedral coordinates, as the impostors' shader reads it. */
+export const unpackDirection = (packed: number): Vector3 => {
+  const across = unpackSnorm(packed & 0xffff)
+  const down = unpackSnorm(packed >>> 16)
+  const height = 1 - Math.abs(across) - Math.abs(down)
+  const fold = Math.max(-height, 0)
+
+  return new Vector3(across >= 0 ? across - fold : across + fold, down >= 0 ? down - fold : down + fold, height).normalize()
+}

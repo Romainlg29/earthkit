@@ -341,9 +341,11 @@ export interface VariantMesh {
   /** Per object: its height as a vector, which exaggeration scales. */
   lifts: Float32Array
   ranks: Float32Array
-  /** Per object: its origin and rank (4), and its matrix (16), in the tile mesh's frame, as drawn (lifted). */
+  /** Per object: its origin and rank (4), in the tile mesh's frame, as drawn (lifted). With GPU culling, a view of the pool's. */
   instances: Float32Array
-  matrices: Float32Array
+  /** Per object, `axesStride` numbers: its matrix, or with GPU culling a view of the pool's axes. Both start with its +x axis. */
+  axes: Float32Array
+  axesStride: number
   /** Its range in the variant's pool, with GPU culling. */
   culling: CullingHandle | null
 }

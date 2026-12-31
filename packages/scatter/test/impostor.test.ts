@@ -4,7 +4,7 @@ import { MeshStandardNodeMaterial, type WebGPURenderer } from 'three/webgpu'
 import { describe, expect, it } from 'vitest'
 
 import { gridPosition, Scatter, ScatterImpostor, viewBasis, viewDirection } from '../src/index.js'
-import { createHarness, createTile, geometry, up } from './harness.js'
+import { createHarness, createTile, geometry, unpackDirection, up } from './harness.js'
 
 const low = new BoxGeometry(2, 8, 2).translate(0, 4, 0)
 
@@ -158,12 +158,12 @@ describe('Scatter impostor levels', () => {
     const impostorMesh = meshes()[1]!
 
     expect(impostorMesh.geometry.getAttribute('position').count).toBe(4)
-    const axes = impostorMesh.geometry.getAttribute('scatterImpostorUp')
+    const axes = impostorMesh.geometry.getAttribute('scatterImpostorAxes').array as Uint32Array
     // Upright objects on flat ground: their +y is the ground's up, with their scale.
     const normal = up(0.1 + 1000 / 6_371_000, 0.7 + 1000 / 6_371_000)
 
-    expect(new Vector3(axes.getX(0), axes.getY(0), axes.getZ(0)).dot(normal)).toBeGreaterThan(0.999)
-    expect(axes.getW(0)).toBeGreaterThan(0.6)
+    expect(unpackDirection(axes[1]!).dot(normal)).toBeGreaterThan(0.999)
+    expect(new Float32Array(axes.buffer)[3]).toBeGreaterThan(0.6)
 
     // Baked: from 5 km up, only the impostors.
     const { renderer } = fakeRenderer()

@@ -163,7 +163,7 @@ export class Scatter extends ScatterFrame {
   protected collectObjects(state: TileScatter, query: ObjectQuery): void {
     const { point, center, radiusMeters, found } = query
 
-    for (const { levels, ranks, instances, matrices } of state.meshes!) {
+    for (const { levels, ranks, instances, axes, axesStride } of state.meshes!) {
       const mesh = levels[0]!.mesh
       const elements = mesh.matrixWorld.elements
       // Metres per mesh unit, from the mesh's world matrix (a surface may be scaled).
@@ -179,7 +179,7 @@ export class Scatter extends ScatterFrame {
 
         if (distanceMeters > radiusMeters) continue
 
-        const scale = Math.hypot(matrices[index * 16]!, matrices[index * 16 + 1]!, matrices[index * 16 + 2]!) * metersPerUnit
+        const scale = Math.hypot(axes[index * axesStride]!, axes[index * axesStride + 1]!, axes[index * axesStride + 2]!) * metersPerUnit
 
         found.push({ position: point.clone(), distanceMeters, variant, scale, tile: state.tile })
       }
@@ -334,7 +334,7 @@ export class Scatter extends ScatterFrame {
       this.attachTerrain(null)
       this.worker?.release(this)
       this.worker = null
-      this.useCulling(false)
+      this.useCulling(null)
       this.earth = null
       this.statistics = {
         tiles: 0,

@@ -1,15 +1,14 @@
 import type { Terrain } from '@earthkit/globe'
 import type { PluginFrame } from '@earthkit/globe/plugin'
 import type { Camera, Mesh, Object3D } from 'three'
+import type { WebGPURenderer } from 'three/webgpu'
 
 import { GpuCulling, supportsGpuCulling } from './gpuCulling.js'
 import { visibleCount } from './placement/seededBlocks.js'
 import {
   GROUND_ATTRIBUTE,
   GROUND_OFFSET_ATTRIBUTE,
-  IMPOSTOR_FORWARD_ATTRIBUTE,
-  IMPOSTOR_RIGHT_ATTRIBUTE,
-  IMPOSTOR_UP_ATTRIBUTE,
+  IMPOSTOR_AXES_ATTRIBUTE,
   INSTANCE_ATTRIBUTE,
   NO_SWITCH_METERS,
   type FloatUniform,
@@ -84,33 +83,33 @@ export abstract class ScatterFrame extends ScatterMeshes {
   protected hidden: TileScatter[] = []
   protected tileView: TileView = { distanceMeters: 0, inView: false, nearestMeters: 0, farthestMeters: 0, halfCrossfade: 0 }
 
-  /** Starts or stops culling on the GPU: the tiles placed for the other way are placed again. */
-  protected useCulling(on: boolean): void {
-    if (on === (this.culling !== null)) return
+  /** Starts culling on a renderer's GPU, or stops (null): the tiles placed for the other way are placed again. */
+  protected useCulling(renderer: WebGPURenderer | null): void {
+    if (renderer === (this.culling?.renderer ?? null)) return
 
     this.clearTiles()
     this.culling?.dispose()
-    this.culling = on
-      ? new GpuCulling(
-          {
-            fullDensityDistance: this.fullDensityDistance,
-            maximumDistance: this.maximumDistance,
-            thinningCompensation: this.thinningCompensation,
-            radius: this.cullingRadius,
-            shadowReach: this.cullingShadowReach,
-            crossfade: this.levelOfDetailCrossfade,
-            crossfadesOverlap: this.cullingCrossfadesOverlap,
-          },
-          {
-            instance: INSTANCE_ATTRIBUTE,
-            up: IMPOSTOR_UP_ATTRIBUTE,
-            forward: IMPOSTOR_FORWARD_ATTRIBUTE,
-            right: IMPOSTOR_RIGHT_ATTRIBUTE,
-            ground: GROUND_ATTRIBUTE,
-            groundOffset: GROUND_OFFSET_ATTRIBUTE,
-          },
-        )
-      : null
+    this.culling =
+      renderer !== null
+        ? new GpuCulling(
+            renderer,
+            {
+              fullDensityDistance: this.fullDensityDistance,
+              maximumDistance: this.maximumDistance,
+              thinningCompensation: this.thinningCompensation,
+              radius: this.cullingRadius,
+              shadowReach: this.cullingShadowReach,
+              crossfade: this.levelOfDetailCrossfade,
+              crossfadesOverlap: this.cullingCrossfadesOverlap,
+            },
+            {
+              instance: INSTANCE_ATTRIBUTE,
+              axes: IMPOSTOR_AXES_ATTRIBUTE,
+              ground: GROUND_ATTRIBUTE,
+              groundOffset: GROUND_OFFSET_ATTRIBUTE,
+            },
+          )
+        : null
   }
 
   protected attachTerrain(terrain: Terrain | null): void {
@@ -136,7 +135,7 @@ export abstract class ScatterFrame extends ScatterMeshes {
     this.group.visible = (surface !== null || terrain !== null) && morph === 0
     if (!this.group.visible) return false
 
-    this.useCulling(this.settingsValue.gpuCulling && supportsGpuCulling(renderer))
+    this.useCulling(this.settingsValue.gpuCulling && supportsGpuCulling(renderer) ? renderer : null)
     this.statistics.culling = this.culling === null ? 'tiles' : 'gpu'
 
     ++this.frame

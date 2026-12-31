@@ -35,6 +35,7 @@ import {
 import { MeshBasicNodeMaterial, MeshStandardNodeMaterial, type Node, type NodeMaterial } from 'three/webgpu'
 
 import { gridPositionNode, sampleView, viewBasisNode, viewDirectionNode, type ScatterImpostor } from './impostor.js'
+import { unpackAxesNode } from './packedAxes.js'
 
 // The materials a scatter draws its objects with: each a clone of the app's, faded and swayed per object.
 
@@ -43,12 +44,8 @@ import { gridPositionNode, sampleView, viewBasisNode, viewDirectionNode, type Sc
  */
 export type FloatUniform = Node<'float'> & { value: number }
 
-/** Per object, for an impostor: the object's +y axis (unit, xyz) and its scale (w), in the tile mesh's frame. */
-export const IMPOSTOR_UP_ATTRIBUTE = 'scatterImpostorUp'
-/** Per object, for an impostor: the object's +x axis (unit), in the tile mesh's frame. */
-export const IMPOSTOR_RIGHT_ATTRIBUTE = 'scatterImpostorRight'
-/** Per object, for an impostor: the object's +z axis (unit), in the tile mesh's frame. */
-export const IMPOSTOR_FORWARD_ATTRIBUTE = 'scatterImpostorForward'
+/** Per object, for an impostor: its axes and its scale in the tile mesh's frame, packed (`packedAxes.ts`). */
+export const IMPOSTOR_AXES_ATTRIBUTE = 'scatterImpostorAxes'
 /** A switch distance standing for none: past any distance drawn. */
 export const NO_SWITCH_METERS = 1e12
 
@@ -237,13 +234,10 @@ export const createImpostorMaterial = (impostor: ScatterImpostor, source: NodeMa
   const frames = impostor.framesPerSide
   const instance = attribute(INSTANCE_ATTRIBUTE, 'vec4')
   const origin = instance.xyz
-  const upAndScale = attribute(IMPOSTOR_UP_ATTRIBUTE, 'vec4')
-  const objectY = upAndScale.xyz
-  const objectZ = attribute(IMPOSTOR_FORWARD_ATTRIBUTE, 'vec3')
   // Its own +x, not Y × Z: a mirrored surface mesh mirrors the object too.
-  const objectX = attribute(IMPOSTOR_RIGHT_ATTRIBUTE, 'vec3')
+  const { x: objectX, y: objectY, z: objectZ, scale: objectScale } = unpackAxesNode(attribute(IMPOSTOR_AXES_ATTRIBUTE, 'uvec4'))
   const { size, mask } = objectFade(origin, instance.w, uniforms, band)
-  const scale = upAndScale.w.mul(size)
+  const scale = objectScale.mul(size)
   const toTile = (local: Node<'vec3'>): Node<'vec3'> => objectX.mul(local.x).add(objectY.mul(local.y)).add(objectZ.mul(local.z)) as Node<'vec3'>
   const centerOffset = vec3(impostor.center.x, impostor.center.y, impostor.center.z)
   const center = origin.add(toTile(centerOffset).mul(scale))
