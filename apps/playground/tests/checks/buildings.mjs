@@ -32,9 +32,9 @@ export const buildings = async (name, query, { settle = true } = {}) => {
     const inspection = window.earth.inspect().terrain.extrusions
     // Protected state, read for the check only: the elevation each drawn building stands at.
     const overlay = [...window.mapStyleSource.overlays][0]
-    const tiles = overlay.extrusions === null ? [] : [...overlay.extrusions.tiles.values()].filter(tile => tile.drawn && tile.attributes !== null)
+    const tiles = overlay.extrusions === null ? [] : [...overlay.extrusions.tiles.values()].filter(tile => tile.drawn && tile.buildings !== null)
     const elevations = tiles.flatMap(tile => {
-      const array = tile.attributes.elevation.array
+      const array = tile.buildings.attributes.elevation.array
 
       return Array.from(tile.extrusions.buildingVertexStarts.slice(0, -1), start => array[start])
     })

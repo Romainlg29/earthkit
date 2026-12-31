@@ -725,6 +725,9 @@ and `{-y}`.
   builds walls with outward normals and roofs with earcut, bakes the vertical gradient into vertex colours, and
   writes positions in the tile centre's east-north-up frame (`highPrecision`: the mesh matrix carries the ECEF
   origin) plus Web Mercator positions for the flat map. `fill-extrusion` layers leave the draped pass.
+- **Memory.** A processed tile's meshes are made once and live as long as it in the tile cache (`BuiltTiles`), shown
+  again without work when the tile comes back. The page lets go of their vertices once uploaded (`releaseUploadedArrays`),
+  all but the elevations; another renderer has none of them, so its tiles are processed again (from the worker's raw tiles).
 - **Terrain.** Each tile reads `terrain.sampleElevation` on a grid (4 to 32 cells, about 40 m) under a per-frame
   budget (1024 reads, 1 ms); a building takes the lowest of its footprint's corner and centre samples, so on a slope
   it sinks in uphill instead of floating downhill. A tile shows after its first complete pass. When the terrain's drawn tiles change

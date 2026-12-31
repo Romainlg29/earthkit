@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import { createExtrusionMaterials } from '../src/vector/extrusions/extrusionMaterial.js'
 import { Extrusions } from '../src/vector/extrusions/Extrusions.js'
-import { buildTileGroup, createExtrusionTile, liftBuildings, type ExtrusionTile } from '../src/vector/extrusions/extrusionTiles.js'
+import { createTileBuildings, createExtrusionTile, liftBuildings, type ExtrusionTile } from '../src/vector/extrusions/extrusionTiles.js'
 import { TileMesh } from '../src/vector/extrusions/TileMesh.js'
 import { ExtrusionBuilder } from '../src/vector/worker/extrusions.js'
 
@@ -100,7 +100,7 @@ const builtTile = () => {
     verticalGradient: false,
   })
   tile.extrusions = builder.build()!
-  tile.group = buildTileGroup(tile, tile.extrusions, createExtrusionMaterials(), { view: null, frame: null })
+  tile.buildings = createTileBuildings(request, tile.extrusions, createExtrusionMaterials(), { view: null, frame: null })
 
   return tile
 }
@@ -111,13 +111,13 @@ describe('the box of a tile of buildings', () => {
 
     // No building's ground differs from the 0 it starts at.
     expect(liftBuildings(tile, [0], false)).toBe(false)
-    expect(tile.shadowBounds.box.min.z).toBeCloseTo(0, 0)
-    expect(tile.shadowBounds.box.max.z).toBeCloseTo(50, 1)
+    expect(tile.buildings!.shadowBounds.box.min.z).toBeCloseTo(0, 0)
+    expect(tile.buildings!.shadowBounds.box.max.z).toBeCloseTo(50, 1)
     expect(liftBuildings(tile, [120], false)).toBe(true)
-    expect(tile.shadowBounds.box.max.z).toBeCloseTo(170, 1)
+    expect(tile.buildings!.shadowBounds.box.max.z).toBeCloseTo(170, 1)
   })
   it('culls them on the globe once their shader has been drawn, and never on the flat map or on the way to it', () => {
-    const extrusions = new Extrusions({ summary: null, maximumZoom: 14, opacity: 1, acquireExtrusionTile: () => null as never }) as unknown as {
+    const extrusions = new Extrusions({ summary: null, maximumZoom: 14, opacity: 1, acquireExtrusionTile: () => null as never }, () => {}) as unknown as {
       tiles: Map<string, ExtrusionTile>
       view: { morph: number } | null
       compilationGroup: { drawn: boolean }
@@ -129,7 +129,7 @@ describe('the box of a tile of buildings', () => {
       extrusions.compilationGroup.drawn = drawn
       extrusions.setDrawState(14)
 
-      return tile.layers[0]!.color.frustumCulled
+      return tile.buildings!.layers[0]!.color.frustumCulled
     }
 
     tile.drawn = true

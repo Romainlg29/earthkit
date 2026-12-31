@@ -477,7 +477,7 @@ export class Earth extends Group<EarthEventMap> {
     const atmosphereNeedsFrame = this.updateAtmosphere(camera)
 
     this.nightLights.update(this.atmosphere?.sunDirectionECEF ?? null)
-    const symbolsNeedFrame = this.updateSymbols(camera, delta, now)
+    const symbolsNeedFrame = this.updateSymbols(camera, renderer, delta, now)
     const cameraMoved = this.dispatchFrameEvents(camera, morphing)
 
     this.syncStores(cameraMoved)
@@ -535,14 +535,14 @@ export class Earth extends Group<EarthEventMap> {
    * Places the labels of map style sources that face the viewer, and sets their buildings standing in 3D. Returns
    * true while they need another frame.
    */
-  protected updateSymbols(camera: Camera, deltaSeconds: number, timeMilliseconds: number): boolean {
+  protected updateSymbols(camera: Camera, renderer: WebGPURenderer, deltaSeconds: number, timeMilliseconds: number): boolean {
     const terrain = this.terrain
 
     if (terrain === null || (!terrain.hasScreenSymbols && !terrain.hasExtrusions) || !this.camera.ready) return false
 
     // The camera does not move for the rest of this update: `sampleView` reads this view too.
     this.frameEllipsoidView = this.camera.readEllipsoidView()
-    this.symbolsFrame.setCamera(camera, this.frameEllipsoidView)
+    this.symbolsFrame.setCamera(camera, this.frameEllipsoidView, renderer)
     this.symbolsFrame.setTime(deltaSeconds, timeMilliseconds)
 
     return this.symbolsFrame.update(terrain, this.atmosphere?.sunDirectionECEF ?? null)

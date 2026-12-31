@@ -1,5 +1,5 @@
-import { releaseRenderObjects } from '../../core/releaseRenderObjects.js'
 import { Group, Matrix4, type Vector3 } from 'three'
+import type { Renderer } from 'three/webgpu'
 
 import { BackgroundCompilationGroup, waitingForFirstDraw } from '../../core/backgroundCompilation.js'
 import { screenClipPlane, setScreenClipMask } from '../../core/screenClip.js'
@@ -13,7 +13,7 @@ import type { ExtrusionMesh, MapStyleSummary, TileBucket, TileRequest } from '..
 import { createExtrusionMaterials, type ExtrusionMaterials, type ExtrusionMeshUserData } from './extrusionMaterial.js'
 import {
   buildingElevations,
-  buildTileGroup,
+  BuiltTiles,
   collectDataTiles,
   createExtrusionTile,
   ELEVATION_REFRESH_MILLISECONDS,
@@ -43,6 +43,8 @@ export interface ExtrusionFrame extends SymbolFrame {
   terrainVersion: number
   /** Towards the sun in ECEF, or null without an atmosphere (no night then). */
   sunDirection: Vector3 | null
+  /** What draws the buildings: another one than before has none of their vertices, and they are processed again. */
+  renderer: Renderer | null
 }
 
 /** What `Extrusions` needs from its map style overlay. */
@@ -115,10 +117,17 @@ export class Extrusions implements FlatMorphHost {
   protected readonly lastCameraMatrix = new Matrix4()
   protected readonly lastProjectionMatrix = new Matrix4()
   protected requestFrame: (() => void) | null = null
+  /** The meshes of each processed tile, made when it is first placed: `disposeBuildings` frees them. */
+  protected readonly builtTiles = new BuiltTiles()
+  protected renderer: Renderer | null = null
   /** The morph the meshes follow (`FlatMorphHost`), from the last frame. */
   view: ViewMorph | null = null
 
-  constructor(host: ExtrusionsHost) {
+  /** `rebuildTiles` drops every processed building tile and calls `refresh`. */
+  constructor(
+    host: ExtrusionsHost,
+    protected readonly rebuildTiles: () => void,
+  ) {
     this.host = host
     this.materials = createExtrusionMaterials(
       {
@@ -179,6 +188,7 @@ export class Extrusions implements FlatMorphHost {
 
     if (this.disposed || summary === null) return false
 
+    this.followRenderer(frame.renderer)
     const start = performance.now()
     const { camera, view, timeMilliseconds } = frame
 
@@ -295,7 +305,7 @@ export class Extrusions implements FlatMorphHost {
 
   /** Puts a tile's (new) buildings in place. A refresh keeps the terrain grid already read: the ground has not moved. */
   protected setTileExtrusions(tile: ExtrusionTile, extrusions: ExtrusionMesh | null): void {
-    this.disposeMeshes(tile)
+    this.removeBuildings(tile)
     tile.extrusions = extrusions
     tile.loaded = true
     this.tilesChanged = true
@@ -304,10 +314,8 @@ export class Extrusions implements FlatMorphHost {
 
     if (tile.gridCells === 0) initializeGrid(tile)
 
-    const group = buildTileGroup(tile, extrusions, this.materials, this)
-
-    tile.group = group
-    this.object.add(group)
+    tile.buildings = this.builtTiles.take(tile.request, extrusions, this.materials, this)
+    this.object.add(tile.buildings.group)
     // New buildings at the same place (a refresh): lift them as the old ones were, at once.
     if (tile.ready) this.writeElevations(tile, true)
   }
@@ -457,9 +465,8 @@ export class Extrusions implements FlatMorphHost {
   /** Writes each building's elevation from the grid; `force` uploads them even when none changed. */
   protected writeElevations(tile: ExtrusionTile, force: boolean): void {
     const extrusions = tile.extrusions
-    const attributes = tile.attributes
 
-    if (extrusions === null || attributes === null) return
+    if (extrusions === null || tile.buildings === null) return
 
     const grid = fillUnknownGridPoints(tile.grid, tile.gridCells) ?? new Float64Array(tile.grid.length)
     const elevations = buildingElevations(grid, tile.gridCells, extrusions.buildingBounds)
@@ -490,7 +497,7 @@ export class Extrusions implements FlatMorphHost {
       const drawn = this.requestedKeys.has(tile.key) ? isReady(tile) && !overlapsAny(tile, this.standIns) : true
 
       tile.drawn = drawn
-      if (tile.group !== null) tile.group.visible = drawn && tile.extrusions !== null
+      if (tile.buildings !== null) tile.buildings.group.visible = drawn
 
       if (drawn) {
         drawnCount++
@@ -532,13 +539,13 @@ export class Extrusions implements FlatMorphHost {
     const culled = this.compilationGroup.drawn && (this.view === null || this.view.morph === 0)
 
     for (const tile of this.tiles.values()) {
-      if (!tile.drawn || tile.group === null) continue
+      if (!tile.drawn || tile.buildings === null) continue
 
       const factor = Math.min(1, Math.max(0, cameraZoom - tile.request.zoom))
 
-      growShadow(tile, factor)
+      growShadow(tile.buildings, factor)
 
-      for (const layer of tile.layers) {
+      for (const layer of tile.buildings.layers) {
         const opacity = (layer.opacity + (layer.nextZoomOpacity - layer.opacity) * factor) * layerOpacity
         const translucent = opacity < 1
 
@@ -558,25 +565,39 @@ export class Extrusions implements FlatMorphHost {
     }
   }
 
-  protected disposeMeshes(tile: ExtrusionTile): void {
-    if (tile.group !== null) {
-      this.object.remove(tile.group)
-      // Each mesh draws its own instanced copy of the layer's geometry (world copies on the flat map).
-      for (const layer of tile.layers) {
-        layer.color.geometry.dispose()
-        layer.depth.geometry.dispose()
-        releaseRenderObjects(layer.color)
-        releaseRenderObjects(layer.depth)
-      }
-    }
+  /** Takes a tile's buildings out of the scene. Their meshes stay with the processed tile, for when it is held again. */
+  protected removeBuildings(tile: ExtrusionTile): void {
+    if (tile.buildings !== null) this.object.remove(tile.buildings.group)
 
-    tile.group = null
-    tile.layers = []
-    tile.attributes = null
+    tile.buildings = null
   }
 
   protected releaseTile(tile: ExtrusionTile): void {
+    this.removeBuildings(tile)
     releaseLeases(tile)
-    this.disposeMeshes(tile)
+  }
+
+  /** The processed tile left the cache: frees the meshes made of it. */
+  disposeBuildings(extrusions: ExtrusionMesh | null): void {
+    if (extrusions !== null) this.builtTiles.dispose(extrusions)
+  }
+
+  /** The page keeps no vertices once they are uploaded: another renderer waits for the tiles to be processed again. */
+  protected followRenderer(renderer: Renderer | null): void {
+    const previous = this.renderer
+
+    if (previous === renderer) return
+
+    this.renderer = renderer
+    if (previous === null) return
+
+    for (const tile of this.tiles.values()) this.releaseTile(tile)
+
+    this.tiles.clear()
+    this.rebuildTiles()
+    // Asked for again as new tiles, so one that fails is retried; `pyramidDue` outlasts a morph under way.
+    this.requestedPyramid = null
+    this.pyramidDue = true
+    this.tilesChanged = true
   }
 }
