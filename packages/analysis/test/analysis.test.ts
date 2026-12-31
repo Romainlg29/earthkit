@@ -243,6 +243,42 @@ describe('computeContourLines', () => {
     expect(middle).toHaveLength(3)
     expect(middle[0]!.geometry.coordinates).toHaveLength(41)
   })
+
+  it('stops the lines at unknown ground', () => {
+    const grid = createGrid(
+      1000,
+      41,
+      ground((east, north) => (Math.abs(north) < 60 ? NaN : east / 10)),
+    )
+    const { features } = computeContourLines(grid, { intervalMeters: 50 })
+    const middle = features.filter(({ properties }) => properties.heightMeters === 50)
+
+    expect(middle).toHaveLength(2)
+    for (const { geometry } of middle) expect(geometry.coordinates.length).toBeLessThan(21)
+  })
+
+  it('crosses every side of the grid whose ends stand either side of a height, once', () => {
+    const grid = createGrid(
+      1000,
+      21,
+      ground((east, north) => 37 * Math.sin(east / 90) * Math.cos(north / 70)),
+    )
+    const { columns, rows, heights } = grid
+    let sides = 0
+
+    for (let index = 0; index < columns * rows; index++) {
+      const isAbove = heights[index]! >= 10
+
+      if (index % columns < columns - 1 && isAbove !== heights[index + 1]! >= 10) sides++
+
+      if (index < columns * (rows - 1) && isAbove !== heights[index + columns]! >= 10) sides++
+    }
+
+    const lines = computeContourLines(grid, { intervalMeters: 10 }).features.filter(({ properties }) => properties.heightMeters === 10)
+    const crossed = lines.flatMap(({ geometry }) => geometry.coordinates.map(String))
+
+    expect(new Set(crossed).size).toBe(sides)
+  })
 })
 
 describe('the antimeridian and the poles', () => {
