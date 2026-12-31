@@ -18,11 +18,28 @@ export interface WriteGpxOptions {
 const NAMESPACE = 'http://www.topografix.com/GPX/1/1'
 // In the order GPX's schema gives them
 const BEFORE_LINK = ['name', 'cmt', 'desc', 'src']
+const DATE_TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d)?$/
 
+// Only text and numbers: an object would be written as `[object Object]`
 const element = (name: string, value: unknown): string =>
-  value === undefined || value === null || value === '' ? '' : `<${name}>${escapeXml(String(value as string | number))}</${name}>`
+  (typeof value === 'string' && value !== '') || Number.isFinite(value) ? `<${name}>${escapeXml(String(value as string | number))}</${name}>` : ''
 
 const textElements = (properties: Record<string, unknown>, names: string[]): string => names.map(name => element(name, properties[name])).join('')
+
+const linkElement = ({ link }: Record<string, unknown>): string => (typeof link === 'string' && link !== '' ? `<link href="${escapeXml(link)}"/>` : '')
+
+// GPX numbers are `xsd:decimal`, which has no exponent
+const decimal = (value: number, digits: number): string => value.toFixed(digits).replace(/\.?0+$/, '')
+
+const timeElement = (time: unknown): string => {
+  if (time === undefined || time === null || time === '') return ''
+
+  if (time instanceof Date && Number.isFinite(time.getTime())) return element('time', time.toISOString())
+
+  if (typeof time !== 'string' || !DATE_TIME.test(time)) throw new Error('Give each time as an ISO 8601 string or a Date.')
+
+  return element('time', time)
+}
 
 interface Written {
   time: unknown
@@ -38,14 +55,18 @@ const pointOf = (tag: string, position: Position, { time, offset, inner = '' }: 
     throw new Error('Use finite numbers for all coordinates and heights.')
   }
 
-  const elevation = height === undefined ? '' : element('ele', height - offset)
+  if (Math.abs(latitude!) > 90) throw new Error('Use latitudes from -90 to 90, longitude first.')
 
-  return `<${tag} lat="${latitude}" lon="${longitude}">${elevation}${element('time', time)}${inner}</${tag}>\n`
+  // GPX's longitudes end before 180
+  const wrapped = longitude! >= -180 && longitude! < 180 ? longitude! : ((((longitude! + 180) % 360) + 360) % 360) - 180
+  const elevation = height === undefined ? '' : element('ele', decimal(height - offset, 3))
+
+  return `<${tag} lat="${decimal(latitude!, 9)}" lon="${decimal(wrapped, 9)}">${elevation}${timeElement(time)}${inner}</${tag}>\n`
 }
 
 const waypoints = function* ({ geometry, properties }: Feature<Geometry | null>, offset: number): Generator<string> {
   const values = properties ?? {}
-  const inner = textElements(values, [...BEFORE_LINK, 'sym', 'type'])
+  const inner = textElements(values, BEFORE_LINK) + linkElement(values) + textElements(values, ['sym', 'type'])
   const positions = geometry?.type === 'Point' ? [geometry.coordinates] : geometry?.type === 'MultiPoint' ? geometry.coordinates : []
 
   for (const position of positions) yield pointOf('wpt', position, { time: values.time, offset, inner })
@@ -58,9 +79,15 @@ const linesOf = (geometry: Geometry | null): Position[][] => {
 }
 
 const timesOf = (properties: Record<string, unknown>, lines: number): unknown[][] => {
-  const times = (properties.coordinateProperties as { times?: unknown[] } | undefined)?.times ?? []
+  const times = (properties.coordinateProperties as { times?: unknown } | undefined)?.times
 
-  return lines === 1 && !Array.isArray(times[0]) ? [times] : (times as unknown[][])
+  if (!Array.isArray(times)) return []
+
+  if (lines === 1 && !Array.isArray(times[0])) return [times]
+
+  if (!times.every(line => Array.isArray(line))) throw new Error('Give a MultiLineString one array of times per line.')
+
+  return times as unknown[][]
 }
 
 /** A route has one line; anything else with lines is a track. */
@@ -69,7 +96,9 @@ const lineElement = function* (feature: Feature<Geometry | null>, route: boolean
   const lines = linesOf(feature.geometry)
   const times = timesOf(properties, lines.length)
 
-  yield `${route ? '<rte>' : '<trk>'}${textElements(properties, [...BEFORE_LINK, 'type'])}\n`
+  const about = textElements(properties, BEFORE_LINK) + linkElement(properties) + textElements(properties, ['number', 'type'])
+
+  yield `${route ? '<rte>' : '<trk>'}${about}\n`
   for (let line = 0; line < lines.length; line++) {
     if (!route) yield '<trkseg>\n'
 

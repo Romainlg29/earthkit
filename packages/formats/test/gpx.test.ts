@@ -164,3 +164,59 @@ it('builds a table', async () => {
   expect(data).toBeInstanceOf(ShapeTable)
   expect(data.length).toBe(3)
 })
+
+it.each([
+  ['a long tag without attributes', `<gpx ${'a'.repeat(400_000)}></gpx>`],
+  ['a large file on one line', `<gpx>${'<wpt lat="1" lon="2"/>'.repeat(50_000)}</gpx>`],
+])('reads %s in linear time', async (_kind, text) => {
+  const started = performance.now()
+
+  await read(text)
+  expect(performance.now() - started).toBeLessThan(3000)
+})
+
+it('ignores points nested inside extensions', async () => {
+  const { data } = await read(
+    gpx(`<trk><trkseg><trkpt lat="1" lon="2"><time>T1</time><extensions><x><trkpt lat="5" lon="5"/><times>7</times></x></extensions></trkpt>
+      <trkpt lat="3" lon="4"/></trkseg></trk><wpt lat="1" lon="1"><trkpt lat="9" lon="9"/></wpt>`),
+  )
+
+  expect(data.features[0]!.geometry).toEqual({
+    type: 'LineString',
+    coordinates: [
+      [2, 1],
+      [4, 3],
+    ],
+  })
+  expect(data.features[0]!.properties!.coordinateProperties).toEqual({ times: ['T1', null] })
+  expect(data.features[1]!.geometry).toEqual({ type: 'Point', coordinates: [1, 1] })
+})
+
+it('leaves out an unreadable point and keeps the rest', async () => {
+  const { data, warnings } = await read(
+    gpx(
+      '<trk><trkseg><trkpt lat="1" lon="2"><speed>3</speed></trkpt><trkpt lat="NaN" lon="NaN"/><trkpt lat="0x10" lon="1"/><trkpt lat="3" lon="4"/></trkseg></trk><wpt lat="x" lon="1"/>',
+    ),
+  )
+
+  expect(data.features).toHaveLength(1)
+  expect(data.features[0]!.properties!.coordinateProperties).toEqual({ speed: [3, null] })
+  expect(warnings).toEqual([expect.stringMatching(/3 points without/)])
+})
+
+it('takes a declared UTF-16 that is not one as UTF-8', async () => {
+  const { data } = await read('<?xml version="1.0" encoding="utf-16"?><gpx><wpt lat="1" lon="1"><name>é</name></wpt></gpx>\u0000\u0000')
+
+  expect(data.features[0]!.properties!.name).toBe('é')
+})
+
+const written = async (geometry: { type: 'Point'; coordinates: number[] }, properties: Record<string, unknown> = {}) =>
+  (await writeGpx({ type: 'FeatureCollection', features: [{ type: 'Feature', geometry, properties }] })).text()
+
+it('writes numbers, longitudes and times that GPX readers take', async () => {
+  const text = await written({ type: 'Point', coordinates: [190, 1e-7, 0.1 + 0.2 - 0.3] }, { time: new Date(0), name: { first: 1 }, link: 'a&b' })
+
+  expect(text).toContain('<wpt lat="0.0000001" lon="-170"><ele>0</ele><time>1970-01-01T00:00:00.000Z</time><link href="a&amp;b"/></wpt>')
+  await expect(written({ type: 'Point', coordinates: [1, 95] })).rejects.toThrow(/latitudes/)
+  await expect(written({ type: 'Point', coordinates: [1, 1] }, { time: 1_700_000_000_000 })).rejects.toThrow(/ISO 8601/)
+})

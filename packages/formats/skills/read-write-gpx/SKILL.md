@@ -55,7 +55,9 @@ One source holds everything: give line layers and circle layers the source `walk
 ### Use a track's times
 
 Waypoints become points, routes lines, and tracks lines (`MultiLineString` with several segments). `name`, `cmt`, `desc`,
-`src`, `sym`, `type`, `number` and `link` become properties. Times and sensor values such as `hr` are in
+`src`, `sym`, `type`, `number` and the first `link` become properties. Numbers beside a track point, such as `speed`,
+`course` or `hdop`, are kept like sensor values; a route point's names and descriptions are not kept.
+A point without a valid position is left out and counted in a warning. Times and sensor values such as `hr` are in
 `properties.coordinateProperties`, as arrays parallel to the coordinates (one per segment in a `MultiLineString`), with
 `null` where a point has none.
 
@@ -96,7 +98,8 @@ export const exportDrawing = (drawn: FeatureCollection<Geometry>) => {
 ```
 
 Points become waypoints and lines tracks, or routes with `properties.gpxType: 'route'`. Only `name`, `cmt`, `desc`, `src`,
-`sym` (waypoints), `type`, heights and times are written: GPX holds no other properties.
+`link`, `sym` (waypoints), `number` (lines), `type`, heights and times are written; other properties are left out.
+Times are ISO 8601 strings or `Date`s.
 
 ### Cancel or change the worker
 

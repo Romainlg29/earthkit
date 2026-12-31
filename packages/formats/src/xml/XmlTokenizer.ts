@@ -21,9 +21,41 @@ const ENTITIES = new Map([
   ['quot', '"'],
   ['apos', "'"],
 ])
-const ATTRIBUTE = /([^\s=]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g
 
 const localName = (name: string): string => name.slice(name.indexOf(':') + 1)
+
+const SPACE = /\s/
+
+// By hand: a regular expression that backtracks takes quadratic time on a long run without `=`
+const readAttributes = (text: string): Map<string, string> => {
+  const attributes = new Map<string, string>()
+  let index = 0
+
+  while (index < text.length) {
+    const equals = text.indexOf('=', index)
+
+    if (equals === -1) break
+
+    let start = equals + 1
+
+    while (SPACE.test(text.charAt(start))) start++
+
+    const quote = text.charAt(start)
+    const end = quote === '"' || quote === "'" ? text.indexOf(quote, start + 1) : -1
+
+    if (end === -1) break
+
+    const name = text.slice(index, equals).trim()
+    const key = localName(name)
+
+    // A plain attribute wins over another vocabulary's of the same local name
+    if (key === name || !attributes.has(key)) attributes.set(key, decode(text.slice(start + 1, end)))
+
+    index = end + 1
+  }
+
+  return attributes
+}
 
 // Only XML's own entities: a document's DTD is never expanded, so it cannot blow up
 const decode = (text: string): string =>
@@ -46,6 +78,8 @@ export class XmlTokenizer {
   protected position = 0
   protected line = 1
   protected waitFor = 0
+  /** Where the next line break is in the buffer, or -1 before it is searched for. */
+  protected newline = -1
   protected roots = 0
   protected readonly open: string[] = []
 
@@ -60,6 +94,7 @@ export class XmlTokenizer {
     if (!last && this.buffer.length < this.waitFor) return
 
     this.position = 0
+    this.newline = -1
     while (this.position < this.buffer.length) {
       const read = this.buffer[this.position] === '<' ? this.readMarkup() : this.readText(last)
 
@@ -78,7 +113,14 @@ export class XmlTokenizer {
   }
 
   protected advance(end: number): void {
-    for (let index = this.buffer.indexOf('\n', this.position); index !== -1 && index < end; index = this.buffer.indexOf('\n', index + 1)) this.line++
+    // The next line break is remembered: searching for it at every token is quadratic in a file without any
+    while (this.newline < end) {
+      if (this.newline >= this.position) this.line++
+
+      const found = this.buffer.indexOf('\n', Math.max(this.newline + 1, this.position))
+
+      this.newline = found === -1 ? Number.POSITIVE_INFINITY : found
+    }
 
     this.position = end
   }
@@ -100,7 +142,8 @@ export class XmlTokenizer {
     const text = buffer.slice(position, end)
 
     if (this.open.length > 0) this.handler.text(decode(text))
-    else if (text.trim() !== '') this.fail('text outside the root element. Choose an XML file.')
+    // Some devices pad the file with zero bytes
+    else if (text.replaceAll('\u0000', '').trim() !== '') this.fail('text outside the root element. Choose an XML file.')
 
     this.advance(end)
 
@@ -207,9 +250,7 @@ export class XmlTokenizer {
   }
 
   protected openElement(name: string, rest: string): void {
-    const attributes = new Map<string, string>()
-
-    for (const [, key, double, single] of rest.matchAll(ATTRIBUTE)) attributes.set(localName(key!), decode(double ?? single!))
+    const attributes = readAttributes(rest)
 
     if (this.open.length === 0 && this.roots++ > 0) this.fail('a second root element.')
 

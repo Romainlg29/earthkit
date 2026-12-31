@@ -35,8 +35,18 @@ interface Entry {
   segments: Point[][]
 }
 
+// Not `Number()` alone, which takes `0x10`
+const DECIMAL = /^\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?\s*$/
+/** Each name makes an array as long as its track, so a hostile file cannot have thousands. */
+const MOST_SENSORS = 64
+/** The element a point of each kind sits in. */
+const POINT_PARENTS = new Map([
+  ['trkpt', 'trkseg'],
+  ['rtept', 'rte'],
+])
+
 const numberOf = (text: string | undefined): number | undefined => {
-  const value = text === undefined || text.trim() === '' ? Number.NaN : Number(text)
+  const value = text !== undefined && DECIMAL.test(text) ? Number(text) : Number.NaN
 
   return Number.isFinite(value) ? value : undefined
 }
@@ -81,7 +91,12 @@ class GpxHandler implements XmlHandler {
   protected readonly path: string[] = []
   protected entry: Entry | undefined
   protected point: Point | undefined
+  /** How deep the point's own element is, to tell its children from their descendants. */
+  protected pointDepth = 0
   protected characters = ''
+  protected readonly sensors = new Set<string>()
+  protected points = 0
+  protected badPoint: string | undefined
 
   constructor(
     protected readonly sink: FeatureSink,
@@ -100,12 +115,20 @@ class GpxHandler implements XmlHandler {
       if (name === 'rte') this.entry.segments.push([])
 
       if (name === 'wpt') this.startPoint(attributes, line)
-    } else if (this.entry !== undefined) {
-      if (name === 'link') this.addLink(attributes)
+    } else if (this.entry !== undefined) this.openInside(name, attributes, line)
+  }
 
-      if (name === 'trkseg') this.entry.segments.push([])
-      else if (name === 'trkpt' || name === 'rtept') this.startPoint(attributes, line)
-    }
+  protected openInside(name: string, attributes: Map<string, string>, line: number): void {
+    const parent = this.path.at(-2)
+
+    if (name === 'link' && this.path.length === 3) this.addLink(attributes)
+    else if (name === 'trkseg' && parent === 'trk') this.entry!.segments.push([])
+    else if (POINT_PARENTS.get(name) === parent) this.startPoint(attributes, line)
+  }
+
+  /** Fails a file whose points are all unreadable, rather than giving nothing. */
+  finish(): void {
+    if (this.points === 0 && this.badPoint !== undefined) throw new Error(this.badPoint)
   }
 
   text(text: string): void {
@@ -119,58 +142,74 @@ class GpxHandler implements XmlHandler {
     this.characters = ''
     if (this.entry === undefined) return
 
-    if (this.path.length === 1 && name === this.entry.element) this.endEntry()
-    else if (name === 'trkpt' || name === 'rtept') this.endPoint()
+    const depth = this.path.length
+
+    if (depth === 1 && name === this.entry.element) this.endEntry()
+    else if (this.point !== undefined && depth === this.pointDepth - 1 && POINT_PARENTS.has(name)) this.endPoint()
     else if (value !== '') this.addValue(name, value)
   }
 
-  /** A link of the waypoint, route or track itself is an attribute, unlike its other descriptions. */
+  /** A link of the waypoint, route or track itself is an attribute, unlike its other descriptions. The first is kept. */
   protected addLink(attributes: Map<string, string>): void {
-    const href = this.path.length === 3 ? attributes.get('href') : undefined
+    const href = attributes.get('href')
 
-    if (href !== undefined) this.entry!.properties.set('link', href)
+    if (href !== undefined && !this.entry!.properties.has('link')) this.entry!.properties.set('link', href)
   }
 
   protected startPoint(attributes: Map<string, string>, line: number): void {
     const longitude = numberOf(attributes.get('lon'))
     const latitude = numberOf(attributes.get('lat'))
 
+    this.pointDepth = this.path.length
     if (longitude === undefined || latitude === undefined || Math.abs(longitude) > 360 || Math.abs(latitude) > 90) {
-      throw new Error(`GPX at line ${line}: give each point a lat from -90 to 90 and a lon from -180 to 180.`)
+      this.badPoint ??= `GPX at line ${line}: give each point a lat from -90 to 90 and a lon from -180 to 180.`
+      this.sink.warn('bad-point', count => `${count} points without a valid position are left out.`)
+
+      return
     }
 
+    this.points++
     this.point = { position: [longitude, latitude], time: null, values: new Map() }
   }
 
   protected endPoint(): void {
-    const segment = this.entry!.segments.at(-1)
-
-    // A point outside any trkseg is not part of the track
-    if (this.point !== undefined && segment !== undefined) segment.push(this.point)
-
+    this.entry!.segments.at(-1)?.push(this.point!)
     this.point = undefined
   }
 
   protected addValue(name: string, value: string): void {
-    const { point, entry } = this
-    const parent = this.path.at(-1)!
+    const { point, entry, path } = this
 
-    if (point !== undefined) this.addPointValue(point, name, value)
-    else if (parent === entry!.element) entry!.properties.set(name, value)
+    if (point !== undefined && path.length >= this.pointDepth) this.addPointValue(point, name, value)
+    else if (path.length === 2) entry!.properties.set(name, value)
   }
 
   protected addPointValue(point: Point, name: string, value: string): void {
-    const parent = this.path.at(-1)!
+    const own = this.path.length === this.pointDepth
+    const waypoint = this.entry!.element === 'wpt'
 
-    if (parent === 'wpt' || parent === 'trkpt' || parent === 'rtept') {
-      if (name === 'ele') this.addElevation(point, value)
-      else if (name === 'time') point.time = value
-      else if (this.entry!.element === 'wpt') this.entry!.properties.set(name, value)
-    } else if (this.entry!.element !== 'wpt' && this.path.includes('extensions')) {
-      const number = numberOf(value)
+    if (own && name === 'ele') this.addElevation(point, value)
+    else if (own && name === 'time') point.time = value
+    else if (waypoint) {
+      if (own) this.entry!.properties.set(name, value)
+    } else if (own || this.path.includes('extensions')) this.addSensor(point, name, value)
+  }
 
-      if (number !== undefined) point.values.set(name, number)
+  /** A number beside a point's position, such as `speed` or a heart rate. */
+  protected addSensor(point: Point, name: string, value: string): void {
+    const number = numberOf(value)
+
+    // `times` is taken
+    if (number === undefined || name === 'times') return
+
+    if (!this.sensors.has(name) && this.sensors.size === MOST_SENSORS) {
+      this.sink.warn('sensors', () => `Only ${MOST_SENSORS} kinds of values per point are kept.`)
+
+      return
     }
+
+    this.sensors.add(name)
+    point.values.set(name, number)
   }
 
   protected addElevation(point: Point, value: string): void {
@@ -186,7 +225,14 @@ class GpxHandler implements XmlHandler {
     let geometry: Geometry | null
 
     if (element === 'wpt') {
-      const { position, time } = this.point!
+      // Its position was unreadable, and is counted in a warning
+      if (this.point === undefined) {
+        this.entry = undefined
+
+        return
+      }
+
+      const { position, time } = this.point
 
       if (time !== null) entries.push(['time', time])
 
@@ -229,4 +275,5 @@ export const parseGpx: FeatureParser<GpxHeights> = async (file, { heightOffsetMe
   }
 
   await readXml(file, handler, { label: 'GPX', drain, signal })
+  handler.finish()
 }

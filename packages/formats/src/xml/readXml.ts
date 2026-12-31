@@ -9,9 +9,10 @@ const encodingOf = async (file: Blob): Promise<string> => {
 
   if (head[0] === 0xfe && head[1] === 0xff) return 'utf-16be'
 
-  const declared = /^(?:\u00EF\u00BB\u00BF)?<\?xml[^>]*encoding\s*=\s*["']([\w.:-]+)["']/.exec(String.fromCharCode(...head))
+  const declared = /^(?:\u00EF\u00BB\u00BF)?<\?xml[^>]*encoding\s*=\s*["']([\w.:-]+)["']/.exec(String.fromCharCode(...head))?.[1]
 
-  return declared?.[1] ?? 'utf-8'
+  // A declaration that reads as single bytes is not UTF-16, whatever it says: some .NET programs write that
+  return declared === undefined || /^utf-?16/i.test(declared) ? 'utf-8' : declared
 }
 
 /**
