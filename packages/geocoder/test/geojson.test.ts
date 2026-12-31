@@ -120,6 +120,10 @@ describe('GeoJSONProvider over many lines', () => {
         [179.99, 10],
         [180.01, 10],
       ]),
+      line('from 179.98 to -179.98', [
+        [179.98, 20],
+        [-179.98, 20],
+      ]),
     ]
     const provider = new GeoJSONProvider({ features })
     const namesAt = async (position: [number, number]) => (await provider.reverse(position, { limit: 9 })).map(({ name }) => name)
@@ -128,5 +132,10 @@ describe('GeoJSONProvider over many lines', () => {
     expect(await namesAt([370, 60])).toEqual(['passes', '400 m east'])
     expect(await namesAt([179.995, 10])).toEqual(['past 180'])
     expect(await namesAt([-179.995, 10])).toEqual(['past 180'])
+    // The meridian opposite: not where the line is
+    expect(await namesAt([0, 10])).toEqual([])
+    expect(await namesAt([180, 20])).toEqual(['from 179.98 to -179.98'])
+    expect(await namesAt([-179.995, 20])).toEqual(['from 179.98 to -179.98'])
+    expect(await namesAt([170, 20])).toEqual([])
   })
 })

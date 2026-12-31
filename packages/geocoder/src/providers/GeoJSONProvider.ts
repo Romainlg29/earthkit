@@ -360,13 +360,20 @@ const BOUNDS_MARGIN_METERS = 0.01
 /** Degrees of longitude from one meridian to another, the short way round: -180 to 180. */
 const longitudeOffset = (longitude: number, from: number): number => ((longitude - from + 540) % 360) - 180
 
-/** At most the distance from a position to anything in a box, on the projection of `lineDistanceMeters`. */
+/** Whether a box reaches a meridian, or is too wide to tell: a line from 179° to -179° crosses 180°, outside its own box. */
+const reachesMeridian = ({ westDegrees, eastDegrees }: GeographicBounds, longitude: number): boolean => {
+  const widthDegrees = eastDegrees - westDegrees
+  const eastward = -longitudeOffset(westDegrees, longitude)
+
+  return widthDegrees >= 180 || (eastward >= 0 && eastward <= widthDegrees)
+}
+
+/** How far a box is from a position, never more than what is in it, on the projection of `lineDistanceMeters`. */
 const boundsDistanceMeters = (bounds: GeographicBounds, [longitude, latitude]: GeographicTuple): number => {
   const { westDegrees, southDegrees, eastDegrees, northDegrees } = bounds
-  const west = longitudeOffset(westDegrees, longitude)
-  // Within the box when its west side is not past the position, and the box reaches from there to it
-  const isAcross = west <= 0 ? eastDegrees - westDegrees >= -west : eastDegrees - westDegrees >= 360 - west
-  const longitudeDegrees = isAcross ? 0 : Math.min(Math.abs(west), Math.abs(longitudeOffset(eastDegrees, longitude)))
+  const longitudeDegrees = reachesMeridian(bounds, longitude)
+    ? 0
+    : Math.min(Math.abs(longitudeOffset(westDegrees, longitude)), Math.abs(longitudeOffset(eastDegrees, longitude)))
   const latitudeDegrees = Math.max(southDegrees - latitude, latitude - northDegrees, 0)
 
   return RADIANS * EARTH_MEAN_RADIUS_METERS * Math.hypot(longitudeDegrees * Math.cos(latitude * RADIANS), latitudeDegrees)
