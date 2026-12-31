@@ -53,6 +53,12 @@ interface Columns {
 
 const listed = (header: string[]): string => header.join(', ').slice(0, 256)
 
+// The given columns, or else the ones found by their names
+const pairOf = (first: (names: string[]) => number, longitude: number, latitude: number): [number, number] => [
+  longitude === -1 ? first(LONGITUDE_NAMES) : longitude,
+  latitude === -1 ? first(LATITUDE_NAMES) : latitude,
+]
+
 const findColumns = (header: string[], options: CsvColumns): Columns => {
   const lower = header.map(name => name.trim().toLowerCase())
   const named = (name: string | undefined, role: string): number => {
@@ -82,15 +88,10 @@ const findColumns = (header: string[], options: CsvColumns): Columns => {
   const guessed = geometry !== -1 && options.geometryColumn === undefined
 
   if (geometry === -1 || guessed) {
-    if (longitude === -1) longitude = first(LONGITUDE_NAMES)
+    const pair = pairOf(first, longitude, latitude)
 
-    if (latitude === -1) latitude = first(LATITUDE_NAMES)
-  }
-
-  // A lone `x` or `lat` beside a WKT column is an ordinary property
-  if (guessed && (longitude === -1 || latitude === -1)) {
-    longitude = -1
-    latitude = -1
+    // A lone `x` or `lat` beside a WKT column is an ordinary property
+    if (!guessed || !pair.includes(-1)) [longitude, latitude] = pair
   }
 
   if (geometry === -1 && (longitude === -1 || latitude === -1)) {
