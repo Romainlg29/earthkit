@@ -1,3 +1,4 @@
+import type { Staleness } from './overlay/regionStaleness.js'
 import type { RenderTarget } from 'three'
 import { type Material, Mesh, PlaneGeometry } from 'three'
 import type { NodeMaterial } from 'three/webgpu'
@@ -129,7 +130,8 @@ export interface LoadedBucket {
 
 /** A region load or redraw in flight. An invalidation that reaches it marks it stale: it redraws once more after. */
 export interface RegionWork {
-  stale: boolean
+  /** What changed since it started; null when nothing did. */
+  stale: Staleness | null
 }
 
 export interface Recomposition extends RegionWork {

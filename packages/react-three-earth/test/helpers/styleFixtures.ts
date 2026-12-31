@@ -14,7 +14,7 @@ import { type StyleDocumentLayer } from '../../src/vector/worker/styleDocument.j
 import type { FeatureStateChange, StyleCommand, TileBucket, TileRequest } from '../../src/vector/worker/types.js'
 import { createFakeFetch } from './encodeArchives.js'
 import { encodeVectorTile } from './encodeVectorTile.js'
-import { farAway, fakeRenderer, tileCenter } from './overlayFixtures.js'
+import { someLabels, farAway, fakeRenderer, tileCenter } from './overlayFixtures.js'
 
 export const TILES = 'https://maps.test/{z}/{x}/{y}.pbf'
 export const baseStyle = () => {
@@ -164,7 +164,7 @@ export class StyleTestOverlay extends MapStyleOverlay {
 
         return Promise.resolve({
           shapes: null,
-          text: null,
+          text: someLabels,
           layers: [],
           atlas: null,
           images: [],

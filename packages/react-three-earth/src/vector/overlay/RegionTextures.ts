@@ -4,6 +4,7 @@ import type { WebGPURenderer } from 'three/webgpu'
 import type { COMPOSITION_DEFERRED, ImageryCompositor } from '../../tiles/imagery/ImageryCompositor.js'
 import { asError } from '../errors.js'
 import { RefCountedCache, type Lease } from '../RefCountedCache.js'
+import { drawnTileKeys, looksTheSame, mergeStaleness, type Staleness } from './regionStaleness.js'
 import type { Box } from '../worker/labels.js'
 import type { MercatorPoint, QueryTile } from '../worker/types.js'
 import {
@@ -65,8 +66,11 @@ export class RegionTextures {
   /** Redraws in flight, by region key. */
   protected readonly recompositions = new Map<string, Recomposition>()
 
-  /** Loaded regions to redraw at the start of the next compositor frame. */
-  protected readonly staleRegions = new Set<string>()
+  /** Loaded regions to redraw at the start of the next compositor frame, with what changed under them. */
+  protected readonly staleRegions = new Map<string, Staleness>()
+
+  /** The tiles that put something in each texture when it was last drawn; none for one whose last redraw failed. */
+  protected readonly drawnTiles = new WeakMap<RenderTarget, ReadonlySet<string>>()
 
   protected readonly startRecompositions = (): void => this.recomposeStaleRegions()
 
@@ -118,7 +122,7 @@ export class RegionTextures {
   get pending(): number {
     let staleLoads = 0
 
-    for (const work of this.loadingRegions.values()) if (work.stale) staleLoads++
+    for (const work of this.loadingRegions.values()) if (work.stale !== null) staleLoads++
 
     return this.staleRegions.size + this.recompositions.size + staleLoads
   }
@@ -138,26 +142,37 @@ export class RegionTextures {
 
   /** Marks regions for a redraw in place next frame; loads and redraws in flight redraw once more when they end. */
   markStale(selects: (regionKey: string) => boolean): void {
+    this.markStaleBy(key => (selects(key) ? 'everything' : null))
+  }
+
+  /** Marks the regions drawing a tile that `selects`, whose contents changed, for a redraw: skipped where it shows nothing, before and after. */
+  markStaleWhereTiles(selects: (tile: RegionTile) => boolean): void {
+    this.markStaleBy(key => {
+      const { range, level } = parseRegionKey(key)
+      const changed = this.options.tilesOf(range, level).filter(tile => selects(tile))
+
+      return changed.length === 0 ? null : new Set(changed.map(tile => tile.key))
+    })
+  }
+
+  protected markStaleBy(stalenessOf: (regionKey: string) => Staleness | null): void {
     for (const key of this.regions.keys()) {
-      if (!selects(key)) continue
+      const staleness = stalenessOf(key)
+
+      if (staleness === null) continue
 
       const work = this.loadingRegions.get(key) ?? this.recompositions.get(key)
 
-      if (work !== undefined) work.stale = true
+      if (work !== undefined) work.stale = mergeStaleness(work.stale, staleness)
       // Loaded, or between the end of its load and the cache marking it loaded: redraw next frame.
-      else if (this.regions.get(key) !== null || this.regions.isLoading(key)) this.staleRegions.add(key)
+      else if (this.regions.get(key) !== null || this.regions.isLoading(key)) this.markRegionStale(key, staleness)
     }
 
     if (this.staleRegions.size > 0) this.options.overlay.compositor?.runBeforeNextRender(this.startRecompositions)
   }
 
-  /** Marks the regions drawing a tile that `selects` for a redraw. */
-  markStaleWhereTiles(selects: (tile: RegionTile) => boolean): void {
-    this.markStale(key => {
-      const { range, level } = parseRegionKey(key)
-
-      return this.options.tilesOf(range, level).some(tile => selects(tile))
-    })
+  protected markRegionStale(key: string, staleness: Staleness): void {
+    this.staleRegions.set(key, mergeStaleness(this.staleRegions.get(key), staleness))
   }
 
   /** The keys of the tiles held regions draw. */
@@ -206,7 +221,7 @@ export class RegionTextures {
   protected async loadRegion(key: string, signal: AbortSignal): Promise<RenderTarget> {
     const { range, level } = parseRegionKey(key)
     const tiles = this.options.tilesOf(range, level)
-    const work: RegionWork = { stale: false }
+    const work: RegionWork = { stale: null }
 
     this.loadingRegions.set(key, work)
     const leases = this.acquireBuckets(tiles)
@@ -224,8 +239,8 @@ export class RegionTextures {
       const target = await this.drawFirst(key, compositor, { range, level, tiles, buckets }, signal)
 
       // Invalidated while loading: show what was drawn now, and redraw it next frame.
-      if (work.stale) {
-        this.staleRegions.add(key)
+      if (work.stale !== null) {
+        this.markRegionStale(key, work.stale)
         compositor.runBeforeNextRender(this.startRecompositions)
       }
 
@@ -287,12 +302,14 @@ export class RegionTextures {
       this.queuedTargets.delete(key)
     }
 
+    this.drawnTiles.set(target, drawnTileKeys(region))
+
     return target
   }
 
   protected recomposeStaleRegions(): void {
     const compositor = this.options.overlay.compositor
-    const keys = new Set(this.staleRegions)
+    const stale = new Map(this.staleRegions)
 
     this.staleRegions.clear()
     if (compositor === null || this.options.overlay.isDisposed) return
@@ -301,27 +318,32 @@ export class RegionTextures {
     for (const { range } of this.visibleRegions.values()) {
       const key = regionKey(range, this.options.overlay.calculateLevel(range))
 
-      if (keys.delete(key)) this.recomposeStaleRegion(key, compositor)
+      const staleness = stale.get(key)
+
+      if (staleness === undefined) continue
+
+      stale.delete(key)
+      this.recomposeStaleRegion(key, staleness, compositor)
     }
 
-    for (const key of keys) this.recomposeStaleRegion(key, compositor)
+    for (const [key, staleness] of stale) this.recomposeStaleRegion(key, staleness, compositor)
   }
 
-  protected recomposeStaleRegion(key: string, compositor: ImageryCompositor): void {
+  protected recomposeStaleRegion(key: string, staleness: Staleness, compositor: ImageryCompositor): void {
     const target = this.regions.get(key)
 
     if (target !== null) {
-      void this.recomposeRegion(key, target, compositor)
+      void this.recomposeRegion(key, target, staleness, compositor)
     } else if (this.regions.isLoading(key) && !this.loadingRegions.has(key)) {
       // Its load just ended and the cache marks it loaded within microtasks: try again next frame (otherwise released meanwhile).
-      this.staleRegions.add(key)
+      this.markRegionStale(key, staleness)
       compositor.runBeforeNextRender(this.startRecompositions)
     }
   }
 
   /** Redraws a loaded region into its own target, in place, with freshly processed tiles. */
-  protected async recomposeRegion(key: string, target: RenderTarget, compositor: ImageryCompositor): Promise<void> {
-    const work: Recomposition = { stale: false, target, controller: new AbortController() }
+  protected async recomposeRegion(key: string, target: RenderTarget, staleness: Staleness, compositor: ImageryCompositor): Promise<void> {
+    const work: Recomposition = { stale: null, target, controller: new AbortController() }
 
     this.recompositions.set(key, work)
     const { signal } = work.controller
@@ -332,9 +354,15 @@ export class RegionTextures {
     try {
       const buckets = await abortable(Promise.all(tiles.map(tile => leases.get(tile.key)!.promise)), signal)
       const region: RegionContents = { range, level, tiles, buckets }
+      const drawn = drawnTileKeys(region)
+
+      if (looksTheSame(staleness, this.drawnTiles.get(target), drawn)) return
 
       await compositor.enqueueRender(target, (renderer, output) => this.options.draw(renderer, compositor, output, region), signal, 'recomposition')
+      this.drawnTiles.set(target, drawn)
     } catch (error) {
+      // What failed to show is not kept: the next change, whatever it is, draws the region
+      this.drawnTiles.delete(target)
       if (!signal.aborted) {
         console.warn(
           `MapStyleSource: a region could not be redrawn after invalidate() and keeps its previous content; call invalidate() again to retry. ${asError(error).message}`,
@@ -351,8 +379,8 @@ export class RegionTextures {
   protected endRecomposition(key: string, work: Recomposition, compositor: ImageryCompositor): void {
     if (this.recompositions.get(key) === work) this.recompositions.delete(key)
 
-    if (work.stale && !work.controller.signal.aborted && !this.options.overlay.isDisposed) {
-      this.staleRegions.add(key)
+    if (work.stale !== null && !work.controller.signal.aborted && !this.options.overlay.isDisposed) {
+      this.markRegionStale(key, work.stale)
       compositor.runBeforeNextRender(this.startRecompositions)
     } else if (this.pending === 0) {
       // The last redraw settled after its frame: ask for one more, so `loading` turns false (and `idle` fires) on demand-driven hosts.
