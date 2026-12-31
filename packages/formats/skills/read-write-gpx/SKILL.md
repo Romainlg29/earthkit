@@ -86,12 +86,10 @@ same value to `writeGpx` to get sea level elevations back. Or clamp the line to 
 
 ```ts
 import { writeGpx } from '@earthkit/formats/gpx'
-import type { Draw } from '@earthkit/draw'
-import type { Feature } from 'geojson'
+import type { Feature, FeatureCollection, Geometry } from 'geojson'
 
-export const exportDrawing = (draw: Draw) => {
-  const { features } = draw.getFeatures()
-  const open = features.filter((feature): feature is Feature => !feature.geometry.type.endsWith('Polygon'))
+export const exportDrawing = (drawn: FeatureCollection<Geometry>) => {
+  const open: Feature<Geometry>[] = drawn.features.filter(feature => !feature.geometry.type.endsWith('Polygon'))
 
   return writeGpx({ type: 'FeatureCollection', features: open })
 }
