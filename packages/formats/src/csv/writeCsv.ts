@@ -73,7 +73,8 @@ const escaper = (delimiter: string): ((value: unknown) => string) => {
     if (value === undefined || value === null) return ''
 
     const text = typeof value === 'object' ? JSON.stringify(value) : String(value)
-    const plain = !text.includes(delimiter) && !/["\r\n]|^\s|\s$/.test(text)
+    // Quoting all three common delimiters keeps the reader's detection right
+    const plain = !text.includes(delimiter) && !/[",;\t\r\n]|^\s|\s$/.test(text)
 
     return plain ? text : `"${text.replaceAll('"', '""')}"`
   }
@@ -142,6 +143,8 @@ export const writeCsv = async (data: FeatureCollection<Geometry | null>, { delim
 
   if (data.type !== 'FeatureCollection' || !Array.isArray(data.features)) throw new Error('Pass a GeoJSON FeatureCollection to writeCsv.')
 
+  if (delimiter.length !== 1 || /["\r\n]/.test(delimiter)) throw new Error('Pass one character as the CSV delimiter, such as "," or ";".')
+
   const layout = layoutOf(data.features)
   const escape = escaper(delimiter)
   const parts: Blob[] = []
@@ -150,7 +153,8 @@ export const writeCsv = async (data: FeatureCollection<Geometry | null>, { delim
   let start = performance.now()
 
   for (const feature of data.features) {
-    pending += `${rowOf(feature, layout, escape).join(delimiter)}\r\n`
+    // A blank line would be skipped on reading
+    pending += `${rowOf(feature, layout, escape).join(delimiter) || '""'}\r\n`
     if (pending.length < PART_CHARACTERS) continue
 
     parts.push(new Blob([pending]))
@@ -164,5 +168,5 @@ export const writeCsv = async (data: FeatureCollection<Geometry | null>, { delim
 
   if (pending.length > 0) parts.push(new Blob([pending]))
 
-  return new Blob(parts, { type: 'text/csv' })
+  return new Blob(parts, { type: delimiter === '\t' ? 'text/tab-separated-values' : 'text/csv' })
 }

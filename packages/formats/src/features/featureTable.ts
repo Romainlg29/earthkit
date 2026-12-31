@@ -3,6 +3,7 @@ import { ShapeTable, type ShapePrecision, type ShapeTableTransferable } from '@e
 import { messageOf } from '../errors.js'
 import { runWorker } from '../workerJob.js'
 import type { FeatureRequest } from './featureSender.js'
+import { PagingSink } from './readFeatures.js'
 import { CollectingSink, type FeatureNotes, type FeatureParser } from './sink.js'
 
 /** @internal */
@@ -28,10 +29,8 @@ type Post = (reply: FeatureTableReply, transfer: ArrayBuffer[]) => void
 const buildFeatureTable = async <Options>(
   parse: FeatureParser<Options>,
   { file, options, precision }: FeatureTableRequest<Options>,
-  signal?: AbortSignal,
+  { signal, sink = new CollectingSink() }: { signal?: AbortSignal; sink?: CollectingSink } = {},
 ): Promise<FeatureTableResult> => {
-  const sink = new CollectingSink()
-
   await parse(file, options, sink, signal)
   signal?.throwIfAborted()
   const data = ShapeTable.fromGeoJson({ type: 'FeatureCollection', features: sink.features as never }, { precision })
@@ -68,7 +67,7 @@ export interface FeatureTableRead<Options> {
 export const readFeatureTable = <Options>({ parse, request, createWorker, label, signal }: FeatureTableRead<Options>): Promise<FeatureTableResult> => {
   signal?.throwIfAborted()
 
-  if (createWorker === null) return buildFeatureTable(parse, request, signal)
+  if (createWorker === null) return buildFeatureTable(parse, request, { signal, sink: new PagingSink() })
 
   return runWorker<FeatureTableReply, FeatureTableResult>(
     createWorker,

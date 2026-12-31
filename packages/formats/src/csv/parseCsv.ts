@@ -17,7 +17,7 @@ export interface CsvColumns {
   latitudeColumn?: string
   /** Metres for each point's third coordinate. No column is used by default. */
   heightColumn?: string
-  /** A column of WKT geometries. By default `wkt`, `geometry`, `geom` or `the_geom` when there are no coordinate columns. */
+  /** A column of WKT geometries. By default `wkt`, `geometry`, `geom` or `the_geom`, ahead of coordinate columns. */
   geometryColumn?: string
   /** A column that gives each feature its `id`. */
   idColumn?: string
@@ -64,34 +64,41 @@ class CsvSchema {
     let longitude = named(options.longitudeColumn, 'longitudeColumn')
     let latitude = named(options.latitudeColumn, 'latitudeColumn')
     let geometry = named(options.geometryColumn, 'geometryColumn')
+    const height = named(options.heightColumn, 'heightColumn')
+
+    if (geometry !== -1 && (longitude !== -1 || latitude !== -1 || height !== -1)) {
+      throw new Error('Pass either geometryColumn or longitudeColumn, latitudeColumn and heightColumn: a WKT geometry holds its own.')
+    }
+
+    // A file with a WKT column often has centroid or unrelated x and y columns beside it, so WKT wins
+    if (geometry === -1 && longitude === -1 && latitude === -1 && height === -1) geometry = first(GEOMETRY_NAMES)
 
     if (geometry === -1) {
       if (longitude === -1) longitude = first(LONGITUDE_NAMES)
 
       if (latitude === -1) latitude = first(LATITUDE_NAMES)
 
-      if (longitude === -1 || latitude === -1) geometry = first(GEOMETRY_NAMES)
-    }
-
-    if (geometry !== -1) {
+      if (longitude === -1 || latitude === -1) {
+        throw new Error(
+          `CSV has no coordinate columns. Pass longitudeColumn and latitudeColumn, or geometryColumn. Its columns are: ${header.join(', ').slice(0, 256)}.`,
+        )
+      }
+    } else {
       longitude = -1
       latitude = -1
-    } else if (longitude === -1 || latitude === -1) {
-      throw new Error(
-        `CSV has no coordinate columns. Pass longitudeColumn and latitudeColumn, or geometryColumn. Its columns are: ${header.join(', ').slice(0, 256)}.`,
-      )
     }
 
     this.longitude = longitude
     this.latitude = latitude
     this.geometry = geometry
-    this.height = geometry === -1 ? named(options.heightColumn, 'heightColumn') : -1
+    this.height = height
     this.id = named(options.idColumn, 'idColumn')
     const used = new Set<string>()
 
     this.names = header.map((name, index) => {
       // Assigning `__proto__` would set the prototype instead of a property
-      const base = name === '__proto__' ? '_proto_' : name || `column_${index + 1}`
+      const trimmed = name.trim()
+      const base = trimmed === '__proto__' ? '_proto_' : trimmed || `column_${index + 1}`
       let unique = base
 
       for (let copy = 2; used.has(unique); copy++) unique = `${base}_${copy}`
@@ -107,9 +114,13 @@ class CsvSchema {
   }
 }
 
+const DECIMAL = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/
+
 const coordinate = (text: string, delimiter: string): number => {
-  // Spreadsheets in many countries write "48,85" and separate the columns with semicolons
-  const value = Number(delimiter === ',' ? text : text.replace(',', '.'))
+  // Spreadsheets in many countries write "48,85" and separate the columns with semicolons. In a tab-separated file a
+  // comma may as well group thousands, so it is refused there.
+  const decimal = delimiter === ';' ? text.replace(',', '.') : text
+  const value = DECIMAL.test(decimal) ? Number(decimal) : Number.NaN
 
   if (!Number.isFinite(value)) throw new Error(`"${text.slice(0, 32)}" is not a number. Give coordinates in decimal degrees.`)
 
@@ -169,7 +180,8 @@ const featureOf = ({ fields }: CsvRow, schema: CsvSchema, delimiter: string, par
   const feature: GeoJsonFeature = { type: 'Feature', properties, geometry }
   const id = schema.id === -1 ? '' : (fields[schema.id] ?? '')
 
-  if (id !== '') feature.id = numberOrText(id)
+  // Only a number that writes back the same: `1.10` and `1.1` are two ids
+  if (id !== '') feature.id = parseNumbers && String(numberOrText(id)) === id ? numberOrText(id) : id
 
   return feature
 }

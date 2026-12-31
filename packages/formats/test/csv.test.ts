@@ -196,3 +196,52 @@ it('writes other geometries as WKT and reads them back', async () => {
   expect(data.features.map(feature => feature.geometry)).toEqual(geometries)
   expect(data.features[0]!.properties).toEqual({ wkt_2: 'own' })
 })
+
+it('keeps a WKT geometry ahead of x and y properties on a round trip', async () => {
+  const geometry = {
+    type: 'LineString' as const,
+    coordinates: [
+      [0, 0],
+      [1, 1],
+    ],
+  }
+  const blob = await writeCsv({ type: 'FeatureCollection', features: [{ type: 'Feature', geometry, properties: { x: 5, y: 6 } }] })
+
+  expect((await read(await blob.text())).data.features[0]!.geometry).toEqual(geometry)
+})
+
+it.each([
+  ['lone carriage returns', 'lon,lat\r1,2\r3,4\r'],
+  ['a blank first line', '\r\nlon;lat\r\n1;2\r\n3;4'],
+  ["Excel's sep line", 'sep=;\nlon;lat\n1;2\n3;4'],
+])('reads %s', async (_kind, text) => {
+  expect((await read(text)).data.features.map(feature => feature.geometry)).toEqual([
+    { type: 'Point', coordinates: [1, 2] },
+    { type: 'Point', coordinates: [3, 4] },
+  ])
+})
+
+it('keeps ids apart', async () => {
+  const text = 'lon,lat,code\n1,2,1.10\n1,2,1.1'
+
+  expect((await read(text, { idColumn: 'code' })).data.features.map(feature => feature.id)).toEqual(['1.10', 1.1])
+  expect((await read(text, { idColumn: 'code', parseNumbers: false })).data.features.map(feature => feature.id)).toEqual(['1.10', '1.1'])
+})
+
+it('reads the other WKT spellings', async () => {
+  const { data } = await read('wkt\nPOINTZ (1 2 3)\nPOINT (-.5 +5.)\nPOINTM (1 2 3)')
+
+  expect(data.features.map(feature => feature.geometry)).toEqual([
+    { type: 'Point', coordinates: [1, 2, 3] },
+    { type: 'Point', coordinates: [-0.5, 5] },
+    { type: 'Point', coordinates: [1, 2] },
+  ])
+})
+
+it.each([
+  ['a WKT multipoint with two positions in one point', 'wkt\n"MULTIPOINT ((1 2, 3 4))"', /one position/],
+  ['a thousands separator in a TSV', 'lon\tlat\talt\n1\t2\t1,234', /not a number/],
+  ['a hexadecimal coordinate', 'lon,lat\n0x10,2', /not a number/],
+])('rejects %s', async (_kind, text, message) => {
+  await expect(read(text, text.includes('alt') ? { heightColumn: 'alt' } : {})).rejects.toThrow(message)
+})

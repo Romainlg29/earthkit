@@ -10,7 +10,8 @@ const TYPES = new Map([
   ['MULTILINESTRING', 'MultiLineString'],
   ['MULTIPOLYGON', 'MultiPolygon'],
 ])
-const HEADER = /^\s*(?:SRID=(\d+);)?\s*([A-Z]+)\s*(ZM|Z|M)?\s*(EMPTY\s*$|(?=\())/i
+const HEADER = /^\s*(?:SRID=(\d+);)?\s*([A-Z]+?)\s*(ZM|Z|M)?\s*(EMPTY\s*$|(?=\())/i
+const DECIMAL = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/
 
 type Nested = number | Nested[]
 
@@ -18,6 +19,13 @@ type Nested = number | Nested[]
 const dropMeasure = (value: Nested[], keep: number): void => {
   if (typeof value[0] === 'number') value.length = Math.min(value.length, keep)
   else for (const child of value) dropMeasure(child as Nested[], keep)
+}
+
+// JSON takes neither `.5`, `5.` nor `+5`, which WKT writers may
+const normalise = (ordinate: string): string => {
+  if (!DECIMAL.test(ordinate)) throw new Error(`"${ordinate.slice(0, 32)}" is not a number in the WKT geometry.`)
+
+  return String(Number(ordinate))
 }
 
 /**
@@ -43,7 +51,15 @@ export const parseWkt = (text: string): Geometry | null => {
   const json = text
     .slice(start.length)
     .trim()
-    .replaceAll(/[^\s(),][^(),]*/g, position => `[${position.trim().split(/\s+/).join(',')}]`)
+    .replaceAll(
+      /[^\s(),][^(),]*/g,
+      position =>
+        `[${position
+          .trim()
+          .split(/\s+/)
+          .map(ordinate => normalise(ordinate))
+          .join(',')}]`,
+    )
     .replaceAll('(', '[')
     .replaceAll(')', ']')
   let coordinates: Nested[]
@@ -60,7 +76,13 @@ export const parseWkt = (text: string): Geometry | null => {
     coordinates = coordinates[0] as Nested[]
   } else if (type === 'MultiPoint') {
     // Both "(1 2, 3 4)" and "((1 2), (3 4))" are written
-    coordinates = coordinates.map(point => (Array.isArray(point) && Array.isArray(point[0]) ? (point[0] as Nested[]) : (point as Nested[])))
+    coordinates = coordinates.map(point => {
+      if (!Array.isArray(point) || !Array.isArray(point[0])) return point
+
+      if (point.length !== 1) throw new Error('Give each point of a MULTIPOINT one position, separated by commas.')
+
+      return point[0]
+    })
   }
 
   if (dimension !== undefined && dimension.toUpperCase() !== 'Z') dropMeasure(coordinates, dimension.length === 2 ? 3 : 2)

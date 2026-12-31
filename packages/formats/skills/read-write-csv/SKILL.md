@@ -54,8 +54,8 @@ A worker reads the file and builds the table, so the page stays free. Draw it wi
 
 ### Say which columns hold what
 
-The first row names the columns. Without options, points come from `longitude`, `lon`, `lng`, `long` or `x` with
-`latitude`, `lat` or `y`, and otherwise geometries come from `wkt`, `geometry`, `geom` or `the_geom`.
+The first row names the columns. Without options, geometries come from a `wkt`, `geometry`, `geom` or `the_geom`
+column, and otherwise points from `longitude`, `lon`, `lng`, `long` or `x` with `latitude`, `lat` or `y`.
 
 ```ts
 import { readCsv } from '@earthkit/formats/csv'
@@ -68,11 +68,14 @@ export const readSurvey = (file: File) =>
 - `geometryColumn` takes WKT or EWKT (`SRID=4326;…`): points, line strings, polygons and their multi forms, with Z.
   Measures (M) are dropped. A `GEOMETRYCOLLECTION` is refused.
 - A row without coordinates keeps its properties with a null geometry, counted in one warning.
-- The delimiter is comma, semicolon or tab, whichever the header uses most. With semicolons or tabs, `48,85` is read as
-  48.85 in coordinate columns only.
-- Cells such as `12.5` become numbers. `007`, `+5` and integers too long for JavaScript stay strings. Pass
-  `parseNumbers: false` to keep every cell as text. Empty cells are `null`.
-- Files are UTF-8. Excel often saves `windows-1252`: pass `{ encoding: 'windows-1252' }`.
+- The delimiter is comma, semicolon or tab, whichever the header uses most, or what an `sep=` first line says. With
+  semicolons, `48,85` is read as 48.85 in coordinate columns only.
+- A coordinate that is not a number, such as `N/A`, fails the whole read and names its line. Leave the cell empty instead.
+- Cells such as `12.5` become numbers, so `1.10` becomes 1.1 and `12E3` 12000. `007`, `+5` and integers too long for
+  JavaScript stay strings. Pass `parseNumbers: false` to keep every cell as text. Empty cells are `null`. An id stays a
+  string unless it writes back the same as a number.
+- Files are read as UTF-8. Excel often saves `windows-1252`: pass `{ encoding: 'windows-1252' }`. The export is UTF-8
+  without a byte order mark, so import it in Excel as UTF-8.
 - Heights are metres above the WGS 84 ellipsoid on the map. A column of heights above sea level needs a conversion.
 
 ### Export

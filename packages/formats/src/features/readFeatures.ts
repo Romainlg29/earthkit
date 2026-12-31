@@ -14,7 +14,9 @@ export interface FeatureCollectionResult extends FeatureNotes {
 /** Work on the page before the browser gets a turn. */
 const BUDGET_MILLISECONDS = 4
 
-class PagingSink extends CollectingSink {
+/** Collects on the page, with a pause after each few milliseconds.
+ * @internal */
+export class PagingSink extends CollectingSink {
   protected start = performance.now()
 
   override add(feature: GeoJsonFeature): Promise<void> | undefined {

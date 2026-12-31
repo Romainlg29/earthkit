@@ -11,10 +11,19 @@ export interface CsvRow {
   line: number
 }
 
+const afterBreak = (text: string, end: number): number => (text.charCodeAt(end) === RETURN && text.charCodeAt(end + 1) === NEW_LINE ? end + 2 : end + 1)
+
+const isLineBreak = (code: number): boolean => code === NEW_LINE || code === RETURN
+
+// `\r\n` is one break; a lone `\r` (old Macintosh exports) is one too
 const lineBreaks = (text: string, start: number, end: number): number => {
   let count = 0
 
-  for (let index = text.indexOf('\n', start); index !== -1 && index < end; index = text.indexOf('\n', index + 1)) count++
+  for (let index = start; index < end; index++) {
+    const code = text.charCodeAt(index)
+
+    if (code === NEW_LINE || (code === RETURN && text.charCodeAt(index + 1) !== NEW_LINE)) count++
+  }
 
   return count
 }
@@ -25,13 +34,15 @@ const detectDelimiter = (text: string): string => {
   let semicolons = 0
   let tabs = 0
   let quoted = false
+  // Blank lines before the header say nothing
+  const start = text.search(/[^\r\n]/)
 
-  for (let index = 0; index < text.length; index++) {
+  for (let index = Math.max(start, 0); index < text.length; index++) {
     const character = text[index]
 
     if (character === '"') quoted = !quoted
     else if (quoted) continue
-    else if (character === '\n') break
+    else if (character === '\n' || character === '\r') break
     else if (character === ',') commas++
     else if (character === ';') semicolons++
     else if (character === '\t') tabs++
@@ -53,7 +64,26 @@ export class CsvTokenizer {
   protected position = 0
   protected fields: string[] = []
 
+  protected started = false
+
   constructor(public delimiter?: string) {}
+
+  /** Waits for the header, reads Excel's `sep=;` line and picks the delimiter. */
+  protected start(last: boolean): boolean {
+    if (!last && !/[^\r\n][^\r\n]*[\r\n]/.test(this.buffer)) return false
+
+    const separator = /^sep=(.)(?:\r\n|\r|\n|$)/i.exec(this.buffer)
+
+    if (separator !== null) {
+      this.delimiter ??= separator[1]
+      this.buffer = this.buffer.slice(separator[0].length)
+      this.line++
+    } else this.delimiter ??= detectDelimiter(this.buffer)
+
+    this.started = true
+
+    return true
+  }
 
   /** The rows this piece completes. `last` says that no more text follows. */
   push(text: string, last = false): CsvRow[] {
@@ -62,11 +92,7 @@ export class CsvTokenizer {
     this.buffer += text
     if (!last && this.buffer.length < this.waitFor) return rows
 
-    if (this.delimiter === undefined) {
-      if (!last && !this.buffer.includes('\n')) return rows
-
-      this.delimiter = detectDelimiter(this.buffer)
-    }
+    if (!this.started && !this.start(last)) return rows
 
     let start = 0
 
@@ -75,7 +101,8 @@ export class CsvTokenizer {
 
       const { fields, position } = this
 
-      if (fields.length > 1 || fields[0] !== '') rows.push({ fields, line: this.line })
+      // A blank line, unlike `""`, is nothing but its line break
+      if (fields.length > 1 || fields[0] !== '' || this.buffer.charCodeAt(start) === QUOTE) rows.push({ fields, line: this.line })
 
       this.line += lineBreaks(this.buffer, start, position)
       start = position
@@ -108,16 +135,13 @@ export class CsvTokenizer {
 
       const end = this.fieldEnd(index)
 
-      if (end === buffer.length && !last) return false
-
-      const delimited = buffer[end] === delimiter
-      const trimmed = !delimited && end > index && buffer.charCodeAt(end - 1) === RETURN ? end - 1 : end
+      if (!last && this.isCut(end)) return false
 
       // What follows a closing quote belongs to the field
-      fields.push(value + buffer.slice(index, trimmed))
-      if (!delimited) {
+      fields.push(value + buffer.slice(index, end))
+      if (buffer[end] !== delimiter) {
         this.fields = fields
-        this.position = end + 1
+        this.position = afterBreak(buffer, end)
 
         return true
       }
@@ -131,9 +155,16 @@ export class CsvTokenizer {
     const { buffer, delimiter } = this
     let end = index
 
-    while (end < buffer.length && buffer[end] !== delimiter && buffer.charCodeAt(end) !== NEW_LINE) end++
+    while (end < buffer.length && buffer[end] !== delimiter && !isLineBreak(buffer.charCodeAt(end))) end++
 
     return end
+  }
+
+  /** Whether more text could change where the field ends. A final `\r` waits for its `\n`. */
+  protected isCut(end: number): boolean {
+    const { buffer } = this
+
+    return end === buffer.length || (end === buffer.length - 1 && buffer.charCodeAt(end) === RETURN)
   }
 
   /** The text of the quoted field at `start`, leaving `position` after it, or undefined when it has not all arrived. */
