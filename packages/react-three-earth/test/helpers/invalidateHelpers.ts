@@ -6,7 +6,7 @@ import { ImageryCompositor } from '../../src/tiles/imagery/ImageryCompositor.js'
 import type { MapStyleBackend } from '../../src/vector/MapStyleBackend.js'
 import { bucketKey, MapStyleOverlay, type RegionContents } from '../../src/vector/MapStyleOverlay.js'
 import type { ImageChange, TileBucket, TileRequest } from '../../src/vector/worker/types.js'
-import { farAway, fakeRenderer, neighbour, outOfReach, tileCenter } from './overlayFixtures.js'
+import { farAway, fakeRenderer, neighbour, outOfReach, tileCenter, someLabels } from './overlayFixtures.js'
 
 /** Normalised Web Mercator x, y (y up) to degrees. */
 export const toDegrees = (x: number, y: number): { longitudeDegrees: number; latitudeDegrees: number } => {
@@ -42,12 +42,16 @@ export class TestOverlay extends MapStyleOverlay {
   readonly serverVersions = new Map<string, number>()
   readonly processed: string[] = []
   readonly invalidations: unknown[] = []
+  /** Tiles with nothing to draw, by tile key; the others have labels. */
+  readonly emptyTiles = new Set<string>()
   /** Image ids each tile's patterns use, by tile key. */
   readonly tileImages = new Map<string, string[]>()
   /** What the fake worker answers to the next image change. */
   nextImageChange: ImageChange = { rebuild: true, backgroundPatternByZoom: [], missingBackgroundImages: [] }
   /** How many of the next tile loads fail. */
   failures = 0
+  /** How many of the next draws fail. */
+  failedDraws = 0
   /** When set, tile loads wait for `releaseHeldTiles`. */
   holdTiles = false
   protected heldTiles: Array<() => void> = []
@@ -86,7 +90,7 @@ export class TestOverlay extends MapStyleOverlay {
 
         return {
           shapes: null,
-          text: null,
+          text: this.emptyTiles.has(key) ? null : someLabels,
           layers: [],
           atlas: null,
           images: this.tileImages.get(key) ?? [],
@@ -142,6 +146,8 @@ export class TestOverlay extends MapStyleOverlay {
   }
 
   protected override drawRegion(_renderer: WebGPURenderer, _compositor: ImageryCompositor, output: RenderTarget, region: RegionContents): void {
+    if (this.failedDraws-- > 0) throw new Error('lost device')
+
     const { range, level, tiles, buckets } = region
     const versions = new Map(tiles.map((tile, index) => [tile.key, buckets[index]!.bucket.byteLength]))
 
