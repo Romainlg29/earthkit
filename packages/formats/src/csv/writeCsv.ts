@@ -1,6 +1,6 @@
 import type { Feature, FeatureCollection, Geometry, Position } from 'geojson'
 
-import { yieldToPage } from '../yieldToPage.js'
+import { writeParts } from '../writeParts.js'
 
 /** The delimiter and how to interrupt a write. */
 export interface WriteCsvOptions {
@@ -9,8 +9,6 @@ export interface WriteCsvOptions {
   /** Stop between pieces. The promise rejects with the signal's reason. */
   signal?: AbortSignal
 }
-
-const PART_CHARACTERS = 32 * 1024
 
 const number = (value: number): string => {
   if (!Number.isFinite(value)) throw new Error('Use finite numbers for all coordinates and heights.')
@@ -124,6 +122,16 @@ const rowOf = ({ geometry, properties, id }: Feature<Geometry | null>, layout: L
   return cells
 }
 
+const linesOf = function* (features: Feature<Geometry | null>[], layout: Layout, delimiter: string): Generator<string> {
+  const escape = escaper(delimiter)
+
+  yield `${headerOf(layout)
+    .map(name => escape(name))
+    .join(delimiter)}\r\n`
+  // A blank line would be skipped on reading
+  for (const feature of features) yield `${rowOf(feature, layout, escape).join(delimiter) || '""'}\r\n`
+}
+
 /**
  * Export a GeoJSON collection as a CSV Blob. Points get `longitude` and `latitude` columns (and `height` when one has it);
  * anything else gets a `wkt` column. Then come `id` and the properties. Objects are written as JSON.
@@ -146,27 +154,8 @@ export const writeCsv = async (data: FeatureCollection<Geometry | null>, { delim
   if (delimiter.length !== 1 || /["\r\n]/.test(delimiter)) throw new Error('Pass one character as the CSV delimiter, such as "," or ";".')
 
   const layout = layoutOf(data.features)
-  const escape = escaper(delimiter)
-  const parts: Blob[] = []
-  const header = headerOf(layout).map(name => escape(name))
-  let pending = `${header.join(delimiter)}\r\n`
-  let start = performance.now()
 
-  for (const feature of data.features) {
-    // A blank line would be skipped on reading
-    pending += `${rowOf(feature, layout, escape).join(delimiter) || '""'}\r\n`
-    if (pending.length < PART_CHARACTERS) continue
+  const blob = await writeParts(linesOf(data.features, layout, delimiter), delimiter === '\t' ? 'text/tab-separated-values' : 'text/csv', signal)
 
-    parts.push(new Blob([pending]))
-    pending = ''
-    if (performance.now() - start >= 3) {
-      await yieldToPage()
-      signal?.throwIfAborted()
-      start = performance.now()
-    }
-  }
-
-  if (pending.length > 0) parts.push(new Blob([pending]))
-
-  return new Blob(parts, { type: delimiter === '\t' ? 'text/tab-separated-values' : 'text/csv' })
+  return blob
 }

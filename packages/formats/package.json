@@ -1,7 +1,7 @@
 {
   "name": "@earthkit/formats",
   "version": "0.1.0-beta.8",
-  "description": "Read and write geospatial files in the browser: GeoJSON, newline-delimited GeoJSON, CSV and TSV",
+  "description": "Read and write geospatial files in the browser: GeoJSON, newline-delimited GeoJSON, CSV, TSV and GPX",
   "keywords": [
     "earthkit",
     "map",
@@ -9,6 +9,7 @@
     "ndjson",
     "csv",
     "gis",
+    "gpx",
     "tanstack-intent"
   ],
   "repository": {
@@ -47,6 +48,16 @@
     },
     "./csv-worker.js": "./dist/csv-worker.js",
     "./csv-table-worker.js": "./dist/csv-table-worker.js",
+    "./gpx": {
+      "types": "./dist/gpx.d.ts",
+      "default": "./dist/gpx.js"
+    },
+    "./gpx-table": {
+      "types": "./dist/gpx-table.d.ts",
+      "default": "./dist/gpx-table.js"
+    },
+    "./gpx-worker.js": "./dist/gpx-worker.js",
+    "./gpx-table-worker.js": "./dist/gpx-table-worker.js",
     "./package.json": "./package.json"
   },
   "publishConfig": {

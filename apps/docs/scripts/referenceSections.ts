@@ -143,6 +143,22 @@ export const SECTIONS: Section[] = [
         description: "Read CSV files as the map's binary ShapeTable with @earthkit/formats/csv-table.",
         requireDocumentation: true,
       },
+      {
+        importPath: '@earthkit/formats/gpx',
+        file: 'packages/formats/src/gpx.ts',
+        slug: 'gpx',
+        title: 'GPX',
+        description: 'Read and write GPX tracks, routes and waypoints with @earthkit/formats/gpx.',
+        requireDocumentation: true,
+      },
+      {
+        importPath: '@earthkit/formats/gpx-table',
+        file: 'packages/formats/src/gpx-table.ts',
+        slug: 'gpx-table',
+        title: 'GPX as a table',
+        description: "Read GPX files as the map's binary ShapeTable with @earthkit/formats/gpx-table.",
+        requireDocumentation: true,
+      },
     ],
   },
   ...[
