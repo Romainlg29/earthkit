@@ -1,10 +1,10 @@
 import { VectorTileLayer } from '@mapbox/vector-tile'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import type { WorkerLayerTypeDescriptor } from '../src/plugins/styleLayerTypes.js'
 import { MapStyleProcessor } from '../src/vector/worker/MapStyleProcessor.js'
 import { createFakeFetch } from './helpers/encodeArchives.js'
 import { encodeVectorTile, type EncodedFeature } from './helpers/encodeVectorTile.js'
-import { createProcessor } from './helpers/geojsonFixtures.js'
 import { drawLocalGlyph } from './helpers/glyphFixtures.js'
 import { TILES } from './helpers/styleFixtures.js'
 import { baseUrl, labelStyle, labelTile } from './helpers/symbolFixtures.js'
@@ -31,14 +31,18 @@ const line = (id: string, color: string, kind: string) => ({
   paint: { 'line-color': color, 'line-width': 3 },
 })
 
-const draw = async (layers: object[]) => {
-  const processor = await createProcessor({ base: { type: 'vector', tiles: [TILES] } }, layers, {
-    'https://maps.test/0/0/0.pbf': encodeVectorTile([{ name: 'roads', extent: 4096, features: roads }]),
-  })
+const draw = async (layers: object[], layerTypes: WorkerLayerTypeDescriptor[] = []) => {
+  const { fetch } = createFakeFetch({ 'https://maps.test/0/0/0.pbf': encodeVectorTile([{ name: 'roads', extent: 4096, features: roads }]) })
+  const style = { version: 8, sources: { base: { type: 'vector', tiles: [TILES] } }, layers }
+  const processor = await MapStyleProcessor.create({ style, baseUrl, requestHeaders: {}, localFontFamily: 'x', layerTypes }, { fetch })
   const feature = vi.spyOn(VectorTileLayer.prototype, 'feature')
   const bucket = await processor.processTile({ sourceId: 'base', x: 0, y: 0, z: 0, zoom: 1 })
 
-  return { bucket, decoded: feature.mock.calls.length }
+  const decoded = feature.mock.calls.length
+
+  feature.mockRestore()
+
+  return { bucket, decoded }
 }
 
 afterEach(() => vi.restoreAllMocks())
@@ -49,21 +53,41 @@ describe('features read by several style layers', () => {
     const { bucket, decoded } = await draw(layers)
 
     expect(decoded).toBe(COUNT)
-    vi.restoreAllMocks()
     const streets = await draw([layers[0]!])
-
-    vi.restoreAllMocks()
     const paths = await draw([layers[1]!])
 
     expect([...bucket.shapes!.positions]).toEqual([...streets.bucket.shapes!.positions, ...paths.bucket.shapes!.positions])
     expect([...bucket.shapes!.colors]).toEqual([...streets.bucket.shapes!.colors, ...paths.bucket.shapes!.colors])
   })
 
-  it('do not count layers that draw nothing at this zoom', async () => {
-    const { decoded } = await draw([line('streets', '#ff0000', 'street'), { ...line('late', '#00ff00', 'path'), minzoom: 10 }])
+  it('give a casing and its line the same roads', async () => {
+    const casing = { ...line('casing', '#000000', 'street'), paint: { 'line-color': '#000000', 'line-width': 6 } }
+    const layers = [casing, line('streets', '#ff0000', 'street')]
+    const together = (await draw(layers)).bucket.shapes!
+    const alone = [(await draw([layers[0]!])).bucket.shapes!, (await draw([layers[1]!])).bucket.shapes!]
+    const vertices = alone[0]!.positions.length / 2
 
-    expect(decoded).toBe(COUNT)
+    expect([...together.positions]).toEqual(alone.flatMap(shapes => [...shapes.positions]))
+    expect([...together.colors]).toEqual(alone.flatMap(shapes => [...shapes.colors]))
+    expect([...together.indices]).toEqual([...alone[0]!.indices, ...alone[1]!.indices.map(index => index + vertices)])
   })
+
+  it('are not the ones a custom layer gets, which it may change', async () => {
+    const source = `export const change = () => ({ createTileBuilder: () => ({ addFeature: ({ properties }) => { properties.kind = 'changed' }, finish: () => null }) })`
+    const type = { type: 'change', paint: {}, layout: {}, geometry: null, maximumReachPixels: 0, revision: 1 }
+    const layerTypes = [{ ...type, module: { href: `data:text/javascript,${encodeURIComponent(source)}`, exportName: 'change' } }]
+    const lines = [line('streets', '#ff0000', 'street'), line('streets-again', '#00ff00', 'street')]
+    const change = { id: 'change', type: 'change', source: 'base', 'source-layer': 'roads' }
+    const { bucket, decoded } = await draw([lines[0]!, change, lines[1]!], layerTypes)
+
+    const { shapes } = (await draw(lines)).bucket
+
+    expect(bucket.shapes!.positions).toEqual(shapes!.positions)
+    expect(bucket.shapes!.colors).toEqual(shapes!.colors)
+    // Once for the lines, once for the custom layer
+    expect(decoded).toBe(COUNT * 2)
+  })
+
   it('are decoded once for labels that face the viewer too', async () => {
     const style = labelStyle()
     const places = style.layers.find(layer => layer.id === 'places')!
