@@ -34,7 +34,8 @@ export const toSource = async (file: File) => new GeoJsonSource({ id: 'survey', 
 ```
 
 `@earthkit/formats/geojson` works without a map. `/geojson-table` needs `@earthkit/globe`.
-Coordinates are longitude first. Heights are unchanged.
+Coordinates are longitude first. `readGeoJson` leaves heights unchanged. A table keeps them to the
+millimetre up to about 16 km: pass `precision: 'full'` for satellites.
 
 ## Agent skill
 

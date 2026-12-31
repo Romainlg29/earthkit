@@ -222,3 +222,17 @@ it.each(['{"type":"FeatureCollection","features":[{"type":"Feature"}}', '{"type"
     await expect(parse(input)).rejects.toThrow(/GeoJSON at line 1/)
   },
 )
+
+it.each([
+  ['an open string', '{"type":"Feature","properties":{"name":"open}}'],
+  ['a missing brace', '{"type":"Feature","properties":{"name":"open"}'],
+  ['its end cut off', undefined],
+])('names the line of a feature with %s, not the start or end of the file', async (_problem, bad) => {
+  const feature = '{"type":"Feature","properties":null}'
+  const text =
+    bad === undefined
+      ? `{"type":"FeatureCollection","features":[\n${feature},\n{"type":"Fea`
+      : `{"type":"FeatureCollection","features":[\n${feature},\n${bad},\n${feature}\n]}\n`
+
+  await expect(parse(text)).rejects.toThrow(/line 3: Incomplete/)
+})

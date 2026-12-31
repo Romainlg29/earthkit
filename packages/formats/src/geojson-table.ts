@@ -7,7 +7,10 @@ import { runWorker } from './workerJob.js'
 
 /** How to build the table, and how to run or stop the read. */
 export interface ReadGeoJsonTableOptions extends ReadGeoJsonOptions {
-  /** `'centimeter'` (the default) keeps positions within 1 cm in half the memory of `'full'`, which keeps every digit. */
+  /**
+   * `'centimeter'` (the default) keeps positions within 1 cm in half the memory of `'full'`, which keeps every digit.
+   * Heights above about 16 km, such as satellites', and longitudes past ±214.7° need `'full'`.
+   */
   precision?: ShapePrecision
 }
 
@@ -27,8 +30,8 @@ const createGeoJsonTableWorker = (): Worker =>
 /**
  * Read a GeoJSON or newline-delimited GeoJSON file as a `ShapeTable`, the map's binary format. A worker parses and builds,
  * and its arrays move to the page without a copy, so even a large file does not hold the page. It needs `@earthkit/globe`.
- * A table keeps ids, properties and heights, but not `bbox` or other extra members, and refuses a GeometryCollection:
- * use `readGeoJson` for those, or to edit the features.
+ * A table keeps ids, properties and heights, but not `bbox` or other extra members, and refuses a GeometryCollection and
+ * positions of more than three numbers: use `readGeoJson` for those, or to edit the features.
  *
  * @example
  * ```ts

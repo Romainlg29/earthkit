@@ -64,8 +64,9 @@ export const showFile = async (file: File, host: Parameters<GeoJsonSource['addTo
 
 - Draw it with one or more style layers with source `survey`. In React, pass the table to `<GeoJsonSource>` as `data`.
 - `data.getFeature(row)` and `data.getProperty(row, name)` read single features. See `@earthkit/globe#shape-tables`.
-- A table keeps ids, properties and heights. It leaves out `bbox` and other extra members, and rounds positions to 1 cm
-  unless you pass `precision: 'full'`. It refuses a GeometryCollection: use `readGeoJson` for those files.
+- A table keeps ids, properties and heights. It leaves out `bbox` and other extra members, and rounds positions to 1 cm.
+  Pass `precision: 'full'` to keep every digit: heights above about 16 km (satellites) and longitudes past ±214.7° need it.
+- It refuses a GeometryCollection and positions of more than three numbers, naming the feature: use `readGeoJson` there.
 - While it works, the worker holds the parsed features, several times the file's size. It ends with the read.
 
 A plain GeoJSON file that the app never reads itself can also go to `GeoJsonSource` as `URL.createObjectURL(file)`. Keep
@@ -92,7 +93,7 @@ export const openSurvey = async (file: File, signal: AbortSignal) => {
   and properties become `null`, and a null id is dropped.
 - The UTF-8 reader recognises content regardless of extension. It accepts a byte order mark, Windows line endings,
   blank lines and the RFC 8142 record separator. An error names the line where the
-  record starts and, inside a collection, the feature's index. Combining collections gives a warning and discards their individual
+  record or feature starts and, when a feature is wrong, its index in the whole file. Combining collections gives a warning and discards their individual
   metadata. Read each collection separately to keep it.
 - The reader checks geometry types, coordinate nesting and finite ordinates. Check minimum line or ring lengths,
   ring closure, coordinate ranges and topology separately if the application needs those guarantees.

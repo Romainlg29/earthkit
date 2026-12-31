@@ -1,13 +1,18 @@
 import { LocatedError } from './errors.js'
 
-/** A member of a collection's `features` array.
- * @internal */
+/**
+ * A member of a collection's `features` array.
+ * @internal
+ */
 export const FEATURE = 0
-/** A whole top-level object without a `features` array.
- * @internal */
+
+/** A whole top-level object without a `features` array. */
 const RECORD = 1
-/** A top-level object whose `features` array went ahead of it and is empty here.
- * @internal */
+
+/**
+ * A top-level object whose `features` array went ahead of it and is empty here.
+ * @internal
+ */
 export const COLLECTION = 2
 
 /** @internal */
@@ -99,7 +104,7 @@ export class RecordSplitter {
 
   /** Adds the last batch and returns how many records there were. */
   finish(): number {
-    if (this.depth !== 0) throw new LocatedError(this.recordLine, 'Incomplete GeoJSON. Close the record and its arrays.')
+    if (this.depth !== 0) this.refuseUnclosed()
 
     this.flush()
 
@@ -132,6 +137,15 @@ export class RecordSplitter {
     if (code > 127) throw new LocatedError(this.line, 'Unexpected bytes between two records. Save the file as GeoJSON in UTF-8.')
 
     throw new LocatedError(this.line, 'Start each GeoJSON object on a new line or with a record separator.')
+  }
+
+  /** Names the feature that never ended: everything after it looked like a part of it. */
+  protected refuseUnclosed(): never {
+    if (!this.inFeatures) throw new LocatedError(this.recordLine, 'Incomplete GeoJSON. Close the record and its arrays.')
+
+    this.skipBlanks()
+
+    throw new LocatedError(this.itemLine, 'Incomplete GeoJSON. Close this feature, its strings and the features array.')
   }
 
   protected openRecord(index: number): void {
@@ -181,7 +195,10 @@ export class RecordSplitter {
 
   protected close(chunk: Uint8Array, index: number, code: number): void {
     if (this.depth === 2 && this.inFeatures) {
-      if (code !== CLOSE_ARRAY) throw new LocatedError(this.line, 'Close the features array with ] before the collection ends.')
+      if (code !== CLOSE_ARRAY) {
+        this.keep(chunk, index)
+        this.refuseUnclosed()
+      }
 
       this.endFeature(chunk, index, true)
     }
@@ -222,15 +239,10 @@ export class RecordSplitter {
   protected endFeature(chunk: Uint8Array, index: number, isLast: boolean): void {
     this.keep(chunk, index)
 
-    const { bytes, length } = this.output
-    let start = this.itemStart
-
-    for (; start < length && isSpace(bytes[start]!); start++) {
-      if (bytes[start] === NEW_LINE) this.itemLine++
-    }
+    const isBlank = this.skipBlanks()
 
     // `[]` has no features; `[{},]` keeps its blank one, which then fails to parse
-    if (start === length && isLast && this.isFirstItem) this.output.length = this.itemStart
+    if (isBlank && isLast && this.isFirstItem) this.output.length = this.itemStart
     else this.endItem(this.itemLine, FEATURE)
 
     this.itemLine = this.line
@@ -238,6 +250,18 @@ export class RecordSplitter {
     this.inFeatures = !isLast
     // The closing ] belongs to the envelope, a comma to nobody
     this.first = isLast ? index : index + 1
+  }
+
+  /** Moves `itemLine` to where the item's text starts, and says whether it has none. */
+  protected skipBlanks(): boolean {
+    const { bytes, length } = this.output
+    let start = this.itemStart
+
+    for (; start < length && isSpace(bytes[start]!); start++) {
+      if (bytes[start] === NEW_LINE) this.itemLine++
+    }
+
+    return start === length
   }
 
   protected endRecord(chunk: Uint8Array, end: number): void {
