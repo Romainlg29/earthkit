@@ -311,7 +311,7 @@ export class GeoJsonTile implements VectorTileLike {
   readonly layers: Record<string, VectorTileLayerLike>
 
   constructor(entries: TileEntry[]) {
-    // Each feature object is built on first use: processing asks for it once per style layer.
+    // Each feature object is built on first use: the tile is read again by queries and later builds.
     const features = new Array<VectorTileFeatureLike | undefined>(entries.length)
     const layer: VectorTileLayerLike = {
       extent: TILE_EXTENT,

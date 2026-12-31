@@ -125,7 +125,7 @@ class MeasuredFeature extends CutFeature {
   }
 }
 
-/** A tile of one layer; a feature is made on first use and kept, for the next style layer. */
+/** A tile of one layer; a feature is made on first use and kept, for queries and later builds. */
 export const oneLayerTile = (layerName: string, length: number, create: (index: number) => VectorTileFeatureLike): VectorTileLike => {
   const features = new Array<VectorTileFeatureLike | undefined>(length)
 

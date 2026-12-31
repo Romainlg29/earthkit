@@ -9,7 +9,8 @@ import { MAXIMUM_POLYGON_RINGS, type ShapeLayers, type ShapeTile } from './shape
 import { createSymbolCandidate, type SymbolCandidate } from './symbolCandidates.js'
 import type { CompiledStyleLayer } from './styleLayers.js'
 import { scaleGeometry, tileUnitsPerPixel } from './tileGeometry.js'
-import type { VectorTileFeatureLike, VectorTileLike } from './tileProviders.js'
+import { shareFeatures, sourceLayerOf } from './sharedFeatures.js'
+import type { VectorTileFeatureLike, VectorTileLayerLike, VectorTileLike } from './tileProviders.js'
 import { TILE_EXTENT, TILE_SIZE_PIXELS, type CustomLayerMesh, type ShapeMesh, type TextMesh, type TileBucket, type TileRequest } from './types.js'
 
 /** The processor's parts a draped tile is built with. */
@@ -42,12 +43,14 @@ interface DrapedTile {
   symbols: SymbolCandidate[]
   customBuilders: CustomLayerBuilder[]
   sorted: SortedShape[]
+  /** `shareFeatures` of the layers drawn. */
+  shared: Map<VectorTileLayerLike, VectorTileLayerLike>
 }
 
 /** One style layer read from one layer of the tile. */
 interface LayerPass {
   layer: CompiledStyleLayer
-  sourceLayer: NonNullable<VectorTileLike['layers'][string]>
+  sourceLayer: VectorTileLayerLike
   layerName: string
   factor: number
   custom: CustomLayerBuilder | null
@@ -134,11 +137,8 @@ const addFeature = (context: DrapedTileContext, draped: DrapedTile, pass: LayerP
 
 const addLayer = (context: DrapedTileContext, draped: DrapedTile, layer: CompiledStyleLayer): void => {
   const { tile, request } = draped.job
-
-  if (!drawsDraped(context, layer, request)) return
-
   const layerName = context.style.layerNameOf(layer)
-  const sourceLayer = layerName === undefined ? undefined : tile.layers[layerName]
+  const sourceLayer = sourceLayerOf(context.style, tile, layer)
 
   if (sourceLayer === undefined) return
 
@@ -154,7 +154,8 @@ const addLayer = (context: DrapedTileContext, draped: DrapedTile, layer: Compile
   const drawsShapes = custom === null && layer.type !== 'symbol'
   const pass: LayerPass = {
     layer,
-    sourceLayer,
+    // A custom layer may change what it is given
+    sourceLayer: custom === null ? (draped.shared.get(sourceLayer) ?? sourceLayer) : sourceLayer,
     layerName: layerName!,
     factor,
     custom,
@@ -206,9 +207,18 @@ export const processDrapedTile = async (context: DrapedTileContext, job: DrapedT
     images: { used: new Set(), missing: new Set() },
     uses: { colorKeys: new Set(), rebuildKeys: new Set() },
   }
-  const draped: DrapedTile = { job, shapeTile, symbols: [], customBuilders: [], sorted: [] }
+  const drawn = layers.filter(layer => drawsDraped(context, layer, request))
+  const shared = shareFeatures(
+    context.style,
+    tile,
+    drawn.filter(layer => layer.custom === null),
+  )
+  const draped: DrapedTile = { job, shapeTile, symbols: [], customBuilders: [], sorted: [], shared }
 
-  for (const layer of layers) addLayer(context, draped, layer)
+  for (const layer of drawn) addLayer(context, draped, layer)
+
+  // Before the labels are waited for
+  draped.shared.clear()
 
   const placed: PlacedLabel[] = []
   const screenSymbols = context.style.options.screenSymbols === true
