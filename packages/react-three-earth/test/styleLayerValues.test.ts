@@ -14,10 +14,11 @@ describe('values of style properties', () => {
   it('are evaluated once for all the features of a zoom, and again at another', () => {
     const roads = layer({ 'line-width': BY_ZOOM })
     const evaluate = vi.spyOn(Interpolate.prototype, 'evaluate')
-    const widths = [0, 0, 5, 5, 0].map(zoom => roads.evaluate<number>('paint', 'line-width', { zoom, feature: feature(1) }))
+    // A label asks at the zoom and the next, for each feature
+    const widths = [0, 1, 0, 1, 5, 5, 0].map(zoom => roads.evaluate<number>('paint', 'line-width', { zoom, feature: feature(1) }))
 
-    expect(widths).toEqual([2, 2, 7, 7, 2])
-    expect(evaluate).toHaveBeenCalledTimes(3)
+    expect(widths).toEqual([2, 3, 2, 3, 7, 7, 2])
+    expect(evaluate).toHaveBeenCalledTimes(4)
   })
 
   it('follow the feature, its state and both with the zoom', () => {
