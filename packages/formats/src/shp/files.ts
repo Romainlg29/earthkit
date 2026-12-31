@@ -1,4 +1,4 @@
-import { openZipEntry, readZipDirectory, type ZipEntry, type ZipKind } from '../zip/readZip.js'
+import { brokenZip, openZipEntry, readZipDirectory, type ZipEntry, type ZipKind } from '../zip/readZip.js'
 import { isZip } from '../kml/kmz.js'
 
 const ZIP: ZipKind = { name: 'zip', advice: 'Unzip it and choose the .shp, .dbf and .prj files.', entry: 'file' }
@@ -52,7 +52,10 @@ const group = (sources: Source[]): ShapefileParts[] => {
 const sourcesOfZip = async (file: Blob): Promise<Source[]> => {
   const entries = await readZipDirectory(file, ZIP)
   const wanted = entries.filter(({ name }) => PARTS.test(name) && !/(^|\/)(__MACOSX\/|\._)/.test(name))
-  const declared = wanted.reduce((total, entry) => total + entry.size, 0)
+  const declared = wanted.reduce((total, entry) => total + Math.max(entry.size, entry.packed), 0)
+
+  // Entries that share their bytes would be read over and over from a small file
+  if (wanted.reduce((total, entry) => total + entry.packed, 0) > file.size) throw brokenZip(ZIP)
 
   if (declared > MOST_INFLATED_BYTES) throw new Error('The zip holds more than 1 GiB of shapefile. Unzip it and choose the files of one layer.')
 

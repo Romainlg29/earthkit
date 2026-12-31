@@ -60,7 +60,8 @@ A zip may hold several shapefiles: all are read and listed in `layers`. Pass `la
 
 ### Files in a map grid
 
-Longitude and latitude (WGS 84 and datums within a few meters of it) and Web Mercator are built in. Other grids,
+Longitude and latitude (on WGS 84, NAD83, ETRS89, RGF93, GDA, NZGD2000, SIRGAS, JGD and China 2000) and Web
+Mercator are built in. Other grids,
 UTM included, need a converter. proj4 reads the `.prj` text:
 
 ```ts no-check
@@ -82,6 +83,8 @@ proj4 can be off by up to a few hundred meters for old datums (British, Dutch or
 - The text encoding comes from `.cpg` or the `.dbf` header; pass `encoding` when both are missing or wrong.
 - Shapefiles have no feature ids: pass `idColumn` for an attribute that holds them.
 - Polygons with several outer rings become a `MultiPolygon`. Z values are kept as heights; M values are not read.
+- Heights are kept in the file's unit: convert feet to meters yourself.
+- A file of more than 5 million shapes is refused.
 - Rows marked as deleted are skipped. 3D patches (MultiPatch) are left out with a warning.
 
 ### Cancel or change the worker
@@ -94,7 +97,7 @@ Pass `signal` to stop a read, `createWorker` for another bundler (emit `@earthki
 ### Choosing only the `.shp`
 
 It holds geometry alone: without the `.dbf` there are no attributes, and without the `.prj` the coordinates are taken
-as longitude and latitude.
+as longitude and latitude, and coordinates outside those ranges are an error.
 
 ## Completion
 

@@ -41,18 +41,24 @@ export const readDbfHeader = async (reader: BlobReader, { encoding, cpg }: DbfTe
     sink.warn('encoding', () => `The attributes are in ${label}, which cannot be read; pass \`encoding\` if their text looks wrong.`),
   )
   const header = await reader.read(0, headerBytes)
+  const descriptors: number[] = []
+
+  for (let at = DESCRIPTOR_BYTES; at + DESCRIPTOR_BYTES <= header.length && header[at] !== FIELDS_END; at += DESCRIPTOR_BYTES) descriptors.push(at)
+
+  // Long character fields keep the high byte of their length in the decimals, unless other writers left decimals there
+  const long = 1 + descriptors.reduce((total, at) => total + header[at + 16]!, 0) !== recordBytes
   const fields: Field[] = []
   let position = 1
 
-  for (let at = DESCRIPTOR_BYTES; at + DESCRIPTOR_BYTES <= header.length && header[at] !== FIELDS_END; at += DESCRIPTOR_BYTES) {
+  for (const at of descriptors) {
     const nameEnd = header.indexOf(0, at)
     const name = decode(header.subarray(at, nameEnd === -1 || nameEnd > at + 11 ? at + 11 : nameEnd)).trim()
     const type = String.fromCharCode(header[at + 11]!)
-    // Long character fields keep the high byte of their length in the decimals
-    const length = type === 'C' ? header[at + 16]! + 256 * header[at + 17]! : header[at + 16]!
+    const length = long && type === 'C' ? header[at + 16]! + 256 * header[at + 17]! : header[at + 16]!
 
-    // Assigning `__proto__` would set the prototype instead of a property
-    fields.push({ name: name === '__proto__' ? '_proto_' : name, type, start: position, length })
+    // Assigning `__proto__` would set the prototype instead of a property. A field of no bytes holds nothing
+    if (length > 0) fields.push({ name: name === '__proto__' ? '_proto_' : name, type, start: position, length })
+
     position += length
   }
 
@@ -62,7 +68,8 @@ export const readDbfHeader = async (reader: BlobReader, { encoding, cpg }: DbfTe
 }
 
 const numberOf = (text: string): number | string | null => {
-  if (text === '' || /^\*+$/.test(text)) return null
+  // `Number` would also read `0x10` and blanks
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(text)) return null
 
   const value = Number(text)
 
@@ -108,10 +115,22 @@ const textValueOf = (type: string, text: string): unknown => {
 
   if (type === 'D') return /^\d{8}$/.test(text) && text !== '00000000' ? `${text.slice(0, 4)}-${text.slice(4, 6)}-${text.slice(6)}` : null
 
-  // Character fields are padded with spaces or zeros
-  const trimmed = text.replace(/[ \0]+$/, '')
+  // Character fields are padded with spaces
+  const trimmed = text.replace(/ +$/, '')
 
   return trimmed === '' ? null : trimmed
+}
+
+/** A field's value, or undefined for a kind that is left out. */
+const valueOf = (type: string, bytes: Uint8Array, decode: DecodeText): unknown => {
+  if (type === 'T') return timeOf(bytes)
+
+  if (!'CNFLD'.includes(type)) return binaryOf(type, bytes)
+
+  // Text ends at its first NUL
+  const end = bytes.indexOf(0)
+
+  return textValueOf(type, decode(end === -1 ? bytes : bytes.subarray(0, end)))
 }
 
 /** A record's values, or undefined when it is marked as deleted.
@@ -129,16 +148,10 @@ export const readDbfRecord = (
   for (const { name, type, start, length } of fields) {
     if (wanted !== undefined && !wanted.has(name)) continue
 
-    const bytes = record.subarray(start, start + length)
+    const value = valueOf(type, record.subarray(start, start + length), decode)
 
-    if ('CNFLD'.includes(type)) properties.set(name, textValueOf(type, decode(bytes)))
-    else if (type === 'T') properties.set(name, timeOf(bytes))
-    else {
-      const value = binaryOf(type, bytes)
-
-      if (value === undefined) sink.warn('memo', count => `${count} memo or binary ${count === 1 ? 'value is' : 'values are'} left out.`)
-      else properties.set(name, value)
-    }
+    if (value === undefined) sink.warn('memo', count => `${count} memo or binary ${count === 1 ? 'value is' : 'values are'} left out.`)
+    else properties.set(name, value)
   }
 
   return Object.fromEntries(properties)

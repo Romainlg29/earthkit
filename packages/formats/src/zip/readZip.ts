@@ -100,7 +100,11 @@ export const openZipEntry = async (file: Blob, entry: ZipEntry, kind: ZipKind): 
   const start = entry.offset + 30 + header.getUint16(26, true) + header.getUint16(28, true)
   const data = file.slice(start, start + entry.packed)
 
-  if (entry.method === 0) return data
+  if (entry.method === 0) {
+    if (entry.packed !== entry.size) throw brokenZip(kind)
+
+    return data
+  }
 
   if (entry.method !== 8) throw brokenZip(kind)
 

@@ -185,3 +185,60 @@ it('gives a hole to the smallest ring holding it, and takes files wound the othe
   expect(polygonsOf([square(0, 10, false)])).toHaveLength(1)
   expect(polygonsOf([square(0, 2, true), square(5, 6, false)])).toHaveLength(2)
 })
+
+it('takes holes that touch their ring, and holes and rings wound the other way', () => {
+  const outer = [
+    [0, 0],
+    [0, 10],
+    [10, 10],
+    [10, 0],
+    [0, 0],
+  ]
+  // Its first point is on the outer ring's right edge
+  const touching = [
+    [10, 5],
+    [8, 6],
+    [8, 4],
+    [10, 5],
+  ]
+
+  // Rings are turned in place, so each call gets its own
+  expect(polygonsOf([[...outer], [...touching]]).map(polygon => polygon.length)).toEqual([2])
+  expect(polygonsOf([outer.toReversed(), touching.toReversed()]).map(polygon => polygon.length)).toEqual([2])
+})
+
+it('matches many holes without testing every ring', () => {
+  const rings = Array.from({ length: 5000 }, (_value, index) => {
+    const [x, y] = [(index % 100) * 10, Math.floor(index / 100) * 10]
+
+    return [
+      [
+        [x, y],
+        [x, y + 5],
+        [x + 5, y + 5],
+        [x + 5, y],
+        [x, y],
+      ],
+      [
+        [x + 1, y + 1],
+        [x + 2, y + 1],
+        [x + 2, y + 2],
+        [x + 1, y + 1],
+      ],
+    ]
+  }).flat()
+  const polygons = polygonsOf(rings)
+
+  expect(polygons).toHaveLength(5000)
+  expect(polygons.every(polygon => polygon.length === 2)).toBe(true)
+})
+
+it('reads a character field that has decimals, and leaves out a number that is not one', async () => {
+  const dbf = new Uint8Array(await bytesOf('points.dbf'))
+
+  dbf[32 + 17] = 2
+
+  const files = [...(await points(['shp', 'prj', 'cpg'])), new File([dbf], 'points.dbf')]
+
+  expect((await readShapefile(files, { createWorker: null })).data.features[1]!.properties).toEqual({ name: 'b' })
+})

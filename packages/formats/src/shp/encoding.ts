@@ -24,16 +24,35 @@ const DOS = new Set([0x01, 0x02])
  * @internal */
 export type DecodeText = (bytes: Uint8Array) => string
 
-const named = (label: string): string => {
-  const code = label.trim().replace(/^(?:ANSI|OEM|CP|LDID\/)[ _-]?/i, '')
+/** Windows code pages that are not named `windows-…`. */
+const CODE_PAGES = new Map([
+  ['874', 'windows-874'],
+  ['932', 'shift_jis'],
+  ['936', 'gbk'],
+  ['949', 'euc-kr'],
+  ['950', 'big5'],
+  ['65001', 'utf-8'],
+])
 
-  if (/^65001$/.test(code)) return 'utf-8'
+const named = (label: string): string => {
+  const language = /^LDID\/(\d+)/i.exec(label.trim())?.[1]
+  const fromHeader = language === undefined ? undefined : LANGUAGES.get(Number(language))
+
+  if (fromHeader !== undefined) return fromHeader
+
+  const code = label.trim().replace(/^(?:ANSI|OEM|CP)[ _-]?/i, '')
+
+  const page = CODE_PAGES.get(code)
+
+  if (page !== undefined) return page
 
   if (/^125\d$/.test(code)) return `windows-${code}`
 
   if (/^(?:ISO)?[ _-]?8859[ _-]?1$/i.test(code) || code === '88591') return 'windows-1252'
 
-  return /^8859(\d{1,2})$/.test(code) ? `iso-8859-${code.slice(4)}` : code
+  const part = /^(?:ISO)?[ _-]?8859[ _-]?(\d{1,2})$/i.exec(code)?.[1]
+
+  return part === undefined ? code : `iso-8859-${part}`
 }
 
 const decoderOf = (label: string): TextDecoder | undefined => {

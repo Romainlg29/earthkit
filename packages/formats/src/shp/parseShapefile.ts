@@ -34,6 +34,8 @@ const FILE_CODE = 9994
 /** Positions converted at once. */
 const BATCH_POSITIONS = 4096
 const EARTH_RADIUS_METERS = 6_378_137
+/** More than a page can hold; a small zip of empty shapes can claim far more. */
+const MOST_FEATURES = 5_000_000
 
 interface Reading {
   sink: FeatureSink
@@ -121,20 +123,28 @@ const flush = async (reading: Reading): Promise<void> => {
   reading.positions = []
 }
 
+/** Longitude and latitude from what the file holds, without the app's projection. */
+const convert = (feature: GeoJsonFeature, { system, sink }: Reading): void => {
+  const positions: Position[] = []
+
+  collect(coordinatesOf(feature.geometry as Geometry), positions)
+  if (positions.some(([x, y]) => !Number.isFinite(x) || !Number.isFinite(y))) {
+    feature.geometry = null
+    sink.warn('nan', count => `${count} ${count === 1 ? 'geometry has' : 'geometries have'} coordinates that are not numbers.`)
+
+    return
+  }
+
+  for (const position of positions) {
+    if (system?.kind === 'mercator') unproject(position)
+    else toDegrees(position, position[0]!, position[1]!)
+  }
+}
+
 const append = async (reading: Reading, feature: GeoJsonFeature): Promise<void> => {
-  const geometry = feature.geometry as Geometry | null
-
-  if (geometry !== null) {
-    if (reading.projected) collect(coordinatesOf(geometry), reading.positions)
-    else {
-      const positions: Position[] = []
-
-      collect(coordinatesOf(geometry), positions)
-      for (const position of positions) {
-        if (reading.system?.kind === 'mercator') unproject(position)
-        else toDegrees(position, position[0]!, position[1]!)
-      }
-    }
+  if (feature.geometry !== null) {
+    if (reading.projected) collect(coordinatesOf(feature.geometry as Geometry), reading.positions)
+    else convert(feature, reading)
   }
 
   reading.pending.push(feature)
@@ -150,6 +160,8 @@ class Records {
   constructor(
     protected readonly shp: BlobReader,
     protected readonly shx: BlobReader | undefined,
+    /** Where the `.shp` header says the file ends; bytes past it are not records. */
+    protected readonly end: number,
   ) {}
 
   async next(): Promise<Uint8Array | undefined> {
@@ -161,7 +173,7 @@ class Records {
       if (at + 8 > this.shx.size) return undefined
 
       offset = viewOf(await this.shx.read(at, 8)).getUint32(0, false) * 2
-    } else if (offset + 8 > this.shp.size) return undefined
+    } else if (offset + 8 > this.end) return undefined
 
     const length = viewOf(await this.shp.read(offset, 8)).getUint32(4, false) * 2
 
@@ -240,13 +252,33 @@ interface Attributes {
 const propertiesOf = async ({ reader, dbf, wanted }: Attributes, index: number, sink: FeatureSink): Promise<Record<string, unknown> | undefined> => {
   if (reader === undefined || dbf === undefined) return {}
 
-  if (index >= dbf.records) {
+  if (index >= dbf.records || dbf.headerBytes + (index + 1) * dbf.recordBytes > reader.size) {
     sink.warn('rows', count => `${count} ${count === 1 ? 'shape has' : 'shapes have'} no row in the .dbf file.`)
 
     return {}
   }
 
   return readDbfRecord(await reader.read(dbf.headerBytes + index * dbf.recordBytes, dbf.recordBytes), dbf, wanted, sink)
+}
+
+/** A record's feature, or undefined when its row is marked as deleted. */
+const featureOf = async (
+  content: Uint8Array,
+  index: number,
+  attributes: Attributes & { idColumn: string | undefined },
+  sink: FeatureSink,
+): Promise<GeoJsonFeature | undefined> => {
+  const geometry = geometryOf(shapeOf(content), sink)
+  const properties = await propertiesOf(attributes, index, sink)
+
+  if (properties === undefined) return undefined
+
+  const feature: GeoJsonFeature = { type: 'Feature', properties, geometry }
+  const id = attributes.idColumn === undefined ? undefined : properties[attributes.idColumn]
+
+  if (typeof id === 'string' || typeof id === 'number') feature.id = id
+
+  return feature
 }
 
 const readLayer = async (parts: ShapefileParts, options: ShapefileOptions, sink: FeatureSink, signal?: AbortSignal): Promise<void> => {
@@ -258,30 +290,23 @@ const readLayer = async (parts: ShapefileParts, options: ShapefileOptions, sink:
   const shx = await readerOf(parts.shx)
   const table = await readerOf(parts.dbf)
   const dbf = table === undefined ? undefined : await readDbfHeader(table, { encoding: options.encoding, cpg: await textOf(parts.cpg) }, sink)
-  const attributes = { reader: table, dbf, wanted: checkColumns(dbf, options) }
+  const attributes = { reader: table, dbf, wanted: checkColumns(dbf, options), idColumn: options.idColumn }
   const reading = await readingOf(parts, header, options, sink)
-  const records = new Records(shp, shx)
+  const declared = header.getUint32(24, false) * 2
+  const records = new Records(shp, shx, declared >= HEADER_BYTES ? Math.min(declared, shp.size) : shp.size)
 
   for (let index = 0; ; index++) {
     signal?.throwIfAborted()
-    let feature: GeoJsonFeature
+    if (index === MOST_FEATURES) throw new Error(`more than ${MOST_FEATURES} shapes, too many to read in a browser. Cut the file down first.`)
 
     try {
       const content = await records.next()
 
       if (content === undefined) break
 
-      const geometry = geometryOf(shapeOf(content), sink)
-      const properties = await propertiesOf(attributes, index, sink)
+      const feature = await featureOf(content, index, attributes, sink)
 
-      if (properties === undefined) continue
-
-      feature = { type: 'Feature', properties, geometry }
-      const id = options.idColumn === undefined ? undefined : properties[options.idColumn]
-
-      if (typeof id === 'string' || typeof id === 'number') feature.id = id
-
-      await append(reading, feature)
+      if (feature !== undefined) await append(reading, feature)
     } catch (error) {
       throw new Error(`at record ${index + 1}: ${messageOf(error)}`, { cause: error })
     }
