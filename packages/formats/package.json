@@ -1,8 +1,16 @@
 {
   "name": "@earthkit/formats",
   "version": "0.1.0-beta.8",
-  "description": "Read and write geospatial files in the browser, starting with GeoJSON and newline-delimited GeoJSON",
-  "keywords": ["earthkit", "map", "geojson", "ndjson", "gis", "tanstack-intent"],
+  "description": "Read and write geospatial files in the browser: GeoJSON, newline-delimited GeoJSON, CSV and TSV",
+  "keywords": [
+    "earthkit",
+    "map",
+    "geojson",
+    "ndjson",
+    "csv",
+    "gis",
+    "tanstack-intent"
+  ],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Romainlg29/earthkit.git",
@@ -11,7 +19,13 @@
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
-  "files": ["dist", "skills", "README.md", "CHANGELOG.md", "LICENSE"],
+  "files": [
+    "dist",
+    "skills",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
   "exports": {
     "./geojson": {
       "types": "./dist/geojson.d.ts",
@@ -23,6 +37,16 @@
     },
     "./geojson-worker.js": "./dist/geojson-worker.js",
     "./geojson-table-worker.js": "./dist/geojson-table-worker.js",
+    "./csv": {
+      "types": "./dist/csv.d.ts",
+      "default": "./dist/csv.js"
+    },
+    "./csv-table": {
+      "types": "./dist/csv-table.d.ts",
+      "default": "./dist/csv-table.js"
+    },
+    "./csv-worker.js": "./dist/csv-worker.js",
+    "./csv-table-worker.js": "./dist/csv-table-worker.js",
     "./package.json": "./package.json"
   },
   "publishConfig": {

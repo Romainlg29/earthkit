@@ -56,6 +56,8 @@ export default defineConfig({
       { find: /^@earthkit\/geocoder\/react$/, replacement: geocoderLibrary('react/index.ts') },
       { find: /^@earthkit\/formats\/geojson$/, replacement: formatsLibrary('geojson.ts') },
       { find: /^@earthkit\/formats\/geojson-table$/, replacement: formatsLibrary('geojson-table.ts') },
+      { find: /^@earthkit\/formats\/csv$/, replacement: formatsLibrary('csv.ts') },
+      { find: /^@earthkit\/formats\/csv-table$/, replacement: formatsLibrary('csv-table.ts') },
       { find: /^@earthkit\/geocoder$/, replacement: geocoderLibrary('index.ts') },
       { find: /^@earthkit\/measure\/react$/, replacement: measureLibrary('react/index.ts') },
       { find: /^@earthkit\/measure$/, replacement: measureLibrary('index.ts') },

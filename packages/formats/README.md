@@ -6,7 +6,7 @@
 
 [Docs](https://romainlg29.github.io/earthkit/docs/formats/) · [Playground](https://romainlg29.github.io/earthkit/playground/?example=geojson-files)
 
-Read and write GeoJSON and newline-delimited GeoJSON in the browser. Files stay on the device. Import by format.
+Read and write GeoJSON, newline-delimited GeoJSON, CSV and TSV in the browser. Files stay on the device. Import by format.
 
 ```sh
 pnpm add -E @earthkit/formats
@@ -33,7 +33,9 @@ import { GeoJsonSource } from '@earthkit/globe/vector'
 export const toSource = async (file: File) => new GeoJsonSource({ id: 'survey', data: (await readGeoJsonTable(file)).data })
 ```
 
-`@earthkit/formats/geojson` works without a map. `/geojson-table` needs `@earthkit/globe`.
+CSV and TSV work the same way, with `readCsv`, `writeCsv` and `readCsvTable` from `/csv` and `/csv-table`.
+
+`@earthkit/formats/geojson` works without a map. The `-table` entries need `@earthkit/globe`.
 Coordinates are longitude first. `readGeoJson` leaves heights unchanged. A table keeps them to the
 millimetre up to about 16 km: pass `precision: 'full'` for satellites.
 
@@ -42,6 +44,7 @@ millimetre up to about 16 km: pass `precision: 'full'` for satellites.
 | Skill | Covers |
 | --- | --- |
 | [`read-write-geojson`](skills/read-write-geojson/SKILL.md) | Importing, displaying and exporting local files, binary tables, workers and cancellation |
+| [`read-write-csv`](skills/read-write-csv/SKILL.md) | Columns, delimiters, encodings, tables and export of CSV and TSV |
 
 ## License
 

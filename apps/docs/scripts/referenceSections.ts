@@ -127,6 +127,22 @@ export const SECTIONS: Section[] = [
         description: "Read GeoJSON files as the map's binary ShapeTable with @earthkit/formats/geojson-table.",
         requireDocumentation: true,
       },
+      {
+        importPath: '@earthkit/formats/csv',
+        file: 'packages/formats/src/csv.ts',
+        slug: 'csv',
+        title: 'CSV',
+        description: 'Read and write CSV and TSV with @earthkit/formats/csv.',
+        requireDocumentation: true,
+      },
+      {
+        importPath: '@earthkit/formats/csv-table',
+        file: 'packages/formats/src/csv-table.ts',
+        slug: 'csv-table',
+        title: 'CSV as a table',
+        description: "Read CSV files as the map's binary ShapeTable with @earthkit/formats/csv-table.",
+        requireDocumentation: true,
+      },
     ],
   },
   ...[

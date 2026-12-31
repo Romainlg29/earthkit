@@ -7,17 +7,17 @@ export const runWorker = async <Message, Result>(
   createWorker: () => Worker,
   request: unknown,
   receive: (message: Message, worker: Worker, resolve: (result: Result) => void) => void,
-  signal?: AbortSignal,
+  { signal, label = 'GeoJSON' }: { signal?: AbortSignal; label?: string } = {},
 ): Promise<Result> => {
   const { promise, resolve, reject } = Promise.withResolvers<Result>()
   const cancel = (): void => reject(signal?.reason)
-  const fail = (reason: string): void => reject(workerError(reason))
+  const fail = (reason: string): void => reject(workerError(label, reason))
   let worker: Worker
 
   try {
     worker = createWorker()
   } catch (error) {
-    throw workerError((error as Error).message)
+    throw workerError(label, (error as Error).message)
   }
 
   try {
@@ -50,5 +50,5 @@ export const runWorker = async <Message, Result>(
   }
 }
 
-const workerError = (reason: string): Error =>
-  new Error(`GeoJSON worker failed (${reason}). Pass createWorker for your bundler, or createWorker: null to read on the page.`)
+const workerError = (label: string, reason: string): Error =>
+  new Error(`${label} worker failed (${reason}). Pass createWorker for your bundler, or createWorker: null to read on the page.`)
