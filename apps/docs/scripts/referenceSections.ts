@@ -175,6 +175,22 @@ export const SECTIONS: Section[] = [
         description: "Read KML files as the map's binary ShapeTable with @earthkit/formats/kml-table.",
         requireDocumentation: true,
       },
+      {
+        importPath: '@earthkit/formats/flatgeobuf',
+        file: 'packages/formats/src/flatgeobuf.ts',
+        slug: 'flatgeobuf',
+        title: 'FlatGeobuf',
+        description: 'Read FlatGeobuf with @earthkit/formats/flatgeobuf.',
+        requireDocumentation: true,
+      },
+      {
+        importPath: '@earthkit/formats/flatgeobuf-table',
+        file: 'packages/formats/src/flatgeobuf-table.ts',
+        slug: 'flatgeobuf-table',
+        title: 'FlatGeobuf as a table',
+        description: "Read FlatGeobuf files as the map's binary ShapeTable with @earthkit/formats/flatgeobuf-table.",
+        requireDocumentation: true,
+      },
     ],
   },
   ...[

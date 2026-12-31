@@ -62,6 +62,8 @@ export default defineConfig({
       { find: /^@earthkit\/formats\/gpx-table$/, replacement: formatsLibrary('gpx-table.ts') },
       { find: /^@earthkit\/formats\/kml$/, replacement: formatsLibrary('kml.ts') },
       { find: /^@earthkit\/formats\/kml-table$/, replacement: formatsLibrary('kml-table.ts') },
+      { find: /^@earthkit\/formats\/flatgeobuf$/, replacement: formatsLibrary('flatgeobuf.ts') },
+      { find: /^@earthkit\/formats\/flatgeobuf-table$/, replacement: formatsLibrary('flatgeobuf-table.ts') },
       { find: /^@earthkit\/geocoder$/, replacement: geocoderLibrary('index.ts') },
       { find: /^@earthkit\/measure\/react$/, replacement: measureLibrary('react/index.ts') },
       { find: /^@earthkit\/measure$/, replacement: measureLibrary('index.ts') },
