@@ -57,7 +57,7 @@ const SECTIONS: Section[] = [
     packageFolder: 'formats',
     section: 'formats',
     packageName: '@earthkit/formats',
-    order: ['read-write-geojson', 'read-write-csv', 'read-write-gpx', 'read-write-kml', 'read-flatgeobuf'],
+    order: ['read-write-geojson', 'read-write-csv', 'read-write-gpx', 'read-write-kml', 'read-flatgeobuf', 'read-shapefile'],
   },
   { packageFolder: 'geotiff', section: 'geotiff', packageName: '@earthkit/geotiff', order: ['show-geotiff-imagery'] },
   { packageFolder: 'terrain-style', section: 'terrain-style', packageName: '@earthkit/terrain-style', order: ['style-terrain'] },

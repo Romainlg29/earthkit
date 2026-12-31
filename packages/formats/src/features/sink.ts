@@ -1,3 +1,4 @@
+import type { Project } from '../crs/project.js'
 import type { GeoJsonFeature } from '../validate.js'
 
 /** Where a parser puts what it reads.
@@ -8,11 +9,13 @@ export interface FeatureSink {
   /** Counts something left out or changed; one warning per key says how many. */
   warn(key: string, message: (count: number) => string): void
   layer(name: string): void
+  /** Asks the app's `projection`, on the page, when it gave one. */
+  readonly project?: Project
 }
 
 /** A format's reader, the same on the page and in a worker.
  * @internal */
-export type FeatureParser<Options> = (file: Blob, options: Options, sink: FeatureSink, signal?: AbortSignal) => Promise<void>
+export type FeatureParser<Options, Input = Blob> = (file: Input, options: Options, sink: FeatureSink, signal?: AbortSignal) => Promise<void>
 
 /** @internal */
 export interface FeatureNotes {
@@ -24,6 +27,8 @@ export interface FeatureNotes {
 export abstract class NotingSink implements FeatureSink {
   protected readonly layers = new Set<string>()
   protected readonly counts = new Map<string, { count: number; message: (count: number) => string }>()
+
+  project?: Project
 
   abstract add(feature: GeoJsonFeature): Promise<void> | undefined
 

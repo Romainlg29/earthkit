@@ -1,79 +1,16 @@
-const LOCAL_HEADER = 0x04034b50
-const CENTRAL_HEADER = 0x02014b50
-const END_RECORD = 0x06054b50
-/** The end record and the longest comment after it. */
-const END_BYTES = 22 + 0xffff
+import { brokenZip, CENTRAL_HEADER, END_RECORD, LOCAL_HEADER, openZipEntry, readZipDirectory, viewOf, type ZipKind } from '../zip/readZip.js'
+
 /** Far past any real document; an archive claiming more is refused. */
 const LARGEST_DOCUMENT_BYTES = 512 * 1024 ** 2
 
-const viewOf = async (blob: Blob): Promise<DataView> => new DataView(await blob.arrayBuffer())
-
-interface Entry {
-  name: string
-  method: number
-  packed: number
-  size: number
-  offset: number
-}
-
-const broken = (): Error => new Error('The KMZ archive is damaged or of a kind that is not read (ZIP64). Unzip it and open the .kml file.')
-
-const centralDirectory = async (file: Blob): Promise<Entry[]> => {
-  const tail = await viewOf(file.slice(Math.max(0, file.size - END_BYTES)))
-  let end = tail.byteLength - 22
-
-  while (end >= 0 && tail.getUint32(end, true) !== END_RECORD) end--
-
-  if (end < 0) throw broken()
-
-  const count = tail.getUint16(end + 10, true)
-  const size = tail.getUint32(end + 12, true)
-  const start = tail.getUint32(end + 16, true)
-
-  if (count === 0xffff || start === 0xffffffff || start + size > file.size) throw broken()
-
-  const view = await viewOf(file.slice(start, start + size))
-  const decoder = new TextDecoder()
-  const entries: Entry[] = []
-
-  for (let at = 0, index = 0; index < count; index++) {
-    if (at + 46 > view.byteLength || view.getUint32(at, true) !== CENTRAL_HEADER) throw broken()
-
-    const length = view.getUint16(at + 28, true)
-
-    entries.push({
-      name: decoder.decode(new Uint8Array(view.buffer, at + 46, Math.min(length, view.byteLength - at - 46))),
-      method: view.getUint16(at + 10, true),
-      packed: view.getUint32(at + 20, true),
-      size: view.getUint32(at + 24, true),
-      offset: view.getUint32(at + 42, true),
-    })
-    at += 46 + length + view.getUint16(at + 30, true) + view.getUint16(at + 32, true)
-  }
-
-  return entries
-}
-
-// The declared size is only a claim, so the bytes are counted as they come: a zip bomb stops there
-const inflate = (data: Blob, size: number): Promise<Blob> => {
-  let inflated = 0
-  const counter = new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({
-    transform: (chunk, controller) => {
-      inflated += chunk.length
-      if (inflated > size) controller.error(new Error('larger than declared'))
-      else controller.enqueue(chunk)
-    },
-  })
-
-  return new Response(data.stream().pipeThrough(new DecompressionStream('deflate-raw')).pipeThrough(counter)).blob()
-}
+const KMZ: ZipKind = { name: 'KMZ', advice: 'Unzip it and open the .kml file.', entry: 'document' }
 
 /**
  * The KML document of a KMZ archive: `doc.kml`, or else the first `.kml` file.
  * @internal
  */
 export const unzipKml = async (file: Blob): Promise<Blob> => {
-  const entries = await centralDirectory(file)
+  const entries = await readZipDirectory(file, KMZ)
   // macOS zips add a `__MACOSX` folder of metadata under the same names; a document at the root comes first
   const documents = entries
     .filter(entry => /\.kml$/i.test(entry.name) && !entry.name.startsWith('__MACOSX/'))
@@ -82,24 +19,9 @@ export const unzipKml = async (file: Blob): Promise<Blob> => {
 
   if (entry === undefined) throw new Error('The archive holds no .kml file. Choose a KMZ file.')
 
-  if (entry.size > LARGEST_DOCUMENT_BYTES || entry.offset === 0xffffffff) throw broken()
+  if (entry.size > LARGEST_DOCUMENT_BYTES) throw brokenZip(KMZ)
 
-  const header = await viewOf(file.slice(entry.offset, entry.offset + 30))
-
-  if (header.byteLength < 30 || header.getUint32(0, true) !== LOCAL_HEADER) throw broken()
-
-  const start = entry.offset + 30 + header.getUint16(26, true) + header.getUint16(28, true)
-  const data = file.slice(start, start + entry.packed)
-
-  if (entry.method === 0) return data
-
-  if (entry.method !== 8) throw broken()
-
-  try {
-    return await inflate(data, entry.size)
-  } catch (error) {
-    throw new Error('The KMZ archive is damaged: its document does not decompress to the size it declares.', { cause: error })
-  }
+  return openZipEntry(file, entry, KMZ)
 }
 
 /** Whether a file starts as a zip does.
