@@ -5,6 +5,8 @@ const workerFiles = new Map([
   ['geoJsonTable', 'geojson-table'],
   ['csv', 'csv'],
   ['csvTable', 'csv-table'],
+  ['gpx', 'gpx'],
+  ['gpxTable', 'gpx-table'],
 ])
 
 export default defineConfig({
@@ -17,6 +19,10 @@ export default defineConfig({
     'csv-table': 'src/csv-table.ts',
     'csv-worker': 'src/csvWorker.ts',
     'csv-table-worker': 'src/csvTableWorker.ts',
+    gpx: 'src/gpx.ts',
+    'gpx-table': 'src/gpx-table.ts',
+    'gpx-worker': 'src/gpxWorker.ts',
+    'gpx-table-worker': 'src/gpxTableWorker.ts',
   },
   format: 'esm',
   platform: 'browser',

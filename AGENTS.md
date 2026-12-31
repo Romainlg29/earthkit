@@ -40,7 +40,7 @@ instead.
 - `packages/formats`: `@earthkit/formats`, file readers and writers by subpath. `/geojson` reads GeoJSON and newline-delimited
   GeoJSON (a worker cuts the bytes into features, `src/splitRecords.ts`, and the page parses them in small batches) and writes
   either as a Blob; `/geojson-table` reads them as a `ShapeTable`, built in a worker (`@earthkit/globe` an optional peer). `/csv` and `/csv-table` do the same
-  for CSV and TSV (`src/csv`; `src/features` holds the worker and table plumbing the newer formats share). Ships its skills in `packages/formats/skills/`.
+  for CSV and TSV (`src/csv`), and `/gpx` and `/gpx-table` for GPX (`src/gpx`, on the streaming XML parser in `src/xml`; `src/features` holds the worker and table plumbing the newer formats share). Ships its skills in `packages/formats/skills/`.
 - `packages/geotiff`: `@earthkit/geotiff`, GeoTIFF imagery as an `ImagerySource` on the public API, over geotiff.js: a worker
   (`src/geoTiffWorker.ts`) reads the parts in view (`src/GeoTiffReader.ts`) and reprojects them (`src/tilePlan.ts`). Ships its skill in
   `packages/geotiff/skills/`.

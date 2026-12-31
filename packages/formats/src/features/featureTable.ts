@@ -64,12 +64,16 @@ export interface FeatureTableRead<Options> {
 }
 
 /** @internal */
-export const readFeatureTable = <Options>({ parse, request, createWorker, label, signal }: FeatureTableRead<Options>): Promise<FeatureTableResult> => {
+export const readFeatureTable = async <Options>({ parse, request, createWorker, label, signal }: FeatureTableRead<Options>): Promise<FeatureTableResult> => {
   signal?.throwIfAborted()
 
-  if (createWorker === null) return buildFeatureTable(parse, request, { signal, sink: new PagingSink() })
+  if (createWorker === null) {
+    const built = await buildFeatureTable(parse, request, { signal, sink: new PagingSink() })
 
-  return runWorker<FeatureTableReply, FeatureTableResult>(
+    return built
+  }
+
+  const result = await runWorker<FeatureTableReply, FeatureTableResult>(
     createWorker,
     request,
     ({ table, notes, error }, _worker, resolve) => {
@@ -79,4 +83,6 @@ export const readFeatureTable = <Options>({ parse, request, createWorker, label,
     },
     { signal, label },
   )
+
+  return result
 }
