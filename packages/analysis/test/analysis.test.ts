@@ -256,35 +256,6 @@ describe('computeContourLines', () => {
     expect(middle).toHaveLength(2)
     for (const { geometry } of middle) expect(geometry.coordinates.length).toBeLessThan(21)
   })
-
-  it('crosses every side of the grid whose ends stand either side of a height, once', () => {
-    const grid = createGrid(
-      1000,
-      21,
-      ground((east, north) => 37 * Math.sin(east / 90) * Math.cos(north / 70)),
-    )
-    const { columns, rows, heights } = grid
-    let sides = 0
-
-    for (let index = 0; index < columns * rows; index++) {
-      const isAbove = heights[index]! >= 10
-
-      if (index % columns < columns - 1 && isAbove !== heights[index + 1]! >= 10) sides++
-
-      if (index < columns * (rows - 1) && isAbove !== heights[index + columns]! >= 10) sides++
-    }
-
-    const lines = computeContourLines(grid, { intervalMeters: 10 }).features.filter(({ properties }) => properties.heightMeters === 10)
-    // A closed line comes back to its first point
-    const crossed = lines.flatMap(({ geometry }) => {
-      const places = geometry.coordinates.map(String)
-
-      return places[0] === places.at(-1) ? places.slice(1) : places
-    })
-
-    expect(crossed).toHaveLength(sides)
-    expect(new Set(crossed).size).toBe(sides)
-  })
 })
 
 describe('the antimeridian and the poles', () => {
@@ -433,7 +404,36 @@ describe('plugins over loading terrain', () => {
   })
 })
 
-describe('contours through the points of the grid', () => {
+describe('contours over the grid', () => {
+  it('crosses every side of the grid whose ends stand either side of a height, once', () => {
+    const grid = createGrid(
+      1000,
+      21,
+      ground((east, north) => 37 * Math.sin(east / 90) * Math.cos(north / 70)),
+    )
+    const { columns, rows, heights } = grid
+    let sides = 0
+
+    for (let index = 0; index < columns * rows; index++) {
+      const isAbove = heights[index]! >= 10
+
+      if (index % columns < columns - 1 && isAbove !== heights[index + 1]! >= 10) sides++
+
+      if (index < columns * (rows - 1) && isAbove !== heights[index + columns]! >= 10) sides++
+    }
+
+    const lines = computeContourLines(grid, { intervalMeters: 10 }).features.filter(({ properties }) => properties.heightMeters === 10)
+    // A closed line comes back to its first point
+    const crossed = lines.flatMap(({ geometry }) => {
+      const places = geometry.coordinates.map(String)
+
+      return places[0] === places.at(-1) ? places.slice(1) : places
+    })
+
+    expect(crossed).toHaveLength(sides)
+    expect(new Set(crossed).size).toBe(sides)
+  })
+
   it('have no piece without a length', () => {
     const grid = createGrid(
       400,
