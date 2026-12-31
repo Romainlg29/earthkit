@@ -3,8 +3,8 @@ import { classifyRings } from '@maplibre/maplibre-gl-style-spec'
 import { strokeReach } from './lineGeometry.js'
 import { colorWithOpacity, lineGeometryOptions, patternName, shapeTranslatePixels } from './layerProperties.js'
 import type { AcceptedFeature, StyleState } from './styleState.js'
-import type { FlatRings } from './flatRings.js'
-import type { Point, ShapeBuilder } from './ShapeBuilder.js'
+import { isFlat, pointsOf, RingMover, type ShapeGeometry } from './flatRings.js'
+import type { LineStyle, Point, ShapeBuilder } from './ShapeBuilder.js'
 import type { CompiledStyleLayer, Rgba, StyleEvaluation, StyleFeature } from './styleLayers.js'
 import type { VectorTileFeatureLike } from './tileProviders.js'
 import { lineGradientAlong, planePatternMapping, type TilePlacement } from './tileGeometry.js'
@@ -51,16 +51,23 @@ const fillReach = (layer: CompiledStyleLayer, unitsPerPixel: number): number =>
   layer.type === 'fill' && layer.has('paint', 'fill-outline-color') ? unitsPerPixel : 0
 
 /** One feature of a shape layer, about to be drawn. */
-interface FeatureDraw {
+interface ShapeDraw {
   tile: ShapeTile
   layer: CompiledStyleLayer
   accepted: AcceptedFeature
   evaluation: StyleEvaluation
+  /** The feature's geometry, moved by the layer's translate. */
+  geometry: ShapeGeometry
 }
 
-interface ShapeDraw extends FeatureDraw {
-  /** The feature's geometry, moved by the layer's translate. */
-  geometry: Point[][]
+const fillPolygons = (shapes: ShapeBuilder, geometry: ShapeGeometry): void => {
+  if (isFlat(geometry)) shapes.addFlatPolygons(geometry)
+  else shapes.addPolygons(classifyRings(geometry as never, MAXIMUM_POLYGON_RINGS) as unknown as Point[][][])
+}
+
+const strokeLines = (shapes: ShapeBuilder, geometry: ShapeGeometry, style: LineStyle): void => {
+  if (isFlat(geometry)) shapes.addFlatLines(geometry, style)
+  else for (const line of geometry) shapes.addLine(line, style)
 }
 
 /** A line's widths in map pixels and its opacity at a feature-state, hairline fade included. */
@@ -92,12 +99,14 @@ export class ShapeLayers {
   /** Each shape layer's translate at the zoom last asked (layers are replaced, never mutated, when the style changes). */
   protected readonly translateByLayer = new WeakMap<CompiledStyleLayer, { zoom: number; pixels: [number, number] }>()
 
+  protected readonly ringMover = new RingMover()
+
   constructor(style: StyleState) {
     this.style = style
   }
 
   /** Adds a feature a shape layer accepted to the tile's shapes. */
-  add(tile: ShapeTile, layer: CompiledStyleLayer, accepted: AcceptedFeature, geometry: Point[][]): void {
+  add(tile: ShapeTile, layer: CompiledStyleLayer, accepted: AcceptedFeature, geometry: ShapeGeometry): void {
     const { zoom, unitsPerPixel } = tile
     const evaluation: StyleEvaluation = { zoom, feature: accepted.feature, featureState: accepted.state }
 
@@ -160,7 +169,7 @@ export class ShapeLayers {
    * Sets the colour of the vertices about to be added; false when there is nothing to draw. A feature whose colour
    * depends on its state gets a slot, and is drawn even while transparent (a hover highlight, for example).
    */
-  protected claimColor(draw: FeatureDraw, role: string, evaluate: (state: FeatureState) => Rgba): boolean {
+  protected claimColor(draw: ShapeDraw, role: string, evaluate: (state: FeatureState) => Rgba): boolean {
     const { tile, layer } = draw
     const { key, state } = draw.accepted
     const color = evaluate(state)
@@ -193,42 +202,20 @@ export class ShapeLayers {
     if (draw.accepted.feature.type !== 3) return
 
     const prefix = layer.type
-    const polygons = classifyRings(geometry as never, MAXIMUM_POLYGON_RINGS) as unknown as Point[][][]
     const pattern = patternName(layer, `${prefix}-pattern`, evaluation)
 
     if (pattern !== null) {
-      this.addPatternFill(draw, pattern, at => layer.evaluate<number>('paint', `${prefix}-opacity`, at), polygons)
+      this.addPatternFill(draw, pattern, at => layer.evaluate<number>('paint', `${prefix}-opacity`, at))
 
       return
     }
 
-    if (this.claimFillColor(draw)) shapes.addPolygons(polygons)
+    if (this.claimFillColor(draw)) fillPolygons(shapes, geometry)
 
-    if (this.claimOutlineColor(draw)) for (const ring of geometry) shapes.addLine(ring, { width: unitsPerPixel, join: 'miter' })
+    if (this.claimOutlineColor(draw)) strokeLines(shapes, geometry, { width: unitsPerPixel, join: 'miter' })
   }
 
-  /** Whether `addFlatFill` draws this layer: a fill without a pattern, where the data puts it. */
-  drawsFlatFill(layer: CompiledStyleLayer, zoom: number): boolean {
-    if (layer.type !== 'fill' || layer.has('paint', 'fill-pattern')) return false
-
-    const [rightPixels, downPixels] = this.shapeTranslate(layer, zoom)
-
-    return rightPixels === 0 && downPixels === 0
-  }
-
-  /** `add` for a feature that gives its rings as flat numbers, in a layer `drawsFlatFill` accepts. */
-  addFlatFill(tile: ShapeTile, layer: CompiledStyleLayer, accepted: AcceptedFeature, rings: FlatRings): void {
-    tile.shapes.setGroup(layer.group)
-    if (accepted.feature.type !== 3) return
-
-    const draw: FeatureDraw = { tile, layer, accepted, evaluation: { zoom: tile.zoom, feature: accepted.feature, featureState: accepted.state } }
-
-    if (this.claimFillColor(draw)) tile.shapes.addFlatPolygons(rings)
-
-    if (this.claimOutlineColor(draw)) tile.shapes.addFlatLines(rings, { width: tile.unitsPerPixel, join: 'miter' })
-  }
-
-  protected claimFillColor(draw: FeatureDraw): boolean {
+  protected claimFillColor(draw: ShapeDraw): boolean {
     const { layer, tile } = draw
     const { feature } = draw.accepted
     const prefix = layer.type
@@ -238,7 +225,7 @@ export class ShapeLayers {
   }
 
   /** False without an outline to draw, too. */
-  protected claimOutlineColor(draw: FeatureDraw): boolean {
+  protected claimOutlineColor(draw: ShapeDraw): boolean {
     const { layer, tile, evaluation } = draw
     const { feature } = draw.accepted
 
@@ -253,7 +240,7 @@ export class ShapeLayers {
    * A patterned fill has no outline and no colour (MapLibre); a missing image draws nothing. Its opacity is baked,
    * so a state-dependent opacity processes the tile again.
    */
-  protected addPatternFill(draw: ShapeDraw, pattern: string, opacity: (at: StyleEvaluation) => number, polygons: Point[][][]): void {
+  protected addPatternFill(draw: ShapeDraw, pattern: string, opacity: (at: StyleEvaluation) => number): void {
     const { tile, layer } = draw
     const { shapes, unitsPerPixel } = tile
 
@@ -271,7 +258,7 @@ export class ShapeLayers {
     mapping.originX -= rightPixels * unitsPerPixel * mapping.imagePixelsPerUnit
     mapping.originY -= downPixels * unitsPerPixel * mapping.imagePixelsPerUnit
     shapes.setPattern(rectangle, mapping)
-    shapes.addPolygons(polygons)
+    fillPolygons(shapes, draw.geometry)
     shapes.setPattern(null)
   }
 
@@ -322,7 +309,7 @@ export class ShapeLayers {
     shapes.setColor([0, 0, 0, 0])
     const { offset, cap, join, miterLimit } = lineGeometryOptions(layer, evaluation, unitsPerPixel)
 
-    for (const line of geometry) {
+    for (const line of pointsOf(geometry)) {
       shapes.addLine(line, {
         width: stroke.widthPixels * unitsPerPixel,
         gapWidth: stroke.gapPixels * unitsPerPixel,
@@ -371,19 +358,16 @@ export class ShapeLayers {
     shapes.setPattern(rectangle)
     const { offset, cap, join, miterLimit } = lineGeometryOptions(layer, evaluation, unitsPerPixel)
 
-    for (const line of geometry) {
-      shapes.addLine(line, {
-        width,
-        gapWidth: stroke.gapPixels * unitsPerPixel,
-        offset,
-        cap,
-        join,
-        miterLimit,
-        blurWidth: stroke.blurWidth,
-        ...(dashLengths !== undefined ? { dashes: dashLengths } : {}),
-      })
-    }
-
+    strokeLines(shapes, geometry, {
+      width,
+      gapWidth: stroke.gapPixels * unitsPerPixel,
+      offset,
+      cap,
+      join,
+      miterLimit,
+      blurWidth: stroke.blurWidth,
+      ...(dashLengths !== undefined ? { dashes: dashLengths } : {}),
+    })
     shapes.setPattern(null)
   }
 
@@ -412,7 +396,7 @@ export class ShapeLayers {
     const outerRadius = radius + strokeWidth
     const fillBlur = radius > 0 ? (blur * outerRadius) / radius : 0
 
-    for (const ring of geometry) {
+    for (const ring of pointsOf(geometry)) {
       for (const point of ring) {
         if (strokeWidth > 0 && this.claimColor(draw, 'stroke', stroke)) shapes.addCircle(point, outerRadius, blur)
 
@@ -433,16 +417,18 @@ export class ShapeLayers {
 
   /**
    * The geometry moved by the layer's `fill-translate`, `line-translate` or `circle-translate` (pixels right and down),
-   * or the same array without one. Draped layers turn with the map, so a `viewport` anchor is drawn as `map`, with a
+   * or the same geometry without one; flat rings are valid until the next call. Draped layers turn with the map, so a `viewport` anchor is drawn as `map`, with a
    * warning once per layer.
    */
-  protected translateGeometry(layer: CompiledStyleLayer, geometry: Point[][], zoom: number, unitsPerPixel: number): Point[][] {
+  protected translateGeometry(layer: CompiledStyleLayer, geometry: ShapeGeometry, zoom: number, unitsPerPixel: number): ShapeGeometry {
     const [rightPixels, downPixels] = this.shapeTranslate(layer, zoom)
 
     if (rightPixels === 0 && downPixels === 0) return geometry
 
     const right = rightPixels * unitsPerPixel
     const down = downPixels * unitsPerPixel
+
+    if (isFlat(geometry)) return this.ringMover.move(geometry, right, down)
 
     return geometry.map(ring => ring.map(point => ({ x: point.x + right, y: point.y + down })))
   }

@@ -14,8 +14,47 @@ export interface FlatRings {
   end: number
 }
 
+/** A feature's shape: rings of points, or the same as flat numbers. */
+export type ShapeGeometry = Point[][] | FlatRings
+
+export const isFlat = (geometry: ShapeGeometry): geometry is FlatRings => !Array.isArray(geometry)
+
 /** Where a ring's values start in `coordinates`. @hot */
 export const ringStart = (ringEnds: Uint32Array, ring: number): number => (ring === 0 ? 0 : ringEnds[ring - 1]!)
+
+/** What `RingMover` holds between shapes, at most: 1 MiB. */
+const MOST_VALUES_KEPT = 131_072
+
+/** Moved rings, in arrays reused by the next call: the answer is valid until then. */
+export class RingMover {
+  protected readonly moved: FlatRings & { coordinates: Float64Array } = { coordinates: new Float64Array(256), ringEnds: new Uint32Array(16), first: 0, end: 0 }
+
+  /** @hot */
+  move({ coordinates, ringEnds, first, end }: FlatRings, right: number, down: number): FlatRings {
+    const { moved } = this
+    const start = ringStart(ringEnds, first)
+    const length = end === first ? 0 : ringEnds[end - 1]! - start
+
+    if (moved.coordinates.length < length) moved.coordinates = new Float64Array(length * 2)
+    // One huge shape does not hold its memory past the next one
+    else if (moved.coordinates.length > MOST_VALUES_KEPT && length * 2 <= MOST_VALUES_KEPT) moved.coordinates = new Float64Array(MOST_VALUES_KEPT)
+
+    if (moved.ringEnds.length < end - first) moved.ringEnds = new Uint32Array((end - first) * 2)
+
+    const target = moved.coordinates
+
+    for (let at = 0; at < length; at += 2) {
+      target[at] = coordinates[start + at]! + right
+      target[at + 1] = coordinates[start + at + 1]! + down
+    }
+
+    for (let ring = first; ring < end; ring++) moved.ringEnds[ring - first] = ringEnds[ring]! - start
+
+    moved.end = end - first
+
+    return moved
+  }
+}
 
 /** A ring as points. */
 export const ringPoints = ({ coordinates, ringEnds }: FlatRings, ring: number): Point[] => {
@@ -25,6 +64,17 @@ export const ringPoints = ({ coordinates, ringEnds }: FlatRings, ring: number): 
   for (let i = 0; i < points.length; i++) points[i] = { x: coordinates[start + i * 2]!, y: coordinates[start + i * 2 + 1]! }
 
   return points
+}
+
+/** The rings as points, whichever way the shape is held. */
+export const pointsOf = (geometry: ShapeGeometry): Point[][] => {
+  if (!isFlat(geometry)) return geometry
+
+  const rings = new Array<Point[]>(geometry.end - geometry.first)
+
+  for (let index = 0; index < rings.length; index++) rings[index] = ringPoints(geometry, geometry.first + index)
+
+  return rings
 }
 
 /**
