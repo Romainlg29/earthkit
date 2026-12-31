@@ -23,6 +23,7 @@ sources:
   - 'Romainlg29/earthkit:packages/scatter/src/gpuCulling.ts'
   - 'Romainlg29/earthkit:packages/scatter/src/cullingKernels.ts'
   - 'Romainlg29/earthkit:packages/scatter/src/cullingPool.ts'
+  - 'Romainlg29/earthkit:packages/scatter/src/packedAxes.ts'
   - 'Romainlg29/earthkit:packages/scatter/src/scatterLevels.ts'
   - 'Romainlg29/earthkit:packages/scatter/src/scatterMaterials.ts'
   - 'Romainlg29/earthkit:packages/scatter/src/scatterMeshes.ts'
@@ -208,6 +209,9 @@ turn it off when another view (a reflection, a shadow map of your own) must see 
 ```tsx
 <Scatter name="trees" geometry={tree} gpuCulling={false} />
 ```
+
+With an impostor and contact shadows, a placed object takes about 100 bytes on the page and 220 on the GPU with GPU
+culling, about 145 and 130 without.
 
 Changing it places every tile again. Nothing else changes: materials, `scatterAttribute`, `objectsWithin` and the tile
 events read the same objects.

@@ -28,9 +28,14 @@ export interface CullingLayout {
   readonly switches: readonly Node<'float'>[]
 }
 
-/** A tile's objects of one variant, as given to the pool. */
+/** Values per object of its axes in the pool's sources: its matrix's first three columns (its origin is in its instance). */
+export const AXES_STRIDE = 9
+
+/** A tile's objects of one variant, as given to the pool, which copies them: they may be views into larger arrays. */
 export interface CullingSource {
+  /** Per object, its origin and its rank (4). */
   readonly instances: Float32Array
+  /** Per object, its matrix (16). */
   readonly matrices: Float32Array
   /** The app's numbers, `attributeNames.length` per object (empty without any). */
   readonly attributes: Float32Array
@@ -41,9 +46,7 @@ export interface CullingSource {
 /** The attribute names the destination buffers are bound under (the materials read these). */
 export interface CullingAttributeNames {
   readonly instance: string
-  readonly up: string
-  readonly forward: string
-  readonly right: string
+  readonly axes: string
   readonly ground: string
   readonly groundOffset: string
 }

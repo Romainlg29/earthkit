@@ -1,5 +1,5 @@
 import { BackgroundCompilationGroup, compileInBackground } from '@earthkit/globe/rendering'
-import { BufferAttribute, BufferGeometry, InstancedBufferAttribute, type Material } from 'three'
+import { BufferAttribute, BufferGeometry, type Material } from 'three'
 import { uniform } from 'three/tsl'
 import type { Node, NodeMaterial } from 'three/webgpu'
 
@@ -18,50 +18,6 @@ import {
 import type { ScatterLevel, ScatterLevelOfDetail } from './scatterTypes.js'
 
 // A scatter's levels of detail per variant, built once from its options, and what its meshes and culling read of them.
-
-/**
- * Internal: per object, from its instance matrix: its +y axis (unit) with its scale, and its +z and +x axes (unit).
- * @internal
- */
-export const objectAxes = (matrices: Float32Array): { up: InstancedBufferAttribute; forward: InstancedBufferAttribute; right: InstancedBufferAttribute } => {
-  const count = matrices.length / 16
-  const up = new Float32Array(count * 4)
-  const forward = new Float32Array(count * 3)
-  const right = new Float32Array(count * 3)
-
-  for (let index = 0; index < count; index++) {
-    const start = index * 16
-    const xx = matrices[start]!,
-      xy = matrices[start + 1]!,
-      xz = matrices[start + 2]!
-    const xLength = Math.hypot(xx, xy, xz)
-    const xInverse = xLength > 0 ? 1 / xLength : 0
-
-    right[index * 3] = xx * xInverse
-    right[index * 3 + 1] = xy * xInverse
-    right[index * 3 + 2] = xz * xInverse
-    const yx = matrices[start + 4]!,
-      yy = matrices[start + 5]!,
-      yz = matrices[start + 6]!
-    const zx = matrices[start + 8]!,
-      zy = matrices[start + 9]!,
-      zz = matrices[start + 10]!
-    const scale = Math.hypot(yx, yy, yz)
-    const zLength = Math.hypot(zx, zy, zz)
-    const inverse = scale > 0 ? 1 / scale : 0
-    const zInverse = zLength > 0 ? 1 / zLength : 0
-
-    up[index * 4] = yx * inverse
-    up[index * 4 + 1] = yy * inverse
-    up[index * 4 + 2] = yz * inverse
-    up[index * 4 + 3] = scale
-    forward[index * 3] = zx * zInverse
-    forward[index * 3 + 1] = zy * zInverse
-    forward[index * 3 + 2] = zz * zInverse
-  }
-
-  return { up: new InstancedBufferAttribute(up, 4), forward: new InstancedBufferAttribute(forward, 3), right: new InstancedBufferAttribute(right, 3) }
-}
 
 /**
  * What a variant's culling pool holds for these levels and the app's attributes.

@@ -1,16 +1,12 @@
 import { BufferGeometry, InstancedBufferAttribute, InstancedMesh } from 'three'
 
 import { scatterAttributeName } from './attributeName.js'
+import { AXES_STRIDE } from './cullingShared.js'
+import type { CullingHandle, CullingPool } from './gpuCulling.js'
 import type { PlacementResult } from './placementTask.js'
-import { cullingLayout, objectAxes, poolGeometry } from './scatterLevels.js'
-import {
-  GROUND_ATTRIBUTE,
-  GROUND_OFFSET_ATTRIBUTE,
-  IMPOSTOR_FORWARD_ATTRIBUTE,
-  IMPOSTOR_RIGHT_ATTRIBUTE,
-  IMPOSTOR_UP_ATTRIBUTE,
-  INSTANCE_ATTRIBUTE,
-} from './scatterMaterials.js'
+import { packObjectAxes } from './packedAxes.js'
+import { cullingLayout, poolGeometry } from './scatterLevels.js'
+import { GROUND_ATTRIBUTE, GROUND_OFFSET_ATTRIBUTE, IMPOSTOR_AXES_ATTRIBUTE, INSTANCE_ATTRIBUTE } from './scatterMaterials.js'
 import { ScatterPlacing } from './scatterPlacing.js'
 import { groupInverse } from './scatterSurface.js'
 import type { ScatterLevel, ScatterTileEvent, TileScatter, VariantMesh } from './scatterTypes.js'
@@ -36,7 +32,6 @@ interface VariantBuild {
   variant: number
   slicing: VariantSlicing
   attributeNames: string[]
-  attributeValues: Float32Array
   levels: readonly ScatterLevel[]
   levelCount: number
   variantMesh: VariantMesh
@@ -45,9 +40,30 @@ interface VariantBuild {
   matrices: InstancedBufferAttribute | null
 }
 
-/** A variant's values, `size` each, out of the worker's array for the whole tile. */
+/** A variant's values, `size` each, out of the worker's array for the whole tile: a view, for what is copied next. */
+const view = (array: Float32Array, size: number, { start, count }: VariantSlicing): Float32Array => array.subarray(start * size, (start + count) * size)
+
+/** The same as arrays of its own, for what is kept or uploaded (a view would keep, and upload, the whole tile's). */
 const part = <Values extends Float32Array>(array: Values, size: number, { whole, start, count }: VariantSlicing): Values =>
   whole ? array : (array.slice(start * size, (start + count) * size) as Values)
+
+/**
+ * Points a variant's meshes at its pool's new buffers. Outside the method that builds them: it lives as long as the tile,
+ * and a closure there would keep the worker's arrays with it.
+ */
+const rebindTo =
+  (pool: CullingPool, variantMesh: VariantMesh) =>
+  (handle: CullingHandle): void => {
+    variantMesh.instances = pool.instancesOf(handle)
+    variantMesh.axes = pool.axesOf(handle)
+    for (const [levelIndex, { mesh, level }] of variantMesh.levels.entries()) {
+      // Its render objects dropped first: a pipeline that bound the old matrices at build time (three's
+      // per-object instancing, with many attributes) would keep drawing from them. They rebuild from the cache.
+      mesh.dispatchEvent({ type: 'dispose' })
+      mesh.geometry = poolGeometry(pool, handle, level, levelIndex)
+      mesh.instanceMatrix = pool.matrices
+    }
+  }
 
 /**
  * Internal: a scatter's placed tiles: the instanced meshes made from each tile's objects (drawing from the GPU culling's
@@ -93,14 +109,8 @@ export abstract class ScatterMeshes extends ScatterPlacing {
   /** The arrays and names one variant of a placed tile is built from. */
   protected variantBuild(result: PlacementResult, state: TileScatter, attributeNames: string[], range: VariantRange): VariantBuild {
     const { variant, start, count } = range
-    // Its own copies when the tile holds several variants (a view into the shared buffers would upload all of them).
     const whole = count === result.ranks.length
     const slicing: VariantSlicing = { whole, start, count }
-    const instanceValues = part(result.instances, 4, slicing)
-    const matrixValues = part(result.matrices, 16, slicing)
-    const attributeValues = new Float32Array(count * attributeNames.length)
-
-    for (let at = 0; at < count * attributeNames.length; at++) attributeValues[at] = result.attributes[start * attributeNames.length + at]!
 
     // Contact shadows only while on, so that off they cost no mesh at all.
     const levels = this.settingsValue.contactShadowOpacity > 0 ? [...this.levels[variant]!, this.shadowLevels[variant]!] : this.levels[variant]!
@@ -111,15 +121,15 @@ export abstract class ScatterMeshes extends ScatterPlacing {
       variant,
       slicing,
       attributeNames,
-      attributeValues,
       levels,
       levelCount: this.levels[variant]!.length,
       variantMesh: {
         levels: [],
         lifts: part(result.lifts, 3, slicing),
         ranks: part(result.ranks, 1, slicing),
-        instances: instanceValues,
-        matrices: matrixValues,
+        instances: view(result.instances, 4, slicing),
+        axes: view(result.matrices, 16, slicing),
+        axesStride: 16,
         culling: null,
       },
       variantName: this.geometries.length === 1 ? `${this.name} tile` : `${this.name} tile, variant ${variant}`,
@@ -136,23 +146,19 @@ export abstract class ScatterMeshes extends ScatterPlacing {
       slicing.count,
       {
         instances: variantMesh.instances,
-        matrices: variantMesh.matrices,
-        attributes: build.attributeValues,
-        grounds: shadow ? part(result.grounds, 4, slicing) : null,
-        groundOffsets: shadow ? part(result.groundOffsets, 4, slicing) : null,
+        matrices: variantMesh.axes,
+        attributes: view(result.attributes, build.attributeNames.length, slicing),
+        grounds: shadow ? view(result.grounds, 4, slicing) : null,
+        groundOffsets: shadow ? view(result.groundOffsets, 4, slicing) : null,
       },
-      () => {
-        for (const [levelIndex, { mesh, level }] of variantMesh.levels.entries()) {
-          // Its render objects dropped first: a pipeline that bound the old matrices at build time (three's
-          // per-object instancing, with many attributes) would keep drawing from them. They rebuild from the cache.
-          mesh.dispatchEvent({ type: 'dispose' })
-          mesh.geometry = poolGeometry(pool, handle, level, levelIndex)
-          mesh.instanceMatrix = pool.matrices
-        }
-      },
+      rebindTo(pool, variantMesh),
     )
 
     variantMesh.culling = handle
+    // From here on the pool's copy is the only one: the worker's arrays go.
+    variantMesh.instances = pool.instancesOf(handle)
+    variantMesh.axes = pool.axesOf(handle)
+    variantMesh.axesStride = AXES_STRIDE
     build.matrices = pool.matrices
     levels.forEach((level, levelIndex) => this.createMesh(build, level, levelIndex, poolGeometry(pool, handle, level, levelIndex)))
     this.culling!.version++
@@ -160,11 +166,15 @@ export abstract class ScatterMeshes extends ScatterPlacing {
 
   /** Builds a variant's meshes on its own per-object attributes, shared by every level of detail's mesh (uploaded once). */
   protected buildPlainVariant(build: VariantBuild): void {
-    const { attributeNames, attributeValues, levels, variantMesh } = build
-    const count = build.slicing.count
+    const { result, slicing, attributeNames, levels, variantMesh } = build
+    const count = slicing.count
+    const attributeValues = view(result.attributes, attributeNames.length, slicing)
+
+    variantMesh.instances = part(result.instances, 4, slicing)
+    variantMesh.axes = part(result.matrices, 16, slicing)
     const instances = new InstancedBufferAttribute(variantMesh.instances, 4)
 
-    build.matrices = new InstancedBufferAttribute(variantMesh.matrices, 16)
+    build.matrices = new InstancedBufferAttribute(variantMesh.axes, 16)
     const appAttributes = attributeNames.map((attributeName, index) => {
       const values = new Float32Array(count)
 
@@ -173,7 +183,7 @@ export abstract class ScatterMeshes extends ScatterPlacing {
       return [scatterAttributeName(attributeName), new InstancedBufferAttribute(values, 1)] as const
     })
     // An impostor faces the camera in the object's own frame: its axes per object, from the matrices.
-    const impostorAttributes = levels.some(level => level.impostor !== null) ? objectAxes(variantMesh.matrices) : null
+    const impostorAxes = levels.some(level => level.impostor !== null) ? new InstancedBufferAttribute(packObjectAxes(variantMesh.axes), 4) : null
 
     levels.forEach((level, levelIndex) => {
       // A geometry per tile, sharing the object's attributes, for the tile's own per-instance attributes.
@@ -186,15 +196,11 @@ export abstract class ScatterMeshes extends ScatterPlacing {
       for (const [attributeName, value] of appAttributes) geometry.setAttribute(attributeName, value)
 
       if (level.contactShadow === true) {
-        geometry.setAttribute(GROUND_ATTRIBUTE, new InstancedBufferAttribute(part(build.result.grounds, 4, build.slicing), 4))
-        geometry.setAttribute(GROUND_OFFSET_ATTRIBUTE, new InstancedBufferAttribute(part(build.result.groundOffsets, 4, build.slicing), 4))
+        geometry.setAttribute(GROUND_ATTRIBUTE, new InstancedBufferAttribute(part(result.grounds, 4, slicing), 4))
+        geometry.setAttribute(GROUND_OFFSET_ATTRIBUTE, new InstancedBufferAttribute(part(result.groundOffsets, 4, slicing), 4))
       }
 
-      if (level.impostor !== null && impostorAttributes !== null) {
-        geometry.setAttribute(IMPOSTOR_UP_ATTRIBUTE, impostorAttributes.up)
-        geometry.setAttribute(IMPOSTOR_FORWARD_ATTRIBUTE, impostorAttributes.forward)
-        geometry.setAttribute(IMPOSTOR_RIGHT_ATTRIBUTE, impostorAttributes.right)
-      }
+      if (level.impostor !== null && impostorAxes !== null) geometry.setAttribute(IMPOSTOR_AXES_ATTRIBUTE, impostorAxes)
 
       this.createMesh(build, level, levelIndex, geometry)
     })
@@ -245,18 +251,19 @@ export abstract class ScatterMeshes extends ScatterPlacing {
     const change = exaggeration - state.exaggeration
 
     state.exaggeration = exaggeration
-    for (const { levels, lifts, instances, matrices, culling } of state.meshes) {
+    for (const { levels, lifts, instances, axes, culling } of state.meshes) {
       for (let index = 0; index < lifts.length / 3; index++) {
         for (let axis = 0; axis < 3; axis++) {
           const offset = lifts[index * 3 + axis]! * change
 
-          matrices[index * 16 + 12 + axis]! += offset
           instances[index * 4 + axis]! += offset
+          // Culled, an object's origin is in its instance alone.
+          if (culling === null) axes[index * 16 + 12 + axis]! += offset
         }
       }
 
       if (culling !== null) {
-        culling.pool.update(culling)
+        culling.pool.updateInstances(culling)
         this.culling!.version++
         continue
       }

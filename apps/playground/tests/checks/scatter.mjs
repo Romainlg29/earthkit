@@ -118,18 +118,17 @@ const placeConiferPoints = (page, frame) =>
     target.updateWorldMatrix(true, false)
     const toTarget = target.matrixWorld.clone().invert()
 
-    // Each tile's conifers as placed (its first mesh, and the matrices it keeps: with GPU culling the mesh's own are
-    // packed on the GPU).
+    // Each tile's conifers as placed: the origins it keeps on the page, in its mesh's frame.
     for (const state of window.scatters.conifers.tiles.values()) {
-      for (const { levels, matrices } of state.meshes ?? []) {
+      for (const { levels, instances } of state.meshes ?? []) {
         const object = levels[0].mesh
 
         object.updateWorldMatrix(true, false)
         drawn += levels.some(({ mesh }) => mesh.visible && !mesh.name.endsWith('contact shadow')) ? object.count : 0
 
-        for (let index = 0; index < matrices.length / 16; index++) {
+        for (let index = 0; index < instances.length / 4; index++) {
           matrix
-            .fromArray(matrices, index * 16)
+            .makeTranslation(instances[index * 4], instances[index * 4 + 1], instances[index * 4 + 2])
             .premultiply(object.matrixWorld)
             .premultiply(toTarget)
           points.push([matrix.elements[12], matrix.elements[13], matrix.elements[14]])
