@@ -4,8 +4,8 @@ export interface CoordinateSystem {
   name: string
   /** `EPSG:2154`, say, when the file gives a code. */
   code: string | null
-  /** The file's definition (WKT), to pass to proj4. Null when it has none. */
-  definition: string | null
+  /** The file's definition, WKT or PROJJSON, to pass to proj4. Null when it has none. */
+  definition: string | object | null
 }
 
 /** What turns a file's x and y into longitude and latitude: a proj4 converter is one. */
@@ -16,6 +16,18 @@ export interface FeatureProjection {
 /** Longitude and latitude in degrees, Web Mercator meters, or anything else.
  * @internal */
 export type SystemKind = 'degrees' | 'mercator' | 'foreign'
+
+/** The parts of a PROJJSON definition that say what it is.
+ * @internal */
+export interface ProjJson {
+  type?: string
+  name?: string
+  id?: { authority: string; code: number | string }
+  ids?: { authority: string; code: number | string }[]
+  datum?: { name?: string; prime_meridian?: { longitude?: number } }
+  datum_ensemble?: { name?: string }
+  coordinate_system?: { axis?: { unit?: unknown; direction?: string }[] }
+}
 
 /** WGS 84, as Esri and OGC name it once `D_` and underscores are gone. */
 const WGS84 = /^(?:WGS ?(?:19)?84|World Geodetic System 1984)/i
@@ -49,6 +61,31 @@ const isWebMercator = (definition: string): boolean => {
   if (Array.from(parameters).some(([, name, value]) => Number(value) !== (name!.toLowerCase() === 'scale_factor' ? 1 : 0))) return false
 
   return /UNIT\[\s*"met(?:er|re)"/i.test(wkt) && WGS84.test(datumOf(wkt))
+}
+
+// A geographic system from Greenwich, in degrees, on a datum near WGS 84
+const isGeographicProjJson = ({ type, datum, datum_ensemble: ensemble, coordinate_system: axes }: ProjJson): boolean => {
+  const name = (datum ?? ensemble)?.name ?? ''
+  // A meridian is written only when it is not Greenwich
+  const meridian = datum?.prime_meridian?.longitude ?? 0
+  const inDegrees = (axes?.axis ?? []).every(axis => axis.unit === undefined || axis.unit === 'degree' || axis.direction === 'up')
+
+  return type?.startsWith('Geographic') === true && meridian === 0 && inDegrees && NEAR_WGS84.test(name.replaceAll('_', ' '))
+}
+
+const kindOfProjJson = (crs: ProjJson, code: string | null): SystemKind => {
+  if (isGeographicProjJson(crs) || code === 'OGC:CRS84' || code === 'OGC:CRS83') return 'degrees'
+
+  return code === 'EPSG:3857' ? 'mercator' : 'foreign'
+}
+
+/** The system of a PROJJSON definition, as GeoParquet files hold. Positions come longitude or easting first.
+ * @internal */
+export const systemOfProjJson = (crs: ProjJson): CoordinateSystem & { kind: SystemKind } => {
+  const id = crs.id ?? crs.ids?.[0]
+  const code = id === undefined ? null : `${id.authority}:${id.code}`
+
+  return { name: crs.name ?? '', code, definition: crs, kind: kindOfProjJson(crs, code) }
 }
 
 /** The system of a WKT definition, as `.prj` files hold.

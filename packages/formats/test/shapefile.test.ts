@@ -7,6 +7,7 @@ import { readShapefileTable } from '../src/shapefile-table.js'
 import { readShapefile } from '../src/shapefile.js'
 import { parseShapefile, type ShapefileOptions } from '../src/shp/parseShapefile.js'
 import { polygonsOf } from '../src/shp/rings.js'
+import { fakeWorker } from './workerStandIn.js'
 
 // Written by GDAL 3.9
 const bytesOf = async (name: string) => new Uint8Array(await readFile(new URL(`fixtures/shapefile/${name}`, import.meta.url)))
@@ -15,19 +16,6 @@ const read = async (name: string, options: Parameters<typeof readShapefile>[1] =
 const points = (extensions: string[]): Promise<File[]> => Promise.all(extensions.map(extension => fixture(`points.${extension}`)))
 const coordinatesOf = (geometry: unknown): number[] => (geometry as { coordinates: number[] }).coordinates
 
-// A worker in this thread, with what it sends copied as a real one would
-const fakeWorker =
-  <Request>(start: (post: (reply: unknown) => void) => (message: Request) => void) =>
-  (): Worker => {
-    const worker = {
-      onmessage: null as ((event: { data: unknown }) => void) | null,
-      postMessage: (message: Request) => queueMicrotask(() => receive(structuredClone(message))),
-      terminate: () => null,
-    }
-    const receive = start(reply => queueMicrotask(() => worker.onmessage?.({ data: structuredClone(reply) })))
-
-    return worker as unknown as Worker
-  }
 const shift = { inverse: ([x, y]: [number, number]) => [(x - 652000) / 100000 + 3, (y - 6862000) / 100000 + 48] }
 
 it('reads polygons with holes, two outer rings and attributes of each kind', async () => {
@@ -120,7 +108,7 @@ it('converts Web Mercator and nearby datums without a projection, and asks for o
 
 it('uses the projection the app gives, and leaves out what it cannot place', async () => {
   const systems: string[] = []
-  const { data } = await read('lambert.zip', { projection: system => (systems.push(system.definition!.slice(0, 6)), shift) })
+  const { data } = await read('lambert.zip', { projection: system => (systems.push((system.definition as string).slice(0, 6)), shift) })
 
   expect(coordinatesOf(data.features[0]!.geometry)).toEqual([3, 48])
   expect(systems).toEqual(['PROJCS'])

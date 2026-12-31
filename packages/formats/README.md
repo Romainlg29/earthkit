@@ -6,7 +6,7 @@
 
 [Docs](https://romainlg29.github.io/earthkit/docs/formats/) · [Playground](https://romainlg29.github.io/earthkit/playground/?example=geojson-files)
 
-Read and write GeoJSON, newline-delimited GeoJSON, CSV, TSV, GPX, KML, KMZ, FlatGeobuf and Shapefile in the browser. Files stay on the device. Import by format.
+Read and write GeoJSON, newline-delimited GeoJSON, CSV, TSV, GPX, KML, KMZ, FlatGeobuf, Shapefile and GeoParquet in the browser. Files stay on the device. Import by format.
 
 ```sh
 pnpm add -E @earthkit/formats
@@ -33,7 +33,7 @@ import { GeoJsonSource } from '@earthkit/globe/vector'
 export const toSource = async (file: File) => new GeoJsonSource({ id: 'survey', data: (await readGeoJsonTable(file)).data })
 ```
 
-CSV and TSV work the same way, with `readCsv`, `writeCsv` and `readCsvTable` from `/csv` and `/csv-table`, and GPX with `readGpx`, `writeGpx` and `readGpxTable` from `/gpx` and `/gpx-table`, and KML or KMZ with `readKml`, `writeKml` and `readKmlTable` from `/kml` and `/kml-table`. FlatGeobuf is read-only: `readFlatGeobuf` and `readFlatGeobufTable` from `/flatgeobuf` and `/flatgeobuf-table`. Shapefiles are read-only too: `readShapefile` and `readShapefileTable` from `/shapefile` and `/shapefile-table`.
+CSV and TSV work the same way, with `readCsv`, `writeCsv` and `readCsvTable` from `/csv` and `/csv-table`, and GPX with `readGpx`, `writeGpx` and `readGpxTable` from `/gpx` and `/gpx-table`, and KML or KMZ with `readKml`, `writeKml` and `readKmlTable` from `/kml` and `/kml-table`. FlatGeobuf is read-only: `readFlatGeobuf` and `readFlatGeobufTable` from `/flatgeobuf` and `/flatgeobuf-table`. Shapefiles are read-only too: `readShapefile` and `readShapefileTable` from `/shapefile` and `/shapefile-table`, and GeoParquet with `readGeoParquet` and `readGeoParquetTable` from `/geoparquet` and `/geoparquet-table`.
 
 `@earthkit/formats/geojson` works without a map. The `-table` entries need `@earthkit/globe`.
 Coordinates are longitude first. `readGeoJson` leaves heights unchanged. A table keeps them to the
@@ -49,6 +49,7 @@ millimetre up to about 16 km: pass `precision: 'full'` for satellites.
 | [`read-write-kml`](skills/read-write-kml/SKILL.md) | Placemarks, folders, colours, descriptions, altitudes and KMZ |
 | [`read-flatgeobuf`](skills/read-flatgeobuf/SKILL.md) | Large binary files, column choice and coordinate systems |
 | [`read-shapefile`](skills/read-shapefile/SKILL.md) | Zipped shapefiles, map grids with proj4, encodings and columns |
+| [`read-geoparquet`](skills/read-geoparquet/SKILL.md) | Huge datasets, column and area selection, codecs and coordinate systems |
 
 ## License
 

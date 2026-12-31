@@ -1,9 +1,9 @@
-import type { Geometry, Position } from 'geojson'
+import type { Geometry } from 'geojson'
 
-import { systemOfWkt, type CoordinateSystem, type SystemKind } from '../crs/coordinateSystem.js'
-import type { Projects } from '../crs/project.js'
+import { systemOfWkt } from '../crs/coordinateSystem.js'
+import { notBuiltIn, type Projects } from '../crs/project.js'
+import { Reprojector } from '../crs/reproject.js'
 import { messageOf } from '../errors.js'
-import { positionOf } from '../features/position.js'
 import type { FeatureParser, FeatureSink } from '../features/sink.js'
 import type { GeoJsonFeature } from '../validate.js'
 import { BlobReader } from './blobReader.js'
@@ -31,125 +31,10 @@ export interface ShapefileOptions extends ShapefileSelection {
 
 const HEADER_BYTES = 100
 const FILE_CODE = 9994
-/** Positions converted at once. */
-const BATCH_POSITIONS = 4096
-const EARTH_RADIUS_METERS = 6_378_137
 /** More than a page can hold; a small zip of empty shapes can claim far more. */
 const MOST_FEATURES = 5_000_000
 
-interface Reading {
-  sink: FeatureSink
-  system: (CoordinateSystem & { kind: SystemKind }) | undefined
-  /** Whether the app's projection converts this file. */
-  projected: boolean
-  pending: GeoJsonFeature[]
-  positions: Position[]
-}
-
 const viewOf = (bytes: Uint8Array): DataView => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-
-const collect = (coordinates: unknown, positions: Position[]): void => {
-  const list = coordinates as unknown[]
-
-  if (typeof list[0] === 'number') positions.push(list as Position)
-  else for (const item of list) collect(item, positions)
-}
-
-const coordinatesOf = (geometry: Geometry): unknown => (geometry as { coordinates: unknown }).coordinates
-
-const toDegrees = (position: Position, x: number, y: number): void => {
-  const [longitude, latitude, height] = positionOf(x, y, position[2] ?? Number.NaN)
-
-  position[0] = longitude!
-  position[1] = latitude!
-  if (height === undefined) position.length = 2
-}
-
-const unproject = (position: Position): void => {
-  const x = (position[0]! / EARTH_RADIUS_METERS) * (180 / Math.PI)
-  const y = (2 * Math.atan(Math.exp(position[1]! / EARTH_RADIUS_METERS)) - Math.PI / 2) * (180 / Math.PI)
-
-  toDegrees(position, x, y)
-}
-
-/** Converts the gathered positions with the app's projection, and drops the geometries it could not place. */
-const project = async (reading: Reading): Promise<void> => {
-  const { positions, pending, sink, system } = reading
-
-  if (positions.length === 0) return
-
-  const xy = new Float64Array(2 * positions.length)
-
-  for (let index = 0; index < positions.length; index++) {
-    xy[2 * index] = positions[index]![0]!
-    xy[2 * index + 1] = positions[index]![1]!
-  }
-
-  const converted = await sink.project!(xy, system ?? { name: '', code: null, definition: null })
-  const lost = new Set<Position>()
-
-  for (let index = 0; index < positions.length; index++) {
-    const longitude = converted[2 * index]!
-    const latitude = converted[2 * index + 1]!
-
-    if (Number.isFinite(longitude) && Number.isFinite(latitude)) toDegrees(positions[index]!, longitude, latitude)
-    else lost.add(positions[index]!)
-  }
-
-  if (lost.size === 0) return
-
-  for (const feature of pending) {
-    if (feature.geometry === null) continue
-
-    const own: Position[] = []
-
-    collect(coordinatesOf(feature.geometry as Geometry), own)
-    if (own.some(position => lost.has(position))) {
-      feature.geometry = null
-      sink.warn('projection', count => `${count} ${count === 1 ? 'geometry' : 'geometries'} could not be projected.`)
-    }
-  }
-}
-
-const flush = async (reading: Reading): Promise<void> => {
-  await project(reading)
-  for (const feature of reading.pending) {
-    const wait = reading.sink.add(feature)
-
-    if (wait !== undefined) await wait
-  }
-
-  reading.pending = []
-  reading.positions = []
-}
-
-/** Longitude and latitude from what the file holds, without the app's projection. */
-const convert = (feature: GeoJsonFeature, { system, sink }: Reading): void => {
-  const positions: Position[] = []
-
-  collect(coordinatesOf(feature.geometry as Geometry), positions)
-  if (positions.some(([x, y]) => !Number.isFinite(x) || !Number.isFinite(y))) {
-    feature.geometry = null
-    sink.warn('nan', count => `${count} ${count === 1 ? 'geometry has' : 'geometries have'} coordinates that are not numbers.`)
-
-    return
-  }
-
-  for (const position of positions) {
-    if (system?.kind === 'mercator') unproject(position)
-    else toDegrees(position, position[0]!, position[1]!)
-  }
-}
-
-const append = async (reading: Reading, feature: GeoJsonFeature): Promise<void> => {
-  if (feature.geometry !== null) {
-    if (reading.projected) collect(coordinatesOf(feature.geometry as Geometry), reading.positions)
-    else convert(feature, reading)
-  }
-
-  reading.pending.push(feature)
-  if (!reading.projected || reading.positions.length >= BATCH_POSITIONS) await flush(reading)
-}
 
 /** Where each record starts and how long it says it is, from `.shx` or by walking the `.shp`. */
 class Records {
@@ -194,16 +79,12 @@ const boxFitsDegrees = (header: DataView): boolean =>
   Math.abs(header.getFloat64(44, true)) <= 90 &&
   Math.abs(header.getFloat64(60, true)) <= 90
 
-const readingOf = async (parts: ShapefileParts, header: DataView, { projects }: ShapefileOptions, sink: FeatureSink): Promise<Reading> => {
+const reprojectorOf = async (parts: ShapefileParts, header: DataView, { projects }: ShapefileOptions, sink: FeatureSink): Promise<Reprojector> => {
   const wkt = await textOf(parts.prj)
   const system = wkt === undefined || wkt === '' ? undefined : systemOfWkt(wkt)
   const projected = projects === 'every' || (projects === 'foreign' && (system === undefined ? !boxFitsDegrees(header) : system.kind === 'foreign'))
 
-  if (!projected && system?.kind === 'foreign') {
-    throw new Error(
-      `The coordinate system "${system.name}" is not built in. Pass projection, such as \`({ definition }) => proj4(definition)\`, or reproject the file with ogr2ogr -t_srs EPSG:4326.`,
-    )
-  }
+  if (!projected && system?.kind === 'foreign') throw notBuiltIn(system)
 
   if (!projected && system === undefined) {
     if (!boxFitsDegrees(header)) throw new Error('There is no .prj file and the coordinates are not degrees. Choose the .prj file too, or pass projection.')
@@ -211,7 +92,7 @@ const readingOf = async (parts: ShapefileParts, header: DataView, { projects }: 
     sink.warn('no-prj', () => 'There is no .prj file: the coordinates are read as longitude and latitude on WGS 84.')
   }
 
-  return { sink, system, projected, pending: [], positions: [] }
+  return new Reprojector(sink, { system, projected })
 }
 
 const readerOf = async (open: (() => Promise<Blob>) | undefined): Promise<BlobReader | undefined> =>
@@ -297,7 +178,7 @@ const readLayer = async (parts: ShapefileParts, options: ShapefileOptions, sink:
   const table = await readerOf(parts.dbf)
   const dbf = table === undefined ? undefined : await readDbfHeader(table, { encoding: options.encoding, cpg: await textOf(parts.cpg) }, sink)
   const attributes = { reader: table, dbf, wanted: checkColumns(dbf, options), idColumn: options.idColumn }
-  const reading = await readingOf(parts, header, options, sink)
+  const reprojector = await reprojectorOf(parts, header, options, sink)
   const declared = header.getUint32(24, false) * 2
   const records = new Records(shp, shx, declared >= HEADER_BYTES ? Math.min(declared, shp.size) : shp.size)
 
@@ -314,13 +195,13 @@ const readLayer = async (parts: ShapefileParts, options: ShapefileOptions, sink:
 
       const feature = await featureOf(content, index, attributes, sink)
 
-      if (feature !== undefined) await append(reading, feature)
+      if (feature !== undefined) await reprojector.append(feature)
     } catch (error) {
       throw new Error(`at record ${index + 1}: ${messageOf(error)}`, { cause: error })
     }
   }
 
-  await flush(reading)
+  await reprojector.flush()
 }
 
 /** @internal */

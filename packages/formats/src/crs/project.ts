@@ -14,6 +14,13 @@ export const projectsOf = (projection: ProjectionOption | undefined): Projects |
   return typeof projection === 'function' ? 'foreign' : 'every'
 }
 
+/** The error for a system that needs the app's projection.
+ * @internal */
+export const notBuiltIn = ({ name }: CoordinateSystem): Error =>
+  new Error(
+    `The coordinate system "${name}" is not built in. Pass projection, such as \`({ definition }) => proj4(definition)\`, or reproject the file with ogr2ogr -t_srs EPSG:4326.`,
+  )
+
 /** Converts x, y pairs in place.
  * @internal */
 export type Project = (xy: Float64Array<ArrayBuffer>, system: CoordinateSystem) => Promise<Float64Array<ArrayBuffer>>
@@ -21,7 +28,7 @@ export type Project = (xy: Float64Array<ArrayBuffer>, system: CoordinateSystem) 
 /** The page's side: a pair the converter cannot place becomes NaN.
  * @internal */
 export const createProject = (projection: ProjectionOption): Project => {
-  const converters = new Map<string | null, FeatureProjection>()
+  const converters = new Map<CoordinateSystem['definition'], FeatureProjection>()
 
   return (xy, system) => {
     let converter = typeof projection === 'function' ? converters.get(system.definition) : projection
