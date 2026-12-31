@@ -61,6 +61,8 @@ const PLUGIN_SUBPATHS: Record<string, Record<string, string>> = {
     'flatgeobuf-table': 'flatgeobuf-table.ts',
     shapefile: 'shapefile.ts',
     'shapefile-table': 'shapefile-table.ts',
+    geoparquet: 'geoparquet.ts',
+    'geoparquet-table': 'geoparquet-table.ts',
   },
   draw: { geometry: 'geometry/index.ts' },
   boats: { hull: 'hull/index.ts' },

@@ -66,6 +66,8 @@ export default defineConfig({
       { find: /^@earthkit\/formats\/flatgeobuf-table$/, replacement: formatsLibrary('flatgeobuf-table.ts') },
       { find: /^@earthkit\/formats\/shapefile$/, replacement: formatsLibrary('shapefile.ts') },
       { find: /^@earthkit\/formats\/shapefile-table$/, replacement: formatsLibrary('shapefile-table.ts') },
+      { find: /^@earthkit\/formats\/geoparquet$/, replacement: formatsLibrary('geoparquet.ts') },
+      { find: /^@earthkit\/formats\/geoparquet-table$/, replacement: formatsLibrary('geoparquet-table.ts') },
       { find: /^@earthkit\/geocoder$/, replacement: geocoderLibrary('index.ts') },
       { find: /^@earthkit\/measure\/react$/, replacement: measureLibrary('react/index.ts') },
       { find: /^@earthkit\/measure$/, replacement: measureLibrary('index.ts') },

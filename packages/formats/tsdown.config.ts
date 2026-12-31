@@ -13,6 +13,8 @@ const workerFiles = new Map([
   ['flatGeobufTable', 'flatgeobuf-table'],
   ['shapefile', 'shapefile'],
   ['shapefileTable', 'shapefile-table'],
+  ['geoParquet', 'geoparquet'],
+  ['geoParquetTable', 'geoparquet-table'],
 ])
 
 export default defineConfig({
@@ -41,6 +43,10 @@ export default defineConfig({
     'shapefile-table': 'src/shapefile-table.ts',
     'shapefile-worker': 'src/shapefileWorker.ts',
     'shapefile-table-worker': 'src/shapefileTableWorker.ts',
+    geoparquet: 'src/geoparquet.ts',
+    'geoparquet-table': 'src/geoparquet-table.ts',
+    'geoparquet-worker': 'src/geoParquetWorker.ts',
+    'geoparquet-table-worker': 'src/geoParquetTableWorker.ts',
   },
   format: 'esm',
   platform: 'browser',

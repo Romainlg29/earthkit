@@ -207,6 +207,22 @@ export const SECTIONS: Section[] = [
         description: "Read shapefiles as the map's binary ShapeTable with @earthkit/formats/shapefile-table.",
         requireDocumentation: true,
       },
+      {
+        importPath: '@earthkit/formats/geoparquet',
+        file: 'packages/formats/src/geoparquet.ts',
+        slug: 'geoparquet',
+        title: 'GeoParquet',
+        description: 'Read GeoParquet with @earthkit/formats/geoparquet.',
+        requireDocumentation: true,
+      },
+      {
+        importPath: '@earthkit/formats/geoparquet-table',
+        file: 'packages/formats/src/geoparquet-table.ts',
+        slug: 'geoparquet-table',
+        title: 'GeoParquet as a table',
+        description: "Read GeoParquet files as the map's binary ShapeTable with @earthkit/formats/geoparquet-table.",
+        requireDocumentation: true,
+      },
     ],
   },
   ...[
