@@ -1,5 +1,11 @@
 # @earthkit/geocoder
 
+## 0.1.0-beta.9
+
+### Patch Changes
+
+- `GeoJSONProvider.reverse` no longer measures the distance to every point of lines that are too far: about twenty times faster over tens of thousands of lines. A line crossing the meridian opposite the position is no longer taken for one beside it. ([#538](https://github.com/Romainlg29/earthkit/pull/538))
+
 ## 0.1.0-beta.8
 
 No changes: released with the other `@earthkit` packages.

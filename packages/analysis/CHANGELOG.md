@@ -1,5 +1,15 @@
 # @earthkit/analysis
 
+## 0.1.0-beta.9
+
+### Minor Changes
+
+- Use `computeFlood` to estimate where still water from one or more sources can reach, then read depths, area and volume at different water levels. ([#500](https://github.com/Romainlg29/earthkit/pull/500))
+
+### Patch Changes
+
+- `computeContourLines` is several times faster on hilly ground, and so are the flow maps of lakes and wide rivers with detailed shores. The lines and the water drawn are the same. ([#537](https://github.com/Romainlg29/earthkit/pull/537))
+
 ## 0.1.0-beta.8
 
 No changes: released with the other `@earthkit` packages.

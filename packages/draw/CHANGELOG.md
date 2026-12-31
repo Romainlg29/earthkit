@@ -1,5 +1,12 @@
 # @earthkit/draw
 
+## 0.1.0-beta.9
+
+### Patch Changes
+
+- Draped features send each map region only the triangles, line pieces and points that show in it, not the whole feature: far less to upload for detailed shapes seen up close. Selecting a feature no longer measures all the others again. `ShapeBatch` has a `skipsOutside` setting that does the same for your own shapes. ([#539](https://github.com/Romainlg29/earthkit/pull/539))
+- `Draw.setSource` also edits a `GeoJsonSource` whose data is a `ShapeTable`; after the first change the source's `data` reads as GeoJSON. ([#521](https://github.com/Romainlg29/earthkit/pull/521))
+
 ## 0.1.0-beta.8
 
 No changes: released with the other `@earthkit` packages.

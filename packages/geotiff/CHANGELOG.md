@@ -1,5 +1,11 @@
 # @earthkit/geotiff
 
+## 0.1.0-beta.9
+
+### Minor Changes
+
+- Read British National Grid (EPSG:27700), Dutch RD New (28992) and Swiss LV95 (2056) and LV03 (21781) GeoTIFFs without a proj4 converter, shifted from their older datums. British files land about 2 m from their exact place, at most 5 m; the others 1 to 1.5 m. ([#496](https://github.com/Romainlg29/earthkit/pull/496))
+
 ## 0.1.0-beta.8
 
 ### Minor Changes
