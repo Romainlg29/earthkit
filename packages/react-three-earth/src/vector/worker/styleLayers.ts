@@ -86,6 +86,26 @@ export type FeatureStateDependence = 'none' | 'colors' | 'geometry'
 /** A compiled property, with what the style specification records about it. */
 type CompiledProperty = StylePropertyExpression & { isStateDependent?: boolean; globalStateRefs?: Set<string> }
 
+/** A property with its values at the last two zooms (labels ask at a zoom and the next), for one no feature changes. */
+interface LayerProperty {
+  expression: StylePropertyExpression
+  /** False when a value depends on the feature, its state or `global-state`, which can change between two evaluations. */
+  isReusable: boolean
+  zoom: number
+  value: unknown
+  previousZoom: number
+  previousValue: unknown
+}
+
+const layerProperty = (expression: CompiledProperty): LayerProperty => ({
+  expression,
+  isReusable: (expression.kind === 'constant' || expression.kind === 'camera') && expression.globalStateRefs?.size === 0,
+  zoom: NaN,
+  value: undefined,
+  previousZoom: NaN,
+  previousValue: undefined,
+})
+
 /** A custom layer's code may read any property. */
 const propertyNamesOf = (layer: StyleLayerSpecification, custom: CustomLayerSpecifications | null): ReadonlySet<string> | null =>
   custom === null ? propertyReferences([layer.filter, layer.paint, layer.layout]) : null
@@ -115,8 +135,8 @@ export class CompiledStyleLayer {
 
   protected readonly filter: FeatureFilter
   protected readonly visibility: VisibilityExpression
-  protected readonly paintProperties = new Map<string, StylePropertyExpression>()
-  protected readonly layoutProperties = new Map<string, StylePropertyExpression>()
+  protected readonly paintProperties = new Map<string, LayerProperty>()
+  protected readonly layoutProperties = new Map<string, LayerProperty>()
   protected readonly specification: StyleLayerSpecification
   protected readonly globalState: Record<string, unknown>
 
@@ -185,12 +205,28 @@ export class CompiledStyleLayer {
   /**
    * Evaluates a paint or layout property at a zoom, for a feature and its state (or for no feature, for zoom-only
    * properties). Fill one `evaluation` per feature and pass it to every property.
+   * The value may be shared between calls: do not change it.
    *
    * @hot
    */
   evaluate<Value>(kind: PropertyKind, name: string, evaluation: StyleEvaluation): Value {
+    const property = this.property(kind, name)
+
+    if (property.isReusable && property.zoom === evaluation.zoom) return property.value as Value
+
+    if (property.isReusable && property.previousZoom === evaluation.zoom) return property.previousValue as Value
+
     // The evaluation doubles as the expression's globals, which read only `zoom` of it.
-    return this.compile(kind, name).evaluate(evaluation, evaluation.feature as never, evaluation.featureState) as Value
+    const value = property.expression.evaluate(evaluation, evaluation.feature as never, evaluation.featureState) as Value
+
+    if (property.isReusable) {
+      property.previousZoom = property.zoom
+      property.previousValue = property.value
+      property.value = value
+      property.zoom = evaluation.zoom
+    }
+
+    return value
   }
 
   /**
@@ -246,6 +282,10 @@ export class CompiledStyleLayer {
   }
 
   protected compile(kind: PropertyKind, name: string): StylePropertyExpression {
+    return this.property(kind, name).expression
+  }
+
+  protected property(kind: PropertyKind, name: string): LayerProperty {
     const properties = kind === 'paint' ? this.paintProperties : this.layoutProperties
     let property = properties.get(name)
 
@@ -256,7 +296,7 @@ export class CompiledStyleLayer {
 
       const value = this.specification[kind]?.[name] ?? propertySpecification.default
 
-      property = normalizePropertyExpression(value as never, name, propertySpecification as never, this.globalState)
+      property = layerProperty(normalizePropertyExpression(value as never, name, propertySpecification as never, this.globalState) as CompiledProperty)
       properties.set(name, property)
     }
 
