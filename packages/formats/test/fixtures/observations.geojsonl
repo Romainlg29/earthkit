@@ -1,0 +1,3 @@
+{"type":"Feature","id":0,"properties":{"time":"12:30"},"geometry":{"type":"Point","coordinates":[-93,42,318.5]}}
+{"type":"Feature","id":1,"properties":{"time":"12:31"},"geometry":null}
+{"type":"Feature","id":2,"properties":{"time":"12:32"},"geometry":null}

@@ -21,6 +21,7 @@
     "@earthkit/controls": "workspace:*",
     "@earthkit/data-layers": "workspace:*",
     "@earthkit/draw": "workspace:*",
+    "@earthkit/formats": "workspace:*",
     "@earthkit/geocoder": "workspace:*",
     "@earthkit/geotiff": "workspace:*",
     "@earthkit/globe": "workspace:*",

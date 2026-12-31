@@ -23,6 +23,7 @@ import { SeaExample } from './examples/SeaExample'
 import { BoatsExample } from './examples/BoatsExample'
 import { DrawExample } from './examples/DrawExample'
 import { EarthExample } from './examples/EarthExample'
+import { GeoJsonFilesExample } from './examples/GeoJsonFilesExample'
 import { GeocoderExample } from './examples/GeocoderExample'
 import { EmbeddedExample } from './examples/EmbeddedExample'
 import { HeatmapExample } from './examples/HeatmapExample'
@@ -70,6 +71,7 @@ const examples = {
   tileset: TilesetExample,
   labels: WorldLabelsExample,
   geojson: PeaksExample,
+  'geojson-files': GeoJsonFilesExample,
   heatmap: HeatmapExample,
   terrain: TerrainExample,
   'terrain-edits': TerrainEditsExample,

@@ -40,6 +40,7 @@ export const catalog: CatalogGroup[] = [
       { title: '3D Tiles', example: 'tileset', hint: 'splats' },
       { title: 'Labels in every script', example: 'labels' },
       { title: 'GeoJSON and clusters', example: 'geojson' },
+      { title: 'GeoJSON files', example: 'geojson-files' },
       { title: 'Heatmap', example: 'heatmap' },
       { title: 'Image overlay', example: 'overlay' },
       { title: 'GeoTIFF, WMS, WMTS', example: 'sources' },

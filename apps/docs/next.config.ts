@@ -48,6 +48,7 @@ const PLUGINS = [
 /** Subpath entry points of the plugin packages, by folder under packages/. */
 const PLUGIN_SUBPATHS: Record<string, Record<string, string>> = {
   water: { physics: 'physics.ts', nodes: 'nodes.ts' },
+  formats: { geojson: 'geojson.ts', 'geojson-table': 'geojson-table.ts' },
   draw: { geometry: 'geometry/index.ts' },
   boats: { hull: 'hull/index.ts' },
   physics: { rapier: 'rapier.ts' },

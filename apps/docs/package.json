@@ -16,6 +16,7 @@
     "@earthkit/compare": "workspace:*",
     "@earthkit/controls": "workspace:*",
     "@earthkit/draw": "workspace:*",
+    "@earthkit/formats": "workspace:*",
     "@earthkit/geocoder": "workspace:*",
     "@earthkit/globe": "workspace:*",
     "@earthkit/measure": "workspace:*",

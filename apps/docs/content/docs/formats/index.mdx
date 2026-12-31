@@ -1,0 +1,23 @@
+---
+title: Overview
+description: 'Read and write local GeoJSON and newline-delimited GeoJSON files.'
+---
+
+Two readers, one per use. Nothing is uploaded.
+
+- **Edit, measure or convert:** `readGeoJson` gives a WGS 84 feature collection. It reads in small steps, so the page stays responsive. `writeGeoJson` exports one, such as `draw.getFeatures()`.
+- **Show on the map:** `readGeoJsonTable` gives a `ShapeTable`, the map's binary format, built in a worker. Pass it to `GeoJsonSource` as `data`.
+
+## Installation
+
+```sh
+pnpm add -E @earthkit/formats
+```
+
+`readGeoJson` and `writeGeoJson` come from `@earthkit/formats/geojson` and work without a map. `readGeoJsonTable` comes from `@earthkit/formats/geojson-table` and needs `@earthkit/globe`.
+
+## Next
+
+- [Read and write GeoJSON](./guides/read-write-geojson.md) covers coordinates, heights, cancellation and display.
+- [Convert a file](./examples/geojson-files.mdx) runs entirely in the browser.
+- [GeoJSON reference](./reference/geojson.md) and [table reference](./reference/geojson-table.md) list functions and options.

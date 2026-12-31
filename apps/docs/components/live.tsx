@@ -25,6 +25,7 @@ const EXAMPLES = {
   'arcs-and-columns': load(() => import('@/examples/arcs-and-columns')),
   'wind-particles': load(() => import('@/examples/wind-particles')),
   viewshed: load(() => import('@/examples/viewshed')),
+  'geojson-files': load(() => import('@/examples/geojson-files')),
   'geotiff-scene': load(() => import('@/examples/geotiff-scene')),
   sea: load(() => import('@/examples/sea')),
   boats: load(() => import('@/examples/boats')),
